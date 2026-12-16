@@ -117,6 +117,11 @@ def build_parser() -> argparse.ArgumentParser:
         default="default",
         help="Export pack name (default)",
     )
+    export.add_argument(
+        "--no-strip",
+        action="store_true",
+        help="Keep GPS and camera serial metadata in exported JPEGs",
+    )
 
     status = sub.add_parser("status", help="Show session status")
     status.add_argument("session", type=Path, help="Session directory")
@@ -198,7 +203,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         if args.command == "export":
-            session = run_export(cfg, session, pack=args.pack)
+            session = run_export(cfg, session, pack=args.pack, strip=not args.no_strip)
             print(
                 f"Export print={session.counts.get('export_print')} "
                 f"web={session.counts.get('export_web')}"

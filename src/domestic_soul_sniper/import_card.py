@@ -11,7 +11,7 @@ from datetime import date, datetime
 from pathlib import Path
 
 from .config import UserConfig
-from .session import Session, make_session_dir, save_session
+from .session import SESSION_FILENAME, Session, load_session, make_session_dir, save_session
 
 
 RAF_RE = re.compile(r"\.raf$", re.IGNORECASE)
@@ -343,21 +343,32 @@ def import_photos(
     ensure_dest_outside_source(source, _candidate)
     session_path = make_session_dir(cfg.archive_path(), sess_date, slug)
 
-    session = Session(
-        name=_slug_from_path(session_path),
-        date=sess_date.isoformat(),
-        path=str(session_path),
-        camera="X-E3",
-        stock=cfg.default_stock or "acros",
-        source=str(source),
-        original_first_dt=first_dt.isoformat(timespec="seconds"),
-        corrected_first_dt=effective_first.isoformat(timespec="seconds"),
-        dt_offset_seconds=offset,
-        gps=gps_norm,
-    )
+    if (session_path / SESSION_FILENAME).is_file():
+        # A daily inbox may receive several cards. Keep the work and metadata
+        # already attached to it instead of resetting the session on reimport.
+        session = load_session(session_path)
+        session.source = str(source)
+        session.original_first_dt = first_dt.isoformat(timespec="seconds")
+        session.corrected_first_dt = effective_first.isoformat(timespec="seconds")
+        session.dt_offset_seconds = offset
+        if gps_norm is not None:
+            session.gps = gps_norm
+    else:
+        session = Session(
+            name=_slug_from_path(session_path),
+            date=sess_date.isoformat(),
+            path=str(session_path),
+            camera="X-E3",
+            stock=cfg.default_stock or "acros",
+            source=str(source),
+            original_first_dt=first_dt.isoformat(timespec="seconds"),
+            corrected_first_dt=effective_first.isoformat(timespec="seconds"),
+            dt_offset_seconds=offset,
+            gps=gps_norm,
+        )
     session.ensure_dirs()
 
-    checksums: dict[str, str] = {}
+    checksums: dict[str, str] = dict(session.checksums)
     copied = 0
     skipped = 0
     log_lines: list[str] = []
@@ -418,11 +429,11 @@ def import_photos(
                 pass
 
     session.checksums = checksums
-    session.counts = {
+    session.counts.update({
         "raw": len(session.list_raws()),
         "imported_copied": copied,
         "imported_skipped": skipped,
-    }
+    })
     session.stages.imported = True
     session.camera = "X-E3"
     save_session(session)

@@ -98,12 +98,17 @@ def test_stock_recipes_exist():
     from domestic_soul_sniper.grade import KNOWN_STOCKS
     from domestic_soul_sniper.paths import recipe_pp3
 
-    assert set(KNOWN_STOCKS) == {"acros", "acros-ye", "acros-r", "acros-g"}
+    assert set(KNOWN_STOCKS) == {
+        "acros", "acros-ye", "acros-r", "acros-g", "astia", "pro-neg-hi"
+    }
     for stock in KNOWN_STOCKS:
         pp3 = recipe_pp3(stock)
         text = pp3.read_text(encoding="utf-8")
         assert "[Black & White]" in text
-        assert "Enabled=true" in text
+        if stock in ("acros", "acros-ye", "acros-r", "acros-g"):
+            assert "Enabled=true" in text
+        else:
+            assert "Enabled=false" in text
 
 
 def test_normalize_time_shift():

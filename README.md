@@ -36,6 +36,10 @@ photo status <session> [--json]
 
 ## Usage
 
+### Web cull, grade, and export
+
+Run `photo web` and use the shoot list in the collapsible sidebar to choose a session. The top navigation separates **proofs**, **grading**, and **export**. Proofs contains culling plus location, keyword, and time metadata. Grading shows picked and undecided frames together; rejected frames stay out. Select frames with their `[ ]` toggles or Shift-click a range. With a selection, tune previews and full-quality grading apply only to those frames; with no selection, they apply to every non-rejected frame. Tune previews are fast RawTherapee renders. Export controls write print and web outputs for picked, non-rejected frames.
+
 ### Typical shoot (CLI)
 
 ```bash

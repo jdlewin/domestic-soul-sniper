@@ -5,6 +5,7 @@ from __future__ import annotations
 import shutil
 import subprocess
 from pathlib import Path
+from typing import Callable
 
 
 class RawTherapeeError(RuntimeError):
@@ -28,6 +29,7 @@ def process(
     fast: bool = False,
     log_path: Path | None = None,
     chunk_size: int = 10,
+    progress: Callable[[int, int], None] | None = None,
 ) -> list[Path]:
     """Batch-process inputs to JPEG in output_dir, chunked sequentially.
 
@@ -72,6 +74,8 @@ def process(
             raise RawTherapeeError(
                 f"rawtherapee-cli failed ({proc.returncode}): {(proc.stderr or proc.stdout or '')[:500]}"
             )
+        if progress is not None:
+            progress(min(i + len(chunk), len(inputs)), len(inputs))
     if log_path is not None:
         log_path.parent.mkdir(parents=True, exist_ok=True)
         log_path.write_text("\n".join(logs) + "\n", encoding="utf-8")

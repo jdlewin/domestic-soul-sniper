@@ -3,7 +3,7 @@
 Proofs are Fuji in-camera ACROS JPEGs (embedded previews); our RT
 acros.pp3 is an approximation. This module stores small user-tunable
 deltas as session/tune.yaml and renders them as session/tune.pp3,
-layered after base + stock in grade (and single-frame preview).
+layered after base + stock in grade (and targeted previews).
 """
 
 from __future__ import annotations

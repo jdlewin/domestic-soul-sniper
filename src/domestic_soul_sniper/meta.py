@@ -17,17 +17,44 @@ def _exiftool(cfg: UserConfig) -> str:
     return path
 
 
-def _targets(session: Session) -> list[Path]:
-    """Graded JPEGs only. Refuses to tag RAF masters (destructive)."""
+def _targets(session: Session, stems: list[str] | None = None) -> list[Path]:
+    """Resolve selected JPEGs, or graded/proof targets. Never tag RAF masters."""
+    if stems is not None:
+        return _gps_targets(session, stems)
     graded = sorted(session.graded_dir().glob("*.jpg")) + sorted(
         session.graded_dir().glob("*.JPG")
     )
-    if session.select_stems() is not None:
-        targets = {p.stem for p in session.target_raws()}
-        graded = [g for g in graded if g.stem in targets]
-    if not graded:
-        raise FileNotFoundError("No graded JPEGs — run photo grade first (raws are never tagged)")
-    return graded
+    if graded:
+        if session.select_stems() is not None:
+            targets = {p.stem for p in session.target_raws()}
+            graded = [g for g in graded if g.stem in targets]
+        if graded:
+            return graded
+
+    # Time/GPS fixes are needed during culling too, long before a grade exists.
+    # Apply to every proof, not just picks, so all displayed dates agree.
+    proofs = sorted(session.proof_neutral_dir().glob("*.jpg")) + sorted(
+        session.proof_neutral_dir().glob("*.JPG")
+    )
+    if proofs:
+        return proofs
+    raise FileNotFoundError(
+        "No graded or proof JPEGs — run photo proof first (raws are never tagged)"
+    )
+
+
+def _gps_targets(session: Session, stems: list[str]) -> list[Path]:
+    """Resolve selected frame stems to their best available JPEG only."""
+    wanted = {Path(stem).stem for stem in stems if stem}
+    if not wanted:
+        return []
+    graded = {p.stem: p for p in sorted(session.graded_dir().glob("*.jpg")) + sorted(session.graded_dir().glob("*.JPG"))}
+    proofs = {p.stem: p for p in sorted(session.proof_neutral_dir().glob("*.jpg")) + sorted(session.proof_neutral_dir().glob("*.JPG"))}
+    targets = [graded.get(stem) or proofs.get(stem) for stem in sorted(wanted)]
+    missing = [stem for stem, target in zip(sorted(wanted), targets) if target is None]
+    if missing:
+        raise FileNotFoundError(f"no proof or graded JPEG for selected frames: {missing}")
+    return [p for p in targets if p is not None]
 
 
 def run_meta(
@@ -38,17 +65,45 @@ def run_meta(
     gps: str | None = None,
     strip_gps: bool = False,
     time_shift: str | None = None,
+    gps_stems: list[str] | None = None,
+    stems: list[str] | None = None,
+    clear_keywords: bool = False,
 ) -> Session:
-    if keywords:
-        # merge unique
-        merged = list(session.keywords)
-        for k in keywords:
-            if k not in merged:
-                merged.append(k)
-        session.keywords = merged
+    selected = list(dict.fromkeys(Path(stem).stem for stem in (stems or []) if stem)) if stems is not None else None
+    if selected is not None and not selected:
+        raise ValueError("select at least one image before applying metadata")
+    if clear_keywords:
+        session.keywords = []
+        session.frame_keywords = {}
+    if selected is None:
+        if keywords:
+            merged = list(session.keywords)
+            for k in keywords:
+                if k not in merged:
+                    merged.append(k)
+            session.keywords = merged
+    else:
+        legacy_keywords = list(session.keywords)
+        for stem in selected:
+            current = list(session.frame_keywords.get(stem, legacy_keywords))
+            for k in keywords or []:
+                if k not in current:
+                    current.append(k)
+            if current or keywords or stem in session.frame_keywords:
+                session.frame_keywords[stem] = current
+        session.keywords = []
     if gps is not None:
         lat_s, lon_s = parse_gps_input(gps)
-        session.gps = f"{lat_s},{lon_s}"
+        normalized_gps = f"{lat_s},{lon_s}"
+        gps_targets = selected if selected is not None else gps_stems
+        if gps_targets is None:
+            session.gps = normalized_gps
+        else:
+            if not gps_targets:
+                raise ValueError("select at least one image before applying GPS")
+            session.gps = None
+            for stem in gps_targets:
+                session.frame_gps[Path(stem).stem] = normalized_gps
         session.strip_gps = False
     if strip_gps:
         session.strip_gps = True
@@ -57,59 +112,116 @@ def run_meta(
     if shift:
         session.time_shift = shift
 
-    files = _targets(session)
+    # The session YAML is the durable source of truth for the UI. Save before
+    # invoking external tools so a failed tagging run or app restart cannot
+    # discard the user's location and keyword edits.
+    save_session(session)
+
+    files = _targets(session, selected)
+    if clear_keywords:
+        output_dirs = (session.proof_neutral_dir(), session.graded_dir(),
+                       session.export_print_dir(), session.export_web_dir())
+        files = sorted({p for directory in output_dirs
+                        for pattern in ("*.jpg", "*.JPG")
+                        for p in directory.glob(pattern)})
     if not files:
         raise FileNotFoundError("No files to tag (grade first or import raws)")
 
     et = _exiftool(cfg)
-    cmd: list[str] = [et, "-overwrite_original", "-P"]
+    logs: list[str] = []
+
+    # Base pass: identity, keywords, date shift, and (optionally) GPS strip.
+    base_cmd: list[str] = [et, "-overwrite_original", "-P"]
 
     if cfg.creator:
-        cmd.append(f"-Artist={cfg.creator}")
-        cmd.append(f"-Creator={cfg.creator}")
-        cmd.append(f"-By-line={cfg.creator}")
+        base_cmd.append(f"-Artist={cfg.creator}")
+        base_cmd.append(f"-Creator={cfg.creator}")
+        base_cmd.append(f"-By-line={cfg.creator}")
     if cfg.copyright:
-        cmd.append(f"-Copyright={cfg.copyright}")
-        cmd.append(f"-Rights={cfg.copyright}")
-        cmd.append(f"-CopyrightNotice={cfg.copyright}")
+        base_cmd.append(f"-Copyright={cfg.copyright}")
+        base_cmd.append(f"-Rights={cfg.copyright}")
+        base_cmd.append(f"-CopyrightNotice={cfg.copyright}")
     if cfg.contact:
-        cmd.append(f"-XPAuthor={cfg.contact}")
-        cmd.append(f"-Contact={cfg.contact}")
+        base_cmd.append(f"-XPAuthor={cfg.contact}")
+        base_cmd.append(f"-Contact={cfg.contact}")
 
-    if session.keywords:
+    if clear_keywords:
+        base_cmd.extend(["-Keywords=", "-Subject="])
+    elif selected is None and session.keywords:
         joined = ", ".join(session.keywords)
-        cmd.extend(["-sep", ", ", f"-Keywords={joined}", f"-Subject={joined}"])
+        base_cmd.extend(["-sep", ", ", f"-Keywords={joined}", f"-Subject={joined}"])
 
     if session.strip_gps:
-        cmd.extend(["-GPS:all=", "-xmp:geotag="])
-    elif session.gps:
-        cmd.extend(gps_args(session.gps))
+        base_cmd.extend(["-GPS:all=", "-xmp:geotag="])
 
     if shift:
         sign = "+" if shift.startswith("+") else "-"
         mag = shift[1:]  # H:MM:SS
         for tag in ("DateTimeOriginal", "CreateDate", "ModifyDate"):
-            cmd.append(f"-{tag}{sign}={mag}")
+            base_cmd.append(f"-{tag}{sign}={mag}")
     # Import-stage camera-clock correction (uniform offset, may span years).
-    cmd.extend(offset_shift_args(int(getattr(session, "dt_offset_seconds", 0) or 0)))
+    base_cmd.extend(offset_shift_args(int(getattr(session, "dt_offset_seconds", 0) or 0)))
 
-    cmd.extend(str(p) for p in files)
-    proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
-    log = session.logs_dir() / "meta.log"
-    log.write_text(
-        "CMD: "
-        + " ".join(cmd[:20])
+    base_cmd.extend(str(p) for p in files)
+    proc = subprocess.run(base_cmd, capture_output=True, text=True, check=False)
+    logs.append(
+        "BASE CMD: "
+        + " ".join(base_cmd[:20])
         + f" … ({len(files)} files)\n\n"
         + (proc.stdout or "")
         + "\n"
         + (proc.stderr or "")
-        + f"\nexit={proc.returncode}\n",
-        encoding="utf-8",
+        + f"\nexit={proc.returncode}\n"
     )
-    if proc.returncode not in (0,):  # exiftool 0 = success
-        # exiftool returns 0 even with minor warnings usually
+    if proc.returncode not in (0,):
         if proc.returncode > 1:
             raise RuntimeError(f"exiftool failed: {proc.stderr or proc.stdout}")
+
+    if selected is not None and not clear_keywords:
+        keyword_groups: dict[tuple[str, ...], list[Path]] = {}
+        for p in files:
+            frame_tags = session.frame_keywords.get(p.stem)
+            if frame_tags is not None:
+                keyword_groups.setdefault(tuple(frame_tags), []).append(p)
+        for tags, group in keyword_groups.items():
+            kcmd = [et, "-overwrite_original", "-P"]
+            if tags:
+                joined = ", ".join(tags)
+                kcmd.extend(["-sep", ", ", f"-Keywords={joined}", f"-Subject={joined}"])
+            else:
+                kcmd.extend(["-Keywords=", "-Subject="])
+            kcmd.extend(str(p) for p in group)
+            kproc = subprocess.run(kcmd, capture_output=True, text=True, check=False)
+            logs.append(f"KEYWORDS CMD: {len(group)} selected files\n{kproc.stdout or ''}\n{kproc.stderr or ''}\nexit={kproc.returncode}\n")
+            if kproc.returncode > 1:
+                raise RuntimeError(f"exiftool failed: {kproc.stderr or kproc.stdout}")
+
+    # GPS pass: per-frame overrides take precedence, then session-level GPS.
+    if not session.strip_gps:
+        groups: dict[str, list[Path]] = {}
+        gps_files = files if gps_stems is None else _gps_targets(session, gps_stems)
+        for p in gps_files:
+            gps = session.frame_gps.get(p.stem)
+            if gps is None and gps_stems is None:
+                gps = session.gps
+            if gps:
+                groups.setdefault(gps, []).append(p)
+        for gps, group in groups.items():
+            gcmd = [et, "-overwrite_original", "-P"] + gps_args(gps) + [str(p) for p in group]
+            gproc = subprocess.run(gcmd, capture_output=True, text=True, check=False)
+            logs.append(
+                f"GPS CMD: {gps} ({len(group)} files)\n"
+                + (gproc.stdout or "")
+                + "\n"
+                + (gproc.stderr or "")
+                + f"\nexit={gproc.returncode}\n"
+            )
+            if gproc.returncode not in (0,):
+                if gproc.returncode > 1:
+                    raise RuntimeError(f"exiftool failed: {gproc.stderr or gproc.stdout}")
+
+    log = session.logs_dir() / "meta.log"
+    log.write_text("\n".join(logs), encoding="utf-8")
 
     session.stages.meta_applied = True
     session.counts["meta_tagged"] = len(files)

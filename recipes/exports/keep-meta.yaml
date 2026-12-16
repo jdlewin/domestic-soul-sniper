@@ -1,0 +1,10 @@
+# Keep GPS and camera serial metadata in exported JPEGs
+strip_sensitive: false
+
+print:
+  quality: 95
+
+web:
+  long_edge: 2048
+  quality: 88
+  sharpen: true

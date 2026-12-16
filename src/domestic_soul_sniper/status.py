@@ -38,15 +38,15 @@ def build_status(session: Session) -> dict[str, Any]:
             "exported": session.stages.exported,
         },
         "counts": {
+            **session.counts,
             "raw": len(raws),
             "proof_neutral": len(proofs),
             "selects": None if selects is None else len(selects),
             "rejects": len(session.reject_stems()),
-            "grade_targets": len(session.target_raws()),
+            "grade_targets": len(session.grading_raws()),
             "graded": len(graded),
             "export_print": len(prints),
             "export_web": len(webs),
-            **session.counts,
         },
         "selects_active": selects is not None,
     }

@@ -5,6 +5,7 @@ from __future__ import annotations
 import shutil
 import subprocess
 from pathlib import Path
+from typing import Callable
 
 import yaml
 
@@ -52,7 +53,13 @@ def _resize_long_edge(magick: str, src: Path, dest: Path, long_edge: int, qualit
         raise RuntimeError(f"resize failed: {proc.stderr or proc.stdout}")
 
 
-def run_export(cfg: UserConfig, session: Session, pack: str = "default") -> Session:
+def run_export(
+    cfg: UserConfig,
+    session: Session,
+    pack: str = "default",
+    strip: bool | None = None,
+    progress_cb: Callable[[int, int, str], None] | None = None,
+) -> Session:
     graded = sorted(session.graded_dir().glob("*.jpg")) + sorted(
         session.graded_dir().glob("*.JPG")
     )
@@ -68,7 +75,8 @@ def run_export(cfg: UserConfig, session: Session, pack: str = "default") -> Sess
     web_spec = spec.get("web") or {}
     web_q = int(web_spec.get("quality") or 88)
     web_edge = int(web_spec.get("long_edge") or 2048)
-    strip = bool(spec.get("strip_sensitive", True))
+    if strip is None:
+        strip = bool(spec.get("strip_sensitive", True))
 
     magick = _magick(cfg)
     web_fullres_fallback = False
@@ -80,7 +88,10 @@ def run_export(cfg: UserConfig, session: Session, pack: str = "default") -> Sess
     print_outs: list[Path] = []
     web_outs: list[Path] = []
 
-    for src in graded:
+    total = len(graded) + 1
+    if progress_cb:
+        progress_cb(0, total, "exporting print and web images")
+    for index, src in enumerate(graded, start=1):
         print_dest = print_dir / f"{src.stem}_print.jpg"
         web_dest = web_dir / f"{src.stem}_web.jpg"
 
@@ -97,6 +108,8 @@ def run_export(cfg: UserConfig, session: Session, pack: str = "default") -> Sess
             shutil.copy2(src, web_dest)
             web_fullres_fallback = True
         web_outs.append(web_dest)
+        if progress_cb:
+            progress_cb(index, total, "exporting print and web images")
 
     if strip:
         strip_sensitive(
@@ -107,6 +120,8 @@ def run_export(cfg: UserConfig, session: Session, pack: str = "default") -> Sess
 
     # Re-apply non-sensitive identity after strip if needed
     _restamp_identity(cfg, session, print_outs + web_outs)
+    if progress_cb:
+        progress_cb(total, total, "finishing export metadata")
 
     session.counts["export_print"] = len(print_outs)
     session.counts["export_web"] = len(web_outs)
@@ -131,9 +146,25 @@ def _restamp_identity(cfg: UserConfig, session: Session, files: list[Path]) -> N
     if cfg.copyright:
         cmd.append(f"-Copyright={cfg.copyright}")
         cmd.append(f"-Rights={cfg.copyright}")
-    if session.keywords:
+    if session.keywords and not session.frame_keywords:
         joined = ", ".join(session.keywords)
-        cmd.append(f"-Keywords={joined}")
-        cmd.append(f"-Subject={joined}")
+        cmd.extend(["-sep", ", ", f"-Keywords={joined}", f"-Subject={joined}"])
     cmd.extend(str(p) for p in files)
     subprocess.run(cmd, capture_output=True, text=True, check=False)
+
+    if session.frame_keywords:
+        groups: dict[tuple[str, ...], list[Path]] = {}
+        for p in files:
+            stem = p.stem.removesuffix("_print").removesuffix("_web")
+            tags = session.frame_keywords.get(stem)
+            if tags is not None:
+                groups.setdefault(tuple(tags), []).append(p)
+        for tags, group in groups.items():
+            kcmd = [et, "-overwrite_original", "-P"]
+            if tags:
+                joined = ", ".join(tags)
+                kcmd.extend(["-sep", ", ", f"-Keywords={joined}", f"-Subject={joined}"])
+            else:
+                kcmd.extend(["-Keywords=", "-Subject="])
+            kcmd.extend(str(p) for p in group)
+            subprocess.run(kcmd, capture_output=True, text=True, check=False)

@@ -40,6 +40,8 @@ class Session:
     keywords: list[str] = field(default_factory=list)
     gps: str | None = None  # "lat,lon" or None
     strip_gps: bool = False
+    frame_gps: dict[str, str] = field(default_factory=dict)  # stem -> "lat,lon"
+    frame_keywords: dict[str, list[str]] = field(default_factory=dict)  # stem -> tags
     time_shift: str | None = None  # normalized "+H:MM:SS" applied to capture dates
     original_first_dt: str | None = None  # EXIF of first RAF before correction
     corrected_first_dt: str | None = None  # user-confirmed capture datetime
@@ -168,6 +170,18 @@ class Session:
                 out.append(raw)
         return out
 
+    def grading_raws(self) -> list[Path]:
+        """All non-rejected RAWs, including both picked and undecided frames."""
+        rejected = self.reject_stems()
+        return [
+            raw for raw in self.list_raws()
+            if not self._is_rejected(
+                raw.stem,
+                raw.stem.split("_")[-1] if "_" in raw.stem else raw.stem,
+                rejected,
+            )
+        ]
+
     def to_dict(self) -> dict[str, Any]:
         d = asdict(self)
         return d
@@ -192,6 +206,8 @@ class Session:
             keywords=list(data.get("keywords") or []),
             gps=data.get("gps"),
             strip_gps=bool(data.get("strip_gps") or False),
+            frame_gps=dict(data.get("frame_gps") or {}),
+            frame_keywords={k: list(v or []) for k, v in (data.get("frame_keywords") or {}).items()},
             time_shift=data.get("time_shift"),
             original_first_dt=data.get("original_first_dt"),
             corrected_first_dt=data.get("corrected_first_dt"),

@@ -1,4 +1,5 @@
-"""Local web UI: visual cull + pipeline actions. Stdlib only.
+"""Local web UI: visual cull + pipeline actions. Stdlib core; timezonefinder
+(optional) infers UTC offsets from GPS when EXIF carries none.
 
 Grid cull (P pick / X reject / U unflag, Enter fullscreen), plus
 Grade / Meta / Export buttons that run the CLI pipeline in a
@@ -10,14 +11,20 @@ from __future__ import annotations
 
 import json
 import mimetypes
+import os
+import shutil
 import threading
 import time
+import urllib.error
 import urllib.parse
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from .config import UserConfig
+from .purge import delete_rejected, rejected_manifest
 from .session import SESSION_FILENAME, Session, load_session, save_session
+from .session import make_session_dir
 from .status import build_status
 from .tune import PARAMS, load_tune, save_tune
 
@@ -25,6 +32,7 @@ from .tune import PARAMS, load_tune, save_tune
 def _view_dir(session: Session, view: str) -> Path:
     return {
         "proofs": session.proof_neutral_dir(),
+        "grading": session.proof_neutral_dir(),
         "graded": session.graded_dir(),
         "print": session.export_print_dir(),
         "web": session.export_web_dir(),
@@ -33,42 +41,98 @@ def _view_dir(session: Session, view: str) -> Path:
 # job store: session path -> {state, op, log, error, updated}
 _jobs: dict[str, dict] = {}
 _jobs_lock = threading.Lock()
+_geocode_lock = threading.Lock()
+_geocode_cache: dict[str, list[dict[str, str | float]]] = {}
+_geocode_last_request = 0.0
+
+
+def _report_job_progress(path: str, done: int, total: int, message: str) -> None:
+    with _jobs_lock:
+        job = _jobs.get(path)
+        if not job or job.get("state") != "running":
+            return
+        job.update(progress=done, total=total, log=message, updated=time.time())
 
 PAGE = """<!doctype html>
 <html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>photo cull</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <style>
 body{font-family:system-ui,sans-serif;background:#111;color:#eee;margin:0}
-header{padding:12px 16px;background:#1a1a1a;position:sticky;top:0;z-index:5;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+#layout{display:flex;min-height:100vh}
+#sidebar{width:250px;flex:0 0 250px;background:#151515;border-right:1px solid #333;transition:width .18s,flex-basis .18s;overflow:hidden}
+#sidebar.collapsed{width:0;flex-basis:0;border:0}
+#sidebar-inner{width:250px;padding:12px;box-sizing:border-box}
+#sidebar-inner input{max-width:100%;box-sizing:border-box}
+#shoot-list{display:flex;flex-direction:column;gap:4px;margin:12px 0}
+.shoot-option{width:100%;text-align:left;white-space:normal}
+.shoot-option.active{border-color:#9ccc9c;background:#1b3a1b;color:#d7f2d7}
+#main{min-width:0;flex:1}
+#controls{position:sticky;top:0;z-index:5}
+header{padding:10px 16px;background:#1a1a1a;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+#topbar{justify-content:space-between;border-bottom:1px solid #333}
+#task-progress{display:grid;grid-template-columns:minmax(140px,1fr) 150px 42px;gap:8px;align-items:center;width:min(560px,54vw);font-size:12px;color:#ddd}
+#job{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#ffcc80}
+#progress-track{height:7px;border-radius:5px;background:#303030;overflow:hidden}
+#progress-fill{display:block;width:0;height:100%;background:#85bd85;transition:width .2s}
+#progress-track.indeterminate #progress-fill{width:35%;animation:progress-slide 1.2s ease-in-out infinite alternate}
+#progress-percent{color:#aaa;text-align:right;font:11px ui-monospace,monospace}
+@keyframes progress-slide{from{transform:translateX(0)}to{transform:translateX(185px)}}
+#mode-nav{display:flex;gap:6px}
+.mode-tab.active{background:#365336;border-color:#79a879;color:#efffef}
+.mode-controls{display:none}
+.mode-controls.active{display:flex}
+.mode-panel{padding:12px 16px;background:#141414;border-bottom:1px solid #252525;gap:12px;align-items:center;flex-wrap:wrap}
 select,button{background:#222;color:#eee;border:1px solid #444;border-radius:6px;padding:6px 10px;font-size:14px}
 button{cursor:pointer}button:hover{background:#333}
+button.danger{color:#ef9a9a;border-color:#8b3030}
+button.primary{color:#b9e4b9;border-color:#4f8b4f;background:#183018;font-weight:700}
 #bar{font-size:13px;color:#aaa}
 #help{font-size:12px;color:#777}
-#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;padding:12px}
-.fig{position:relative;cursor:pointer;border:3px solid transparent;border-radius:8px;overflow:hidden;background:#000}
-.fig img{width:100%;height:220px;object-fit:cover;display:block}
-.fig.focus{border-color:#888}
-.fig.kept{border-color:#4caf50}
-.fig.kept.focus{border-color:#8bc34a}
-.fig.rejected{border-color:#c62828;opacity:.55}
-.fig.rejected.focus{border-color:#ef5350}
-.fig .tag{position:absolute;left:6px;bottom:6px;background:rgba(0,0,0,.7);font-size:11px;padding:2px 6px;border-radius:4px;line-height:1.5}
-.fig .tag .sub{display:block;font-size:10px;color:#bbb}
-.fig.kept .tag{background:#2e7d32}
-.fig.rejected .tag{background:#7f0000}
+#grid{display:flex;flex-direction:column;gap:0;padding:12px;background:#080808}
+.sheet-row{display:grid;gap:10px;padding:0 10px 12px;background:#000;border-top:1px solid #2a2a2a}
+.map-overlay{position:absolute;top:8px;z-index:400;background:#1a1a1a;border:1px solid #444;border-radius:6px;padding:8px 10px;font-size:13px;display:flex;gap:8px;flex-direction:column;max-width:min(440px,70vw)}
+#map-search{left:8px}
+#map-tools{right:8px;flex-direction:row;align-items:center;flex-wrap:wrap;max-width:90vw}
+#map-search-form{display:flex;gap:6px;align-items:center}
+#map-address{width:min(280px,48vw)}
+#map-search-status,.map-attribution{font-size:11px;color:#aaa}
+#map-search-results{display:flex;flex-direction:column;gap:4px;max-height:170px;overflow:auto}
+#map-search-results:empty{display:none}
+.map-result{width:100%;text-align:left;white-space:normal}
+.row-note{grid-column:1/-1;display:flex;justify-content:space-evenly;gap:24px;background:#000;border-bottom:1px solid #1c1c1c;color:#ddd;font:600 10px/1.3 ui-monospace,monospace;letter-spacing:.22em;text-transform:uppercase;padding:8px 2px 10px}
+.edge-cell{display:flex;align-items:center;gap:10px;min-width:0;overflow:hidden}
+.edge-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.edge-arrow{flex:0 0 auto;color:#fff;font-size:14px;letter-spacing:0}
+.fig{position:relative;cursor:pointer;border:2px solid transparent;overflow:hidden;background:#000}
+.frame-head{height:24px;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0 4px;color:#eee;font:600 11px/1.1 ui-monospace,monospace;letter-spacing:.09em;text-transform:uppercase}
+.frame-stock{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.frame-time{white-space:nowrap}
+.frame-no{white-space:nowrap;font-size:12px;letter-spacing:.12em}
+.fig img{width:100%;height:var(--thumb-height,220px);object-fit:cover;display:block}
+#thumb-size-control{display:flex;align-items:center;gap:7px;color:#bbb;font-size:12px;white-space:nowrap}
+#thumb-size{width:130px;accent-color:#9ccc9c;padding:0;border:0;background:transparent}
+#thumb-size-value{min-width:42px;color:#eee;font:600 11px ui-monospace,monospace;text-align:right}
+.fig.focus{border-color:#ddd}
+.fig.kept{border-color:#d8d0a0}
+.fig.kept.focus{border-color:#fff1a8}
+.fig.rejected{border-color:#777;opacity:.55}
+.fig.rejected.focus{border-color:#ddd}
+.fig.grade-selected{outline:3px solid #42a5f5;outline-offset:-3px}
+.pick-toggle{position:absolute;top:30px;left:8px;z-index:2;margin:0;padding:2px 4px;border:0;border-radius:0;background:rgba(0,0,0,.72);color:#fff;font:600 14px/1.1 ui-monospace,monospace;letter-spacing:.04em;cursor:pointer}
+.pick-toggle:hover{background:rgba(0,0,0,.9)}
 #light{position:fixed;inset:0;background:rgba(0,0,0,.95);display:none;z-index:20;flex-direction:column;align-items:center;justify-content:center}
 #light.open{display:flex}
 #light img{max-width:96vw;max-height:88vh;object-fit:contain;border:3px solid #333;border-radius:8px}
 #light.kept img{border-color:#4caf50}
 #light.rejected img{border-color:#c62828}
 #lightcap{margin-top:8px;font-size:14px;color:#ccc}
-#lightmeta{margin-bottom:8px;font-size:14px;color:#eee;background:rgba(0,0,0,.7);padding:4px 12px;border-radius:6px}
-#lightmeta .gps{color:#9ccc9c}
+#lightmeta{display:none}
 header.sub{background:#141414;font-size:12px}
 .pill{display:inline-block;padding:2px 8px;border-radius:10px;margin-right:6px;background:#222;color:#888;border:1px solid #333}
 .pill.on{background:#1b3a1b;color:#9ccc9c;border-color:#2e7d32}
-#job{color:#ffcc80}
 #meta-cur{font-size:12px;color:#888}
 button:disabled{opacity:.4;cursor:wait}
 input{background:#222;color:#eee;border:1px solid #444;border-radius:6px;padding:6px 10px;font-size:14px}
@@ -76,103 +140,270 @@ input{background:#222;color:#eee;border:1px solid #444;border-radius:6px;padding
 .tctl{display:flex;gap:6px;align-items:center;font-size:12px;color:#bbb}
 .tctl input[type=range]{width:110px;accent-color:#9ccc9c;padding:0;border:none;background:transparent}
 .tctl b{color:#eee;min-width:42px;text-align:right;font-weight:600}
+@media(max-width:700px){#sidebar{position:fixed;top:0;bottom:0;z-index:15;box-shadow:8px 0 20px #0008}#sidebar.collapsed{box-shadow:none}#tune{width:100%}.tctl{flex:1 1 130px}}
 </style></head><body>
-<header>
-<select id="sess"></select>
-<select id="view">
-<option value="proofs">proofs</option>
-<option value="graded">graded</option>
-<option value="print">print</option>
-<option value="web">web</option>
-</select>
-<button id="b-grade" title="develop targets with selected ACROS stock (slow, ~6s/frame)">grade</button>
-<select id="stock" title="film stock for grade + preview">
-<option value="acros">acros</option>
-<option value="acros-ye">acros-ye</option>
-<option value="acros-r">acros-r</option>
-<option value="acros-g">acros-g</option>
-</select>
-<button id="b-export" title="write print + web JPEGs">export</button>
-<button id="none">clear flags</button>
-<button id="b-import-toggle" title="plan an import: dates, GPS, split days into named sessions">⇪ import</button>
-</header>
-<div id="import-panel" style="display:none;background:#141414;border-bottom:1px solid #222;padding:12px 16px;font-size:13px">
+<div id="layout">
+<aside id="sidebar">
+<div id="sidebar-inner">
+<strong>shoots</strong>
+<div id="shoot-list"></div>
+<button id="b-import-toggle" title="copy a card into today's automatic inbox">⇪ import card</button>
+<div id="import-panel" style="display:none;background:#141414;border-bottom:1px solid #222;padding:12px 0;font-size:13px">
 <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-<input id="imp-source" size="36" placeholder="~/Pictures/676_FUJI or /run/media/…" title="source folder with RAFs">
-<input id="imp-correct" size="22" placeholder="correct 1st datetime YYYY-MM-DD HH:MM" title="correct capture datetime for FIRST image — delta applied to all">
-<input id="imp-gps" size="26" placeholder="GPS LAT,LON or Maps link (optional)" title="stored on each new session for meta">
-<button id="b-scan">scan</button>
+<input id="imp-source" size="36" placeholder="detecting card…" title="source folder with RAFs">
+<button id="b-do-import">import card</button>
+<button id="b-import-advanced" title="optional clock correction, GPS, or custom inbox name">advanced</button>
 <span id="imp-status" style="color:#888"></span>
 </div>
-<div id="imp-groups" style="margin-top:10px"></div>
-<div style="margin-top:8px;display:flex;gap:10px;align-items:center">
-<button id="b-do-import">import planned sessions</button>
-<span id="imp-job" style="color:#ffcc80"></span>
+<div id="imp-advanced" style="display:none;margin-top:10px;gap:10px;flex-wrap:wrap;align-items:center">
+<input id="imp-correct" size="22" placeholder="correct 1st datetime YYYY-MM-DD HH:MM" title="optional correction for FIRST frame — delta applied to all">
+<input id="imp-gps" size="26" placeholder="GPS LAT,LON or Maps link (optional)" title="stored on the inbox session for later tagging">
+<input id="imp-name" size="18" placeholder="card-inbox" title="optional session name; date is today">
+</div>
+<div style="margin-top:8px"><span id="imp-job" style="color:#ffcc80"></span></div>
 </div>
 </div>
-<header class="sub">
-<input id="gps" placeholder="paste Google Maps link or LAT,LON" size="34" title="shoot location — applied to graded files">
+</aside>
+<main id="main">
+<div id="controls">
+<header id="topbar">
+<button id="b-sidebar-toggle" aria-label="collapse shoots sidebar">☰ shoots</button>
+<nav id="mode-nav" aria-label="workflow mode">
+<button class="mode-tab active" data-mode="proofs">proofs</button>
+<button class="mode-tab" data-mode="grading">grading</button>
+<button class="mode-tab" data-mode="export">export</button>
+</nav>
+<div id="task-progress" aria-live="polite">
+<span id="job">ready</span>
+<div id="progress-track"><span id="progress-fill"></span></div>
+<span id="progress-percent"></span>
+</div>
+</header>
+<header id="proof-controls" class="mode-panel mode-controls active">
+<select id="filter" title="show which frames">
+<option value="all">everything</option>
+<option value="kept">picks only</option>
+<option value="not-rejected">picks + unselected</option>
+<option value="unflagged">unflagged only</option>
+</select>
+<label id="thumb-size-control" for="thumb-size" title="adjust preview size (Ctrl + / Ctrl −)">frame size
+<input type="range" id="thumb-size" min="160" max="900" step="10" value="240" aria-label="proof preview size">
+<output id="thumb-size-value" for="thumb-size">240 px</output>
+</label>
+<button id="b-cull" title="unflagged only, huge previews, fullscreen first undecided">cull</button>
+<button id="none">clear flags</button>
+<button id="b-delete-rejected" class="danger" title="permanently delete rejected RAFs and derived JPEGs after confirmation">delete rejected…</button>
+<input id="gps" placeholder="GPS coordinates (LAT,LON)" size="26" title="apply GPS only to images selected with [x]">
 <input id="shift" placeholder="+2h / -90m" size="10" title="shift capture dates (camera clock fix)">
 <input id="kw" placeholder="keywords, comma separated" size="22">
-<button id="b-meta" title="apply location + date shift + keywords to graded files">tag</button>
+<button id="b-meta" title="apply keywords and time shift; GPS is limited to [x] images">tag</button>
+<button id="b-clear-tags" title="remove keyword tags from this session's JPEGs">clear tags</button>
+<button id="b-map-toggle" title="pick location on a map">map</button>
 <span id="meta-cur"></span>
 </header>
-<header class="sub">
+<header id="grading-controls" class="mode-panel mode-controls">
+<label>film stock <select id="stock" title="film stock for grade + preview">
+<option value="acros">acros</option><option value="acros-ye">acros-ye</option>
+<option value="acros-r">acros-r</option><option value="acros-g">acros-g</option>
+<option value="astia">astia</option><option value="pro-neg-hi">pro-neg-hi</option>
+</select></label>
 <span style="color:#9ccc9c">grade tune:</span>
 <span id="tune"></span>
-<button id="b-preview" title="save tune + grade focused frame for compare (switch view to graded)">preview ★</button>
-<button id="b-tune-reset" title="reset tune to acros defaults">reset</button>
+<button id="b-preview" title="render all non-rejected frames with current settings">refresh previews</button>
+<button id="b-grade" title="develop all picked and unselected frames, excluding rejects">grade all</button>
+<button id="b-tune-reset" title="reset tune to defaults">reset</button>
+<span id="grade-selection" style="color:#90caf9"></span>
+<span style="font-size:11px;color:#888">[ ] or Shift-click selects; no selection means all non-rejected frames</span>
+<button id="b-select-visible" title="select every visible frame for a partial grade">select visible</button>
+<button id="b-grade-clear" title="clear the comparison selection">clear selection</button>
+<button id="b-create-shoot" class="primary" title="create a separate shoot from selected photos">create shoot from selected</button>
 </header>
+<header id="export-controls" class="mode-panel mode-controls">
+<label>preview <select id="export-view"><option value="print">print</option><option value="web">web</option></select></label>
+<label style="font-size:13px;color:#aaa;cursor:pointer"><input type="checkbox" id="strip-meta" checked style="vertical-align:middle"> strip GPS/serials</label>
+<button id="b-export" title="write print + web JPEGs from picked, non-rejected grades">export picks</button>
+</header>
+<div id="map-panel" style="display:none;height:360px;background:#141414;border-bottom:1px solid #222;position:relative">
+  <div id="map" style="height:100%;width:100%"></div>
+  <div id="map-search" class="map-overlay">
+    <form id="map-search-form"><input id="map-address" placeholder="Search an address or place" autocomplete="off" aria-label="Search an address or place"><button type="submit">search</button></form>
+    <div id="map-search-status" aria-live="polite"></div>
+    <div id="map-search-results"></div>
+    <div class="map-attribution"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a> · search via Nominatim</div>
+  </div>
+  <div id="map-tools" class="map-overlay">
+    <input id="map-latlon" readonly size="28" value="" title="click the map to drop a pin">
+    <button id="b-map-use" title="copy coordinates to the session GPS field">use session</button>
+    <button id="b-map-tag" title="apply pin location to bracket-selected images">tag selected</button>
+  </div>
+</div>
 <header class="sub">
 <span id="pills"></span>
-<span id="job"></span>
 <span id="bar"></span>
-<span id="help">←→↑↓/hjkl move · F fullscreen · P pick · X reject · U unflag · Enter tag · Esc back</span>
+<span id="help">C cull · Ctrl +/− size · ←→↑↓/hjkl move · F fullscreen · P pick · X reject · U unflag · Space grade-select · Shift+click range · N next unflagged · Enter tag · Esc back</span>
 </header>
+</div>
 <div id="grid"></div>
 <div id="light"><div id="lightmeta"></div><img id="lightimg"><div id="lightcap"></div></div>
+</main>
+</div>
 <script>
-let SESS=null, ITEMS=[], FOCUS=0, FULL=false, VIEW='proofs', POLL=null;
+let SESS=null, ITEMS=[], FOCUS=0, FULL=false, MODE='proofs', VIEW='proofs', POLL=null, THUMB=240;
+let GRADE_SELECTED=new Set(), SELECT_ANCHOR=0, PREVIEW_STEMS=new Set(), FRAME_KEYWORDS={}, SHOOT_GPS='', SHOOT_TAGS=[];
+let SESSIONS=[], TUNE_PREVIEW_TIMER=null, PREVIEW_BUSY=false, PREVIEW_PENDING=false, IMAGE_VERSION=0;
+function escapeHtml(value){return String(value).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));}
 async function api(u,o){const r=await fetch(u,o);if(!r.ok)throw new Error(await r.text());return r.json();}
+function setProgress(message,done=null,total=null){
+  document.getElementById('job').textContent=message;
+  const track=document.getElementById('progress-track'), fill=document.getElementById('progress-fill');
+  const pct=document.getElementById('progress-percent');
+  if(Number.isFinite(total)&&total>0&&Number.isFinite(done)){
+    if(done===0&&!/ready|done|failed|error/i.test(message)){
+      track.classList.add('indeterminate');fill.style.width='35%';pct.textContent='';return;
+    }
+    track.classList.remove('indeterminate');
+    const value=Math.max(0,Math.min(1,done/total));fill.style.width=`${Math.round(value*100)}%`;
+    pct.textContent=`${Math.round(value*100)}%`;
+  }else{
+    fill.style.width='0%';pct.textContent='';
+    track.classList.toggle('indeterminate',Boolean(message)&&!/(ready|done|failed|error|select|created|no rejected)/i.test(message));
+  }
+}
 async function loadSessions(){
-  const ss=await api('/api/sessions');
-  const sel=document.getElementById('sess');
-  sel.innerHTML=ss.map(s=>`<option value="${s.path}">${s.date} ${s.name} (${s.raw})</option>`).join('');
-  if(ss.length){SESS=sel.value;sel.onchange=()=>{SESS=sel.value;FOCUS=0;load();loadTune();};load();loadTune();}
+  SESSIONS=await api('/api/sessions');
+  const list=document.getElementById('shoot-list');
+  list.innerHTML=SESSIONS.map(s=>`<button class="shoot-option${s.path===SESS?' active':''}" data-path="${escapeHtml(s.path)}">${escapeHtml(s.date)} ${escapeHtml(s.name)} <span style="color:#888">(${s.raw})</span></button>`).join('');
+  list.querySelectorAll('.shoot-option').forEach(button=>button.onclick=()=>selectSession(button.dataset.path));
+  if(SESSIONS.length){
+    if(!SESS||!SESSIONS.some(s=>s.path===SESS))SESS=SESSIONS[0].path;
+    renderSessionList();load();loadTune();
+  }
   else document.getElementById('bar').textContent='no sessions — run photo import first';
 }
+function renderSessionList(){
+  document.querySelectorAll('.shoot-option').forEach(b=>b.classList.toggle('active',b.dataset.path===SESS));
+}
+function selectSession(path){
+  SESS=path;FOCUS=0;GRADE_SELECTED.clear();PREVIEW_STEMS.clear();SELECT_ANCHOR=0;
+  renderSessionList();load();loadTune();
+}
+async function setMode(mode){
+  clearTimeout(TUNE_PREVIEW_TIMER);
+  MODE=mode;
+  VIEW=mode==='proofs'?'proofs':mode==='grading'?'grading':document.getElementById('export-view').value;
+  document.querySelectorAll('.mode-tab').forEach(b=>b.classList.toggle('active',b.dataset.mode===mode));
+  document.querySelectorAll('.mode-controls').forEach(el=>el.classList.toggle('active',el.id===`${mode}-controls`));
+  if(mode==='grading')document.getElementById('filter').value='not-rejected';
+  FOCUS=0;FULL=false;document.getElementById('light').classList.remove('open');
+  if(mode!=='proofs')document.getElementById('map-panel').style.display='none';
+  await load();
+  if(mode==='grading')scheduleTunePreview(150);
+}
 async function load(keepFocus=true){
-  const d=await api('/api/session?path='+encodeURIComponent(SESS)+'&view='+VIEW);
+  const filter=MODE==='grading'?'not-rejected':document.getElementById('filter').value;
+  const d=await api('/api/session?path='+encodeURIComponent(SESS)+'&view='+VIEW+'&filter='+encodeURIComponent(filter));
   ITEMS=d.items;
   if(FOCUS>=ITEMS.length)FOCUS=Math.max(0,ITEMS.length-1);
-  const k=ITEMS.filter(i=>i.state==='keep').length, x=ITEMS.filter(i=>i.state==='reject').length;
-  document.getElementById('bar').textContent=`${k} kept · ${x} rejected · ${ITEMS.length} shown (${VIEW})`;
+  const k=ITEMS.filter(i=>i.state==='keep').length;
+  const total=d.counts.raw||0, rej=d.counts.rejects||0;
+  const unflag=Math.max(0,ITEMS.length-k-(filter==='all'?rej:0));
+  let info='';
+  if(filter==='kept') info=`${k} picks of ${total}`;
+  else if(filter==='not-rejected') info=`${k} picks · ${unflag} unselected · ${rej} rejects hidden`;
+  else if(filter==='unflagged') info=`${ITEMS.length} unflagged · ${total-ITEMS.length} decided`;
+  else info=`${k} picks · ${unflag} unselected · ${rej} rejects · ${ITEMS.length} shown`;
+  document.getElementById('bar').textContent=`${info} (${VIEW})`;
   const pills=Object.entries(d.stages).map(([s,v])=>`<span class="pill${v?' on':''}">${s}</span>`).join('');
   const c=d.counts;
   document.getElementById('pills').innerHTML=pills+` <span style="color:#666">targets=${c.grade_targets} graded=${c.graded} print=${c.export_print} web=${c.export_web}</span>`;
+  const frameGpsValues=Object.values(d.frame_gps||{});
+  const rememberedGps=d.gps||(frameGpsValues.length&&new Set(frameGpsValues).size===1?frameGpsValues[0]:'');
+  const rememberedTags=[...new Set([...(d.keywords||[]),...Object.values(d.frame_keywords||{}).flat()])];
   document.getElementById('meta-cur').textContent=
-    `gps: ${d.gps||'—'} · shift: ${d.time_shift||'—'} · kw: ${(d.keywords||[]).join(', ')||'—'}`;
+    `gps: ${rememberedGps||'—'} · shift: ${d.time_shift||'—'} · kw: ${rememberedTags.join(', ')||'—'}`;
+  document.getElementById('gps').value=d.gps||'';
   if(d.stock)document.getElementById('stock').value=d.stock;
+  const selectedGps=[...GRADE_SELECTED].map(stem=>ITEMS.find(i=>i.stem===stem)?.frame_gps||'').filter(Boolean);
+  SHOOT_GPS=GRADE_SELECTED.size?(selectedGps.length===GRADE_SELECTED.size&&new Set(selectedGps).size===1?selectedGps[0]:''):rememberedGps;
+  FRAME_KEYWORDS=d.frame_keywords||{};
+  // With no grade selection, show saved shoot tags plus the distinct tags
+  // attached to individual frames. Clearing the selection must not hide them.
+  SHOOT_TAGS=rememberedTags;
   render();
 }
-function imgUrl(i){return '/img?path='+encodeURIComponent(SESS)+'&view='+VIEW+'&file='+encodeURIComponent(i.file);}
-function subLine(i){
-  const bits=[];
-  if(i.dt)bits.push(i.dt);
-  if(i.gps)bits.push('📍'+i.gps);
-  return bits.length?`<span class="sub">${bits.join(' · ')}</span>`:'';
+function setThumbSize(value){
+  THUMB=Math.max(160,Math.min(900,Math.round(Number(value)/10)*10));
+  document.getElementById('thumb-size').value=String(THUMB);
+  document.getElementById('thumb-size-value').textContent=`${THUMB} px`;
+  render();
 }
+function imgUrl(i){const imageView=MODE==='grading'?'grading':(VIEW==='proofs'&&PREVIEW_STEMS.has(i.stem)?'graded':VIEW);return '/img?path='+encodeURIComponent(SESS)+'&view='+imageView+'&file='+encodeURIComponent(i.file)+'&_v='+IMAGE_VERSION;}
 function render(){
   const g=document.getElementById('grid');
-  g.innerHTML=ITEMS.map((i,n)=>`<div class="fig ${i.state}${n===FOCUS?' focus':''}" data-n="${n}">
-    <img loading="lazy" src="${imgUrl(i)}">
-    <span class="tag">${i.stem}${i.state==='keep'?' ✓':i.state==='reject'?' ✕':''}${subLine(i)}</span></div>`).join('');
+  g.style.setProperty('--thumb-height',`${Math.round(THUMB*220/240)}px`);
+  const cols=Math.max(1,Math.floor((g.clientWidth-24+10)/(THUMB+10)));
+  const stock=escapeHtml(document.getElementById('stock').selectedOptions[0]?.textContent||'acros');
+  const visibleTags=GRADE_SELECTED.size
+    ?[...new Set([...GRADE_SELECTED].flatMap(stem=>FRAME_KEYWORDS[stem]||[]))]
+    :SHOOT_TAGS;
+  const context=`${SHOOT_GPS?escapeHtml(SHOOT_GPS):'—'} / (${visibleTags.map(escapeHtml).join(', ')})`;
+  const rows=[];
+  for(let start=0;start<ITEMS.length;start+=cols){
+    const rowCount=Math.min(cols,ITEMS.length-start);
+    const edgeCells=[];
+    for(let k=0;k<rowCount;k+=2){
+      const n=start+k, span=Math.min(2,rowCount-k);
+      const coversLast=n+span-1>=ITEMS.length-1;
+      edgeCells.push(`<span class="edge-cell"><span class="edge-text">${context}</span>${coversLast?'':'<span class="edge-arrow">⟶</span>'}</span>`);
+    }
+    const edge=edgeCells.join('');
+    const frames=ITEMS.slice(start,start+cols).map((i,offset)=>{
+      const n=start+offset, number=String(n+1).padStart(3,'0');
+      const rawDt=i.dt||'';
+      const clockOnly=(rawDt.split(/[ T]/)[1]||'')+(i.offset||'');
+      const stamp=MODE==='proofs'?(clockOnly||'—'):(rawDt+(i.offset||'')||'—');
+      return `<div class="fig ${i.state}${n===FOCUS?' focus':''}${GRADE_SELECTED.has(i.stem)?' grade-selected':''}" data-n="${n}">
+        <div class="frame-head"><span class="frame-stock">${stock}</span><span class="frame-time">${escapeHtml(stamp)}</span><span class="frame-no">${number}</span></div>
+        <button type="button" class="pick-toggle" aria-pressed="${GRADE_SELECTED.has(i.stem)}" aria-label="${GRADE_SELECTED.has(i.stem)?'remove':'select'} ${escapeHtml(i.stem)} for grading" title="select for grading (Shift+click for a range)">[${GRADE_SELECTED.has(i.stem)?'x':' '}]</button>
+        <img loading="lazy" src="${imgUrl(i)}"></div>`;
+    }).join('');
+    rows.push(`<div class="sheet-row" style="grid-template-columns:repeat(${cols},minmax(0,1fr))"><div class="row-note">${edge}</div>${frames}</div>`);
+  }
+  g.innerHTML=rows.join('');
   g.querySelectorAll('.fig').forEach(el=>{
-    el.onclick=()=>{FOCUS=+el.dataset.n;render();openLight();};
+    el.onclick=e=>{
+      const n=+el.dataset.n;
+      if(e.shiftKey||e.ctrlKey||e.metaKey){toggleGradeSelection(n,e.shiftKey);return;}
+      FOCUS=n;render();openLight();
+    };
+    el.querySelector('.pick-toggle').onclick=e=>{
+      e.stopPropagation();toggleGradeSelection(+el.dataset.n,e.shiftKey);
+    };
   });
+  updateGradeSelection();
   const cur=g.querySelector('.fig.focus');
   if(cur)cur.scrollIntoView({block:'nearest'});
   if(FULL)showLight();
+}
+window.addEventListener('resize',()=>{if(!FULL)render();});
+function selectedStems(){return [...GRADE_SELECTED];}
+function updateGradeSelection(){
+  const n=GRADE_SELECTED.size;
+  document.getElementById('grade-selection').textContent=n?`${n} frames selected`:'all non-rejected frames in comparison';
+  document.getElementById('b-grade').textContent=MODE==='grading'?(n?`grade ${n} selected`:'grade all'):'grade';
+  document.getElementById('b-grade').title=n?`render full-quality grades for the ${n} selected frames`:'render full-quality grades for every picked and undecided frame';
+  document.getElementById('b-preview').textContent=MODE==='grading'?(n?`refresh ${n} selected`:'refresh all previews'):'refresh previews';
+}
+function toggleGradeSelection(n,range=false){
+  if(!ITEMS[n])return;
+  const selected=!GRADE_SELECTED.has(ITEMS[n].stem);
+  const from=range?Math.min(SELECT_ANCHOR,n):n, to=range?Math.max(SELECT_ANCHOR,n):n;
+  for(let i=from;i<=to;i++){
+    if(selected||range)GRADE_SELECTED.add(ITEMS[i].stem);
+    else GRADE_SELECTED.delete(ITEMS[i].stem);
+  }
+  SELECT_ANCHOR=n;FOCUS=n;render();
+  if(MODE==='grading')scheduleTunePreview(500);
 }
 function openLight(){FULL=true;showLight();}
 function closeLight(){FULL=false;document.getElementById('light').classList.remove('open');render();}
@@ -181,15 +412,13 @@ function showLight(){
   const i=ITEMS[FOCUS], L=document.getElementById('light');
   L.classList.add('open');L.classList.remove('kept','rejected');
   if(i.state)L.classList.add(i.state==='keep'?'kept':'rejected');
-  document.getElementById('lightimg').src='/img?path='+encodeURIComponent(SESS)+'&view='+VIEW+'&file='+encodeURIComponent(i.file);
-  document.getElementById('lightmeta').innerHTML=
-    `${i.stem} · ${i.dt||'no date'} · `+
-    (i.gps?`<span class="gps">📍${i.gps}</span>`:'no location');
-  const meta=[i.dt||'no date',(i.gps?'📍'+i.gps:'no location')].join(' · ');
-  document.getElementById('lightcap').textContent=`${FOCUS+1}/${ITEMS.length} ${i.stem} [${i.state||'unflagged'}] · ${meta} — P pick · X reject · U unflag · F close`;
+  document.getElementById('lightimg').src=imgUrl(i);
+  document.getElementById('lightmeta').textContent='';
+  document.getElementById('lightcap').textContent=`${String(FOCUS+1).padStart(3,'0')}/${String(ITEMS.length).padStart(3,'0')} → [${i.state||'unflagged'}] — P pick · X reject · U unflag · F close`;
 }
 async function mark(n,mark){
   const it=ITEMS[n];if(!it)return;
+  const nextStem=(n+1<ITEMS.length)?ITEMS[n+1].stem:null;
   await api('/api/mark',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({path:SESS,stem:it.stem,mark})});
   it.state=mark==='clear'?'':mark;it.kept=mark==='keep';
@@ -197,40 +426,85 @@ async function mark(n,mark){
   if(mark!=='clear'&&n<ITEMS.length-1)FOCUS=n+1;
   render();
   // refresh counts from server without losing focus
-  api('/api/session?path='+encodeURIComponent(SESS)+'&view='+VIEW).then(d=>{
+  const filter2=document.getElementById('filter').value;
+  api('/api/session?path='+encodeURIComponent(SESS)+'&view='+VIEW+'&filter='+encodeURIComponent(filter2)).then(d=>{
     ITEMS=d.items;
-    const k=ITEMS.filter(i=>i.state==='keep').length, x=ITEMS.filter(i=>i.state==='reject').length;
-    document.getElementById('bar').textContent=`${k} kept · ${x} rejected · ${ITEMS.length} shown (${VIEW})`;
+    if(nextStem){
+      const idx=ITEMS.findIndex(i=>i.stem===nextStem);
+      if(idx>=0) FOCUS=idx;
+      else if(FOCUS>0) FOCUS--;
+    }
+    if(FOCUS>=ITEMS.length)FOCUS=Math.max(0,ITEMS.length-1);
+    const k=ITEMS.filter(i=>i.state==='keep').length;
+    const total=d.counts.raw||0, rej=d.counts.rejects||0;
+    const unflag=Math.max(0,ITEMS.length-k-(filter2==='all'?rej:0));
+    let info='';
+    if(filter2==='kept') info=`${k} picks of ${total}`;
+    else if(filter2==='not-rejected') info=`${k} picks · ${unflag} unselected · ${rej} rejects hidden`;
+    else if(filter2==='unflagged') info=`${ITEMS.length} unflagged · ${total-ITEMS.length} decided`;
+    else info=`${k} picks · ${unflag} unselected · ${rej} rejects · ${ITEMS.length} shown`;
+    document.getElementById('bar').textContent=`${info} (${VIEW})`;
     render();});
 }
 async function run(op){
   const job=document.getElementById('job');
+  if(op==='meta'&&!GRADE_SELECTED.size){setProgress('Select images with [x] before applying metadata');return;}
   const btns=[...document.querySelectorAll('header button')];
   btns.forEach(b=>b.disabled=true);
   try{
     const body={path:SESS,op};
     if(op==='meta'){body.keywords=document.getElementById('kw').value;
       body.gps=document.getElementById('gps').value;
+      body.gps_stems=selectedStems();
+      body.stems=selectedStems();
       body.time_shift=document.getElementById('shift').value;}
-    if(op==='grade')body.stock=document.getElementById('stock').value;
+    if(op==='grade'){
+      body.stock=document.getElementById('stock').value;
+      if(TUNE_RANGES)await saveTune(TUNE);
+      if(GRADE_SELECTED.size)body.stems=selectedStems();
+    }
+    if(op==='export')body.strip=document.getElementById('strip-meta').checked;
     await api('/api/run',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-    job.textContent=`${op} running…`;
+    setProgress(`${op} running…`);
     POLL=setInterval(async()=>{
       try{
         const j=await api('/api/job?path='+encodeURIComponent(SESS));
-        if(j.state==='running'){job.textContent=j.log?`${j.op}: ${j.log}`:`${j.op} running…`;return;}
+        if(j.state==='running'){setProgress(j.log?`${j.op}: ${j.log}`:`${j.op} running…`,j.progress,j.total);return;}
         clearInterval(POLL);POLL=null;
-        job.textContent=j.state==='done'?`${j.op} done: ${j.log}`:`${j.op} FAILED: ${j.error}`;
+        if(j.state==='done')setProgress(`${j.op} done: ${j.log}`,1,1);
+        else setProgress(`${j.op} FAILED: ${j.error}`,0,1);
+        if(j.op==='meta'&&j.state==='done')document.getElementById('shift').value='';
+        if(j.op==='clear-tags'&&j.state==='done')document.getElementById('kw').value='';
         load();
-      }catch(e){clearInterval(POLL);POLL=null;job.textContent='poll error: '+e.message;}
+      }catch(e){clearInterval(POLL);POLL=null;setProgress('poll error: '+e.message);}
       btns.forEach(b=>b.disabled=false);
     },1000);
-  }catch(e){job.textContent='start failed: '+e.message;btns.forEach(b=>b.disabled=false);}
+  }catch(e){setProgress('start failed: '+e.message);btns.forEach(b=>b.disabled=false);}
 }
 document.getElementById('b-grade').onclick=()=>run('grade');
+document.getElementById('b-create-shoot').onclick=async()=>{
+  const stems=selectedStems();
+  if(!stems.length){setProgress('Select photos with [x] first');return;}
+  const name=prompt('Name this shoot (for example: reception):');
+  if(!name)return;
+  try{
+    const result=await api('/api/create-shoot',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({path:SESS,stems,name})});
+    await loadSessions();
+    selectSession(result.path);GRADE_SELECTED.clear();PREVIEW_STEMS.clear();
+    setProgress(`created shoot ${result.name} (${result.count} photos)`,1,1);
+  }catch(e){setProgress('create shoot failed: '+e.message);}
+};
 document.getElementById('b-export').onclick=()=>run('export');
 document.getElementById('b-meta').onclick=()=>run('meta');
-document.getElementById('b-preview').onclick=()=>previewFocused();
+document.getElementById('b-clear-tags').onclick=()=>{
+  if(confirm('Clear keyword tags from this session and all current JPEG outputs?'))run('clear-tags');
+};
+document.getElementById('b-preview').onclick=()=>previewTargets();
+document.getElementById('b-select-visible').onclick=()=>{
+  ITEMS.forEach(i=>GRADE_SELECTED.add(i.stem));render();if(MODE==='grading')scheduleTunePreview(500);
+};
+document.getElementById('b-grade-clear').onclick=()=>{GRADE_SELECTED.clear();render();if(MODE==='grading')scheduleTunePreview(500);};
 document.getElementById('b-tune-reset').onclick=async()=>{
   if(!TUNE_RANGES)return;
   const d={};for(const[k,v]of Object.entries(TUNE_RANGES))d[k]=v.default;
@@ -255,41 +529,68 @@ function renderTune(){
       const k=el.dataset.k;TUNE[k]=parseFloat(el.value);
       box.querySelector(`[data-b="${k}"]`).textContent=el.value;
       clearTimeout(TUNE_T);TUNE_T=setTimeout(()=>saveTune(TUNE),400);
+      if(MODE==='grading')scheduleTunePreview();
     };
   });
 }
 async function saveTune(p){
   await api('/api/tune',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:SESS,params:p??TUNE})});
 }
-async function previewFocused(){
+async function previewTargets(){
   if(!ITEMS.length)return;
-  await saveTune(TUNE);
-  const stem=ITEMS[FOCUS].stem;
-  const stock=document.getElementById('stock').value;
-  const job=document.getElementById('job');
-  job.textContent=`preview ${stem} running…`;
+  if(PREVIEW_BUSY){PREVIEW_PENDING=true;return;}
+  PREVIEW_BUSY=true;
   try{
-    await api('/api/run',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:SESS,op:'preview',stems:[stem],stock})});
+    await saveTune(TUNE);
+    const stems=MODE==='grading'?(GRADE_SELECTED.size?selectedStems():ITEMS.map(i=>i.stem)):selectedStems();
+    if(!stems.length)stems.push(ITEMS[FOCUS].stem);
+    const stock=document.getElementById('stock').value;
+    const job=document.getElementById('job');
+    setProgress(`rendering ${stems.length} grading preview${stems.length===1?'':'s'}…`,0,stems.length);
+    await api('/api/run',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:SESS,op:'preview',stems,stock})});
     const iv=setInterval(async()=>{
       const j=await api('/api/job?path='+encodeURIComponent(SESS));
-      if(j.state==='running'){job.textContent=`preview running…`;return;}
+      if(j.state==='running'){setProgress(j.log?`preview: ${j.log}`:`rendering ${stems.length} previews…`,j.progress,j.total);return;}
       clearInterval(iv);
-      job.textContent=j.state==='done'?`preview done: ${j.log} — switch view to graded to compare`:`preview FAILED: ${j.error}`;
-      load();
+      if(j.state==='done'){PREVIEW_STEMS=new Set(stems);IMAGE_VERSION++;}
+      if(j.state==='done')setProgress(`grading previews ready: ${j.log}`,1,1);
+      else setProgress(`preview FAILED: ${j.error}`,0,1);
+      PREVIEW_BUSY=false;load();
+      if(PREVIEW_PENDING){PREVIEW_PENDING=false;scheduleTunePreview(100);}
     },1000);
-  }catch(e){job.textContent='preview failed: '+e.message;}
+  }catch(e){PREVIEW_BUSY=false;setProgress('preview failed: '+e.message);if(PREVIEW_PENDING){PREVIEW_PENDING=false;scheduleTunePreview(100);}}
 }
-document.getElementById('view').onchange=e=>{VIEW=e.target.value;FOCUS=0;FULL=false;document.getElementById('light').classList.remove('open');load();};
+function scheduleTunePreview(delay=1200){clearTimeout(TUNE_PREVIEW_TIMER);TUNE_PREVIEW_TIMER=setTimeout(()=>previewTargets(),delay);}
+document.getElementById('mode-nav').querySelectorAll('.mode-tab').forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
+document.getElementById('b-sidebar-toggle').onclick=()=>document.getElementById('sidebar').classList.toggle('collapsed');
+document.getElementById('export-view').onchange=e=>{if(MODE==='export'){VIEW=e.target.value;load();}};
+document.getElementById('filter').onchange=()=>{FOCUS=0;FULL=false;document.getElementById('light').classList.remove('open');load();};
+document.getElementById('thumb-size').oninput=e=>setThumbSize(e.target.value);
+document.getElementById('stock').onchange=()=>{
+  if(!ITEMS.length)return;
+  if(MODE==='grading')scheduleTunePreview(100);
+};
 function move(d){
   if(!ITEMS.length)return;
-  const cols=Math.max(1,Math.floor(document.getElementById('grid').offsetWidth/250));
+  const cols=Math.max(1,Math.floor(document.getElementById('grid').offsetWidth/(THUMB+10)));
   if(d==='left')FOCUS=Math.max(0,FOCUS-1);
   if(d==='right')FOCUS=Math.min(ITEMS.length-1,FOCUS+1);
   if(d==='up')FOCUS=Math.max(0,FOCUS-cols);
   if(d==='down')FOCUS=Math.min(ITEMS.length-1,FOCUS+cols);
   render();
 }
+function nextUnflagged(dir=1){
+  if(!ITEMS.length)return;
+  const start=FOCUS;
+  for(let i=1;i<=ITEMS.length;i++){
+    const idx=(start+dir*i+ITEMS.length)%ITEMS.length;
+    if(ITEMS[idx].state===''){FOCUS=idx;render();if(FULL)showLight();return;}
+  }
+}
 document.addEventListener('keydown',e=>{
+  if(e.ctrlKey&&['+','=','-','_'].includes(e.key)){
+    e.preventDefault();setThumbSize(THUMB+(e.key==='-'||e.key==='_'?-20:20));return;
+  }
   if(!ITEMS.length)return;
   if(e.target.tagName==='SELECT')return;
   const k=e.key;
@@ -307,60 +608,205 @@ document.addEventListener('keydown',e=>{
   else if(k==='p'||k==='P'||k==='1'){mark(FOCUS,'keep');}
   else if(k==='x'||k==='X'||k==='0'||k==='Delete'){mark(FOCUS,'reject');}
   else if(k==='u'||k==='U'||k==='Backspace'){mark(FOCUS,'clear');}
+  else if(k===' '){if(!e.repeat)toggleGradeSelection(FOCUS);e.preventDefault();}
+  else if(k==='n'){nextUnflagged(1);e.preventDefault();}
+  else if(k==='N'){nextUnflagged(-1);}
+  else if(k==='c'||k==='C'){document.getElementById('b-cull').click();e.preventDefault();}
 });
+let MAP=null, MAP_MARKER=null;
+function parseLatLon(text){
+  if(!text)return null;
+  const m=text.match(/(-?\\d+\\.\\d+)[,\\s]+(-?\\d+\\.\\d+)/);
+  if(m)return [parseFloat(m[1]),parseFloat(m[2])];
+  return null;
+}
+function setMapLocation(lat,lon){
+  const coords=[Number(lat),Number(lon)];
+  if(!coords.every(Number.isFinite))return;
+  if(MAP_MARKER)MAP_MARKER.setLatLng(coords);
+  else MAP_MARKER=L.marker(coords).addTo(MAP);
+  MAP.setView(coords,15);
+  const value=`${coords[0].toFixed(6)}, ${coords[1].toFixed(6)}`;
+  document.getElementById('map-latlon').value=value;
+  document.getElementById('gps').value=value;
+  SHOOT_GPS=value;
+  render();
+}
+function currentMapCoords(){
+  if(!ITEMS.length)return null;
+  const item=ITEMS[FOCUS]||{};
+  return parseLatLon(item.frame_gps) || parseLatLon(document.getElementById('gps').value.trim());
+}
+function initMap(){
+  if(MAP)return;
+  let lat=39.8283, lon=-98.5795, zoom=3;
+  const coords=currentMapCoords();
+  if(coords){lat=coords[0];lon=coords[1];zoom=13;}
+  MAP=L.map('map').setView([lat,lon],zoom);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+    attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    maxZoom:19
+  }).addTo(MAP);
+  MAP.on('click',e=>setMapLocation(e.latlng.lat,e.latlng.lng));
+  if(coords){
+    MAP_MARKER=L.marker([lat,lon]).addTo(MAP);
+    const item=ITEMS[FOCUS]||{};
+    document.getElementById('map-latlon').value=item.frame_gps || document.getElementById('gps').value;
+  }
+}
+function centerMap(){
+  if(!MAP)return;
+  const coords=currentMapCoords();
+  if(coords){
+    MAP.setView(coords,13);
+    if(MAP_MARKER) MAP_MARKER.setLatLng(coords);
+    else MAP_MARKER=L.marker(coords).addTo(MAP);
+    const item=ITEMS[FOCUS]||{};
+    document.getElementById('map-latlon').value=item.frame_gps || document.getElementById('gps').value;
+  }
+}
+document.getElementById('b-map-toggle').onclick=()=>{
+  const p=document.getElementById('map-panel');
+  const show=p.style.display==='none';
+  p.style.display=show?'block':'none';
+  if(show) setTimeout(()=>{initMap();MAP&&MAP.invalidateSize();centerMap();},10);
+  else centerMap();
+};
+document.getElementById('b-map-use').onclick=()=>{
+  const v=document.getElementById('map-latlon').value;
+  if(v){document.getElementById('gps').value=v;SHOOT_GPS=v;render();}
+};
+document.getElementById('b-map-tag').onclick=()=>{
+  if(!GRADE_SELECTED.size){setProgress('Select images with [x] before applying GPS');return;}
+  const v=document.getElementById('map-latlon').value;
+  if(!v){setProgress('Search an address or drop a pin first');return;}
+  document.getElementById('gps').value=v;SHOOT_GPS=v;render();
+  run('meta');
+};
+document.getElementById('map-search-form').onsubmit=async e=>{
+  e.preventDefault();
+  const query=document.getElementById('map-address').value.trim();
+  const status=document.getElementById('map-search-status');
+  const results=document.getElementById('map-search-results');
+  results.replaceChildren();
+  if(query.length<3){status.textContent='Enter at least 3 characters.';return;}
+  status.textContent='Searching…';
+  try{
+    const matches=await api('/api/geocode?q='+encodeURIComponent(query));
+    if(!matches.length){status.textContent='No matching places found.';return;}
+    status.textContent='Choose a result to drop the pin:';
+    matches.forEach(place=>{
+      const button=document.createElement('button');
+      button.type='button';button.className='map-result';button.textContent=place.name;
+      button.onclick=()=>{
+        setMapLocation(place.lat,place.lon);
+        status.textContent=`Pinned: ${place.name}`;
+        results.replaceChildren();
+      };
+      results.append(button);
+    });
+  }catch(err){status.textContent=`Search failed: ${err.message}`;}
+};
 document.getElementById('light').onclick=e=>{if(e.target.id==='light')closeLight();};
 document.getElementById('none').onclick=async()=>{await api('/api/clear',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:SESS})});FOCUS=0;load();};
+function formatBytes(n){
+  if(n<1024)return `${n} B`;
+  const units=['KB','MB','GB','TB'];let v=n/1024,i=0;
+  while(v>=1024&&i<units.length-1){v/=1024;i++;}
+  return `${v.toFixed(v>=10?0:1)} ${units[i]}`;
+}
+document.getElementById('b-delete-rejected').onclick=async()=>{
+  if(!SESS)return;
+  try{
+    const m=await api('/api/rejected?path='+encodeURIComponent(SESS));
+    if(!m.files){setProgress('no rejected image files remain');return;}
+    const warning=`Permanently delete ${m.images} rejected image${m.images===1?'':'s'} from this session?\n\n`+
+      `This deletes ${m.raw} RAF${m.raw===1?'':'s'} and ${m.derivatives} derived JPEG${m.derivatives===1?'':'s'} `+
+      `(${formatBytes(m.bytes)}) from internal storage.\n\nThis cannot be undone. The SD card is not touched.`;
+    if(!confirm(warning)){setProgress('ready');return;}
+    const btns=[...document.querySelectorAll('header button')];btns.forEach(b=>b.disabled=true);
+    setProgress(`deleting ${m.files} rejected files…`);
+    try{
+      const d=await api('/api/delete-rejected',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({path:SESS,confirm:'DELETE',expected_files:m.files})});
+      GRADE_SELECTED.clear();FOCUS=0;
+      setProgress(d.errors.length?`deleted ${d.files} files; ${d.errors.length} errors — check log`:
+        `deleted ${d.raw} RAFs + ${d.derivatives} JPEGs · recovered ${formatBytes(d.bytes)}`,1,1);
+      await load();
+    }finally{btns.forEach(b=>b.disabled=false);}
+  }catch(e){setProgress('delete failed: '+e.message);}
+};
+document.getElementById('b-cull').onclick=async()=>{
+  setMode('proofs');
+  document.getElementById('filter').value='unflagged';
+  setThumbSize(720);
+  await load();
+  if(!ITEMS.length)return;
+  const idx=ITEMS.findIndex(i=>i.state==='');
+  FOCUS=idx>=0?idx:0;
+  render();
+  openLight();
+};
 document.getElementById('b-import-toggle').onclick=()=>{
   const p=document.getElementById('import-panel');
-  p.style.display=p.style.display==='none'?'block':'none';
+  const show=p.style.display==='none';
+  p.style.display=show?'block':'none';
+  if(show)detectCards();
 };
-let IMP_SCAN=null;
-document.getElementById('b-scan').onclick=scanSource;
-async function scanSource(){
-  const st=document.getElementById('imp-status'), box=document.getElementById('imp-groups');
-  st.textContent='scanning…';box.innerHTML='';
+document.getElementById('b-import-advanced').onclick=()=>{
+  const p=document.getElementById('imp-advanced');
+  p.style.display=p.style.display==='none'?'flex':'none';
+};
+async function detectCards(){
+  const st=document.getElementById('imp-status'), source=document.getElementById('imp-source');
+  st.textContent='detecting cards…';
   try{
-    const body={source:document.getElementById('imp-source').value.trim(),
-      correct_dt:document.getElementById('imp-correct').value.trim()||null};
-    if(!body.source){st.textContent='enter a source folder first';return;}
-    IMP_SCAN=await api('/api/scan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-    const off=IMP_SCAN.offset_seconds;
-    st.textContent=`${IMP_SCAN.count} RAF · first ${IMP_SCAN.first_name} ${IMP_SCAN.first_dt}`+
-      (off?` → corrected ${IMP_SCAN.corrected_first_dt} (${off>0?'+':''}${(off/3600).toFixed(2)}h)`:' · dates look right');
-    box.innerHTML=IMP_SCAN.groups.map((g,i)=>`<label style="display:flex;gap:10px;align-items:center;margin:6px 0">
-      <input type="checkbox" data-inc="${i}" checked>
-      <b>${g.date}</b><span style="color:#888">${g.count} files · ${g.first} → ${g.last}</span>
-      <input data-slug="${i}" size="26" value="${g.suggest_slug}" title="session name slug">
-      <input data-day="${i}" size="12" value="${g.date}" title="session date (folder YYYY-MM-DD-…)">
-    </label>`).join('');
-  }catch(e){st.textContent='scan failed: '+e.message;}
+    const cards=await api('/api/cards');
+    if(cards.length){
+      if(!source.value.trim())source.value=cards[0].path;
+      st.textContent=cards.map(c=>`${c.name}: ${c.count} RAF`).join(' · ');
+    }else st.textContent='no card detected — enter a source folder';
+  }catch(e){st.textContent='card detection failed: '+e.message;}
+}
+function pollProofs(path){
+  const job=document.getElementById('imp-job');
+  const iv=setInterval(async()=>{
+    try{
+      const j=await api('/api/job?path='+encodeURIComponent(path));
+      if(j.state==='running'){setProgress(j.log||'offload verified · generating proofs…',j.progress,j.total);return;}
+      clearInterval(iv);
+      if(j.state==='done')setProgress(`proofs ready: ${j.log}`,1,1);
+      else setProgress(`offload complete · proofs FAILED: ${j.error}`,0,1);
+      if(SESS===path)load();
+    }catch(e){clearInterval(iv);setProgress('proof poll error: '+e.message);}
+  },1000);
 }
 document.getElementById('b-do-import').onclick=async()=>{
-  const job=document.getElementById('imp-job');
-  if(!IMP_SCAN){job.textContent='scan a source first';return;}
-  const sessions=[...document.querySelectorAll('#imp-groups [data-inc]')].map((cb,i)=>{
-    if(!cb.checked)return null;
-    const slug=document.querySelector(`[data-slug="${i}"]`).value.trim();
-    const day=document.querySelector(`[data-day="${i}"]`).value.trim();
-    return {name:slug,date:day||IMP_SCAN.groups[i].date,files:IMP_SCAN.groups[i].files};
-  }).filter(Boolean);
-  if(!sessions.length){job.textContent='tick at least one day-group';return;}
+  const job=document.getElementById('imp-job'), button=document.getElementById('b-do-import');
+  const source=document.getElementById('imp-source').value.trim();
+  if(!source){setProgress('insert a card or enter a source folder');return;}
+  button.disabled=true;
   try{
     await api('/api/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-      source:IMP_SCAN.source,
+      source,
       correct_dt:document.getElementById('imp-correct').value.trim()||null,
       gps:document.getElementById('imp-gps').value.trim()||null,
-      sessions})});
-    const key=IMP_SCAN.source;
-    job.textContent='import starting…';
+      name:document.getElementById('imp-name').value.trim()||null})});
+    setProgress('reading card metadata…');
     const iv=setInterval(async()=>{
-      const j=await api('/api/job?path='+encodeURIComponent(key));
-      if(j.state==='running'){job.textContent='import: '+(j.log||'working…');return;}
-      clearInterval(iv);
-      job.textContent=j.state==='done'?`import done: ${j.log}`:`import FAILED: ${j.error}`;
-      loadSessions();
+      try{
+        const j=await api('/api/job?path='+encodeURIComponent(source));
+        if(j.state==='running'){setProgress(j.log||'importing…',j.progress,j.total);return;}
+        clearInterval(iv);button.disabled=false;
+        if(j.state!=='done'){setProgress(`import FAILED: ${j.error}`,0,1);return;}
+        setProgress(j.log,1,1);
+        await loadSessions();
+        if(j.session){
+          selectSession(j.session);pollProofs(j.session);
+        }
+      }catch(e){clearInterval(iv);button.disabled=false;setProgress('import poll error: '+e.message);}
     },1000);
-  }catch(e){job.textContent='import failed: '+e.message;}
+  }catch(e){button.disabled=false;setProgress('import failed: '+e.message);}
 };
 loadSessions();
 </script></body></html>
@@ -399,8 +845,157 @@ def _resolve_session(cfg: UserConfig, raw: str) -> Session:
     return load_session(p)
 
 
+def _create_shoot(cfg: UserConfig, source: Session, name: str,
+                  stems: list[str]) -> Session:
+    """Create an independent session backed by links to selected source files."""
+    from datetime import date
+    from .session import _slugify
+
+    slug = _slugify(name)
+    wanted = set(stems)
+    raws = {p.stem: p for p in source.list_raws()}
+    chosen = [p for stem, p in raws.items() if stem in wanted]
+    if not chosen or len(chosen) != len(wanted):
+        missing = sorted(wanted - set(raws))
+        raise ValueError(f"selected photos do not match source RAWs: {', '.join(missing)}")
+    shoot_date = date.fromisoformat(source.date)
+    root = make_session_dir(cfg.archive_path(), shoot_date, slug)
+    if (root / SESSION_FILENAME).exists() or any(root.iterdir()):
+        raise FileExistsError(f"shoot already exists: {root}")
+    shoot = Session(name=slug, date=source.date, path=str(root), camera=source.camera,
+                    stock=source.stock, source=f"split from {source.root()}")
+    shoot.ensure_dirs()
+    for raw in chosen:
+        (shoot.raw_dir() / raw.name).symlink_to(raw)
+        proof = source.proof_neutral_dir() / f"{raw.stem}.jpg"
+        if not proof.exists():
+            proof = source.proof_neutral_dir() / f"{raw.stem}.JPG"
+        if proof.exists():
+            shutil.copy2(proof, shoot.proof_neutral_dir() / proof.name)
+    shoot.stages.imported = True
+    shoot.stages.proofed = len(list(shoot.proof_neutral_dir().iterdir())) == len(chosen)
+    shoot.counts = {"imported_copied": len(chosen), "imported_skipped": 0}
+    save_session(shoot)
+    return shoot
+
+
 def _match_any(stem: str, marks: set[str]) -> bool:
     return any(s == stem or stem.endswith(s) for s in marks)
+
+
+# --- UTC offset (for the per-frame time marker) ---------------------------
+# EXIF supports OffsetTimeOriginal (+HH:MM), but Fujifilm bodies do not
+# write it, so it is normally absent. When absent, infer the zone from
+# GPS coordinates (EXIF GPS, per-frame GPS, else session GPS) and take
+# the DST-correct offset for the capture datetime. Frames with no
+# coordinates anywhere in the session fall back to the nearest located
+# frame in the session, then to this machine's local timezone, so every
+# frame shows an offset. Real location data always wins over fallback.
+_tzfinder = None
+_tzfinder_tried = False
+_tzfinder_lock = threading.Lock()
+_tz_zone_cache: dict[tuple[float, float], str | None] = {}
+
+
+def _format_offset(delta) -> str:
+    total = int(delta.total_seconds() // 60)
+    sign = "+" if total >= 0 else "-"
+    total = abs(total)
+    return f"{sign}{total // 60:02d}:{total % 60:02d}"
+
+
+def _valid_offset(text: str) -> str:
+    import re as _re
+    return text if _re.fullmatch(r"[+-]\d{2}:\d{2}", text or "") else ""
+
+
+def _parse_coords(text: str):
+    import re as _re
+    m = _re.search(r"(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)", text or "")
+    if not m:
+        return None
+    lat, lon = float(m.group(1)), float(m.group(2))
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        return None
+    return lat, lon
+
+
+def _zone_at(lat: float, lon: float) -> str | None:
+    global _tzfinder, _tzfinder_tried
+    key = (round(lat, 3), round(lon, 3))
+    if key in _tz_zone_cache:
+        return _tz_zone_cache[key]
+    with _tzfinder_lock:
+        if key in _tz_zone_cache:
+            return _tz_zone_cache[key]
+        if not _tzfinder_tried:
+            _tzfinder_tried = True
+            try:
+                from timezonefinder import TimezoneFinder
+                _tzfinder = TimezoneFinder()
+            except Exception:
+                _tzfinder = None
+        zone = None
+        if _tzfinder is not None:
+            try:
+                zone = _tzfinder.timezone_at(lat=lat, lng=lon)
+            except Exception:
+                zone = None
+        _tz_zone_cache[key] = zone
+        return zone
+
+
+def _infer_offset(coords_text: str, naive_dt) -> str:
+    coords = _parse_coords(coords_text)
+    if coords is None or naive_dt is None:
+        return ""
+    zone = _zone_at(*coords)
+    if not zone:
+        return ""
+    try:
+        from zoneinfo import ZoneInfo
+        return _format_offset(naive_dt.replace(tzinfo=ZoneInfo(zone)).utcoffset())
+    except Exception:
+        return ""
+
+
+def _nearest_coords(candidates, naive_dt):
+    """candidates: list[(datetime, coords_text)]. Pick the coords whose
+    capture time is closest to naive_dt (first candidate if naive_dt is
+    None). Returns "" when there are no candidates."""
+    if not candidates:
+        return ""
+    if naive_dt is None:
+        return candidates[0][1]
+    return min(candidates, key=lambda c: abs((c[0] - naive_dt).total_seconds()))[1]
+
+
+_local_zone_key = False  # False=untried, None=unavailable, str=IANA key
+
+
+def _local_offset(naive_dt) -> str:
+    """Offset of this machine's timezone (/etc/localtime) at naive_dt.
+    Last-resort inference for frames with no location data anywhere."""
+    global _local_zone_key
+    if naive_dt is None:
+        return ""
+    if _local_zone_key is False:
+        _local_zone_key = None
+        try:
+            resolved = str(Path("/etc/localtime").resolve())
+            marker = "zoneinfo/"
+            if marker in resolved:
+                _local_zone_key = resolved.split(marker, 1)[1]
+        except Exception:
+            pass
+    if not _local_zone_key:
+        return ""
+    try:
+        from zoneinfo import ZoneInfo
+        return _format_offset(
+            naive_dt.replace(tzinfo=ZoneInfo(_local_zone_key)).utcoffset())
+    except Exception:
+        return ""
 
 
 # exif cache: (session path, view) -> (dir fingerprint, {filename: {dt, gps}})
@@ -412,8 +1007,8 @@ def _exif_for_view(cfg: UserConfig, session: Session, view: str,
                    files: list[Path]) -> dict[str, dict[str, str]]:
     """One batched exiftool spawn for every visible file. Cached on dir mtime.
 
-    Returns {filename: {"dt": "2025-11-28 17:45", "gps": "48.8566, 2.3522"}}.
-    Missing tags -> "". Never raises (degrades to empty on failure).
+    Returns {filename: {"dt": "2025-11-28 17:45:03", "gps": "48.8566, 2.3522",
+    "offset": "-05:00"}}. Missing tags -> "". Never raises (degrades to empty).
     """
     import json as _json
     import shutil as _shutil
@@ -421,7 +1016,11 @@ def _exif_for_view(cfg: UserConfig, session: Session, view: str,
 
     key = (str(session.root()), view)
     try:
-        fp = tuple(sorted((p.name, p.stat().st_mtime_ns, p.stat().st_size) for p in files))
+        # ExifTool -P preserves mtime; ctime catches metadata-only rewrites.
+        fp = tuple(sorted(
+            (p.name, st.st_mtime_ns, st.st_ctime_ns, st.st_size)
+            for p in files for st in [p.stat()]
+        ))
     except OSError:
         return {}
     with _exif_lock:
@@ -433,8 +1032,9 @@ def _exif_for_view(cfg: UserConfig, session: Session, view: str,
     if et and files:
         try:
             proc = _sp.run(
-                [et, "-j", "-fast", "-n", "-d", "%Y-%m-%d %H:%M",
-                 "-DateTimeOriginal", "-GPSLatitude", "-GPSLongitude",
+                [et, "-j", "-fast", "-n", "-d", "%Y-%m-%d %H:%M:%S",
+                 "-DateTimeOriginal", "-OffsetTimeOriginal", "-OffsetTimeDigitized",
+                 "-GPSLatitude", "-GPSLongitude",
                  *(str(p) for p in files)],
                 capture_output=True, text=True, check=False, timeout=60,
             )
@@ -445,11 +1045,16 @@ def _exif_for_view(cfg: UserConfig, session: Session, view: str,
             try:
                 name = Path(str(entry.get("SourceFile", ""))).name
                 dt = str(entry.get("DateTimeOriginal", "") or "")
+                if len(dt) >= 10 and dt[4] == ":" and dt[7] == ":":
+                    dt = f"{dt[:4]}-{dt[5:7]}-{dt[8:]}"
                 lat, lon = entry.get("GPSLatitude"), entry.get("GPSLongitude")
                 gps = ""
                 if isinstance(lat, (int, float)) and isinstance(lon, (int, float)):
                     gps = f"{lat:.4f}, {lon:.4f}"
-                data[name] = {"dt": dt, "gps": gps}
+                offset = _valid_offset(str(
+                    entry.get("OffsetTimeOriginal")
+                    or entry.get("OffsetTimeDigitized") or ""))
+                data[name] = {"dt": dt, "gps": gps, "offset": offset}
             except Exception:
                 continue
     with _exif_lock:
@@ -457,7 +1062,12 @@ def _exif_for_view(cfg: UserConfig, session: Session, view: str,
     return data
 
 
-def _items(cfg: UserConfig, session: Session, view: str = "proofs") -> list[dict]:
+def _items(
+    cfg: UserConfig,
+    session: Session,
+    view: str = "proofs",
+    filter_state: str = "all",
+) -> list[dict]:
     d = _view_dir(session, view)
     proofs = sorted(d.glob("*.jpg")) + sorted(d.glob("*.JPG"))
     stems = session.select_stems()
@@ -465,6 +1075,8 @@ def _items(cfg: UserConfig, session: Session, view: str = "proofs") -> list[dict
     rejected = session.reject_stems()
     exif = _exif_for_view(cfg, session, view, proofs)
     items = []
+    parsed_dts: list = []
+    own_coords: list[str] = []
     for proof in proofs:
         stem = proof.stem
         # graded/export files carry _print/_web suffixes; strip to raw stem
@@ -474,10 +1086,41 @@ def _items(cfg: UserConfig, session: Session, view: str = "proofs") -> list[dict
             state = "reject"
         elif stems is not None and (_match_any(base, kept) or _match_any(stem, kept)):
             state = "keep"
+        if filter_state == "kept" and state != "keep":
+            continue
+        if filter_state == "not-rejected" and state == "reject":
+            continue
+        if filter_state == "unflagged" and state != "":
+            continue
         tag = exif.get(proof.name, {})
+        frame_gps = session.frame_gps.get(base)
+        naive = None
+        if tag.get("dt"):
+            from datetime import datetime as _dt
+            try:
+                naive = _dt.strptime(tag["dt"], "%Y-%m-%d %H:%M:%S")
+            except ValueError:
+                naive = None
+        coords = tag.get("gps") or frame_gps or ""
+        offset = tag.get("offset", "") or _infer_offset(
+            coords or session.gps or "", naive)
         items.append({"stem": base, "file": proof.name, "state": state,
                       "kept": state == "keep",
-                      "dt": tag.get("dt", ""), "gps": tag.get("gps", "")})
+                      "dt": tag.get("dt", ""), "gps": tag.get("gps", ""),
+                      "offset": offset,
+                      "frame_gps": frame_gps,
+                      "has_frame_gps": bool(frame_gps)})
+        parsed_dts.append(naive)
+        own_coords.append(coords)
+    # Frames still missing an offset: infer from the nearest located
+    # frame in this session, else this machine's local timezone.
+    candidates = [(dt, c) for dt, c in zip(parsed_dts, own_coords)
+                  if c and dt is not None]
+    for item, naive in zip(items, parsed_dts):
+        if item["offset"]:
+            continue
+        item["offset"] = _infer_offset(_nearest_coords(candidates, naive), naive) \
+            or _local_offset(naive)
     return items
 
 
@@ -526,94 +1169,94 @@ def _allowed_source(path: Path) -> Path:
     )
 
 
+def _detect_cards() -> list[dict]:
+    """Find mounted removable folders containing RAFs, without reading EXIF."""
+    from .import_card import list_source_rafs
+
+    root = Path("/run/media") / Path.home().name
+    if not root.is_dir():
+        return []
+    cards = []
+    for path in sorted(root.iterdir()):
+        if not path.is_dir():
+            continue
+        try:
+            count = len(list_source_rafs(path))
+        except OSError:
+            continue
+        if count:
+            cards.append({"name": path.name, "path": str(path), "count": count})
+    return cards
+
+
 def _do_import_job(
     cfg: UserConfig,
     job_key: str,
     source: str,
     correct_dt: str | None,
     gps: str | None,
-    sessions: list[dict],
+    name: str | None,
 ) -> None:
-    """Background multi-session import. Records outcome in _jobs[job_key]."""
+    """Copy one automatic daily inbox, then generate proofs separately."""
     from datetime import date as _date
 
     from .import_card import import_photos
 
     t0 = time.time()
     try:
-        made: list[str] = []
-        total = 0
-        proofs_total = 0
-        n = len(sessions)
-        for i, spec in enumerate(sessions, 1):
-            name = str(spec.get("name") or "shoot").strip() or "shoot"
-            files = spec.get("files") or None
-            day = spec.get("date")
-            shoot_date = None
-            if day:
-                shoot_date = _date.fromisoformat(str(day))
-            nfiles = len(files) if files else 0
+        inbox_name = (name or "").strip() or "card-inbox"
+
+        def _prog(done: int, total: int, _fn: str = "") -> None:
             with _jobs_lock:
                 _jobs[job_key] = {
                     "state": "running", "op": "import",
-                    "log": f"session {i}/{n}: {name} — copying 0/{nfiles} files",
+                    "log": f"copying {done}/{total} RAFs",
+                    "progress": done, "total": total,
                     "error": "", "updated": time.time(),
                 }
 
-            def _prog(done: int, total: int, _fn: str = "",
-                      _i: int = i, _n: int = n, _name: str = name) -> None:
-                with _jobs_lock:
-                    _jobs[job_key] = {
-                        "state": "running", "op": "import",
-                        "log": f"session {_i}/{_n} {_name}: copying {done}/{total} files",
-                        "error": "", "updated": time.time(),
-                    }
-
-            sess = import_photos(
-                cfg,
-                Path(source),
-                name=name,
-                shoot_date=shoot_date,
-                correct_dt=(correct_dt or None),
-                prompt=False,
-                gps=(gps or None),
-                only_basenames=list(files) if files else None,
-                progress=_prog,
-            )
-            made.append(str(sess.root()))
-            total += int(sess.counts.get("imported_copied", 0))
-            # Auto-proof so the proofs view populates immediately after import.
-            with _jobs_lock:
-                _jobs[job_key] = {
-                    "state": "running", "op": "import",
-                    "log": f"session {i}/{n}: {name} — {total} files in, writing proofs…",
-                    "error": "", "updated": time.time(),
-                }
-            from .proof import run_proof
-
-            sess = run_proof(cfg, sess)
-            proofs_total += int(sess.counts.get("proof_neutral", 0))
-            with _jobs_lock:
-                _jobs[job_key] = {
-                    "state": "running", "op": "import",
-                    "log": f"session {i}/{n}: {name} done ({proofs_total} proofs so far)…",
-                    "error": "", "updated": time.time(),
-                }
+        session = import_photos(
+            cfg,
+            Path(source),
+            name=inbox_name,
+            shoot_date=_date.today(),
+            correct_dt=(correct_dt or None),
+            prompt=False,
+            gps=(gps or None),
+            progress=_prog,
+        )
+        session_path = str(session.root())
+        copied = int(session.counts.get("imported_copied", 0))
+        skipped = int(session.counts.get("imported_skipped", 0))
         dt = time.time() - t0
         with _jobs_lock:
+            # The source job stays complete while the session job tracks proofs.
+            _jobs[session_path] = {
+                "state": "running", "op": "proof", "log": "generating proofs",
+                "progress": 0, "total": 1,
+                "error": "", "updated": time.time(),
+            }
             _jobs[job_key] = {
                 "state": "done",
                 "op": "import",
-                "log": f"sessions={len(made)} files={total} proofs={proofs_total} ({dt:.0f}s): {'; '.join(made)}",
+                "log": f"{copied} copied · {skipped} skipped · verified ({dt:.0f}s) — card can be unmounted",
+                "session": session_path,
+                "progress": 1, "total": 1,
                 "error": "",
                 "updated": time.time(),
             }
+        threading.Thread(
+            target=_do_job,
+            args=(cfg, session_path, "proof", {}),
+            daemon=True,
+        ).start()
     except Exception as e:  # noqa: BLE001 — surfaced to UI poll
         with _jobs_lock:
             _jobs[job_key] = {
                 "state": "error",
                 "op": "import",
                 "log": "",
+                "progress": 0, "total": 1,
                 "error": str(e),
                 "updated": time.time(),
             }
@@ -629,32 +1272,61 @@ def _do_job(cfg: UserConfig, path: str, op: str, extra: dict) -> None:
     t0 = time.time()
     try:
         s = load_session(path)
+        report = lambda done, total, label: _report_job_progress(
+            path, done, total, f"{label} {done}/{total}"
+        )
         if op == "proof":
-            s = run_proof(cfg, s)
+            s = run_proof(cfg, s, progress_cb=report)
             log = f"proofs={s.counts.get('proof_neutral')}"
         elif op == "grade":
-            s = run_grade(cfg, s, stock=extra.get("stock"))
-            log = f"graded={s.counts.get('graded')}/{s.counts.get('grade_targets')}"
+            stems = extra.get("stems") or []
+            if isinstance(stems, str):
+                stems = [stems]
+            s = run_grade(
+                cfg, s, stock=extra.get("stock"), stems=list(stems) or None,
+                progress_cb=report,
+            )
+            if stems:
+                log = f"graded={s.counts.get('last_graded')} selected total={s.counts.get('graded')}"
+            else:
+                log = f"graded={s.counts.get('graded')}/{s.counts.get('grade_targets')}"
         elif op == "preview":
             stems = extra.get("stems") or []
             if isinstance(stems, str):
                 stems = [stems]
-            outs = run_preview(cfg, s, list(stems), stock=extra.get("stock"))
+            outs = run_preview(cfg, s, list(stems), stock=extra.get("stock"),
+                               progress_cb=report)
             log = f"preview={','.join(outs)}"
+        elif op == "clear-tags":
+            strip_gps = s.strip_gps
+            s.strip_gps = False
+            s = run_meta(cfg, s, clear_keywords=True, gps_stems=[])
+            s.strip_gps = strip_gps
+            save_session(s)
+            log = f"cleared keyword tags from {s.counts.get('meta_tagged')} JPEGs"
         elif op == "meta":
             kws = [k.strip() for k in str(extra.get("keywords", "")).split(",") if k.strip()]
             gps_in = (extra.get("gps") or "").strip() or None
             shift_in = (extra.get("time_shift") or "").strip() or None
-            s = run_meta(cfg, s, keywords=kws, gps=gps_in, time_shift=shift_in)
+            gps_stems = extra.get("gps_stems")
+            stems = extra.get("stems")
+            if isinstance(gps_stems, str):
+                gps_stems = [gps_stems]
+            if isinstance(stems, str):
+                stems = [stems]
+            s = run_meta(cfg, s, keywords=kws, gps=gps_in, time_shift=shift_in,
+                         gps_stems=list(gps_stems) if gps_stems is not None else None,
+                         stems=list(stems) if stems is not None else None)
             log = f"tagged={s.counts.get('meta_tagged')} gps={s.gps} shift={s.time_shift} keywords={s.keywords}"
         elif op == "export":
-            s = run_export(cfg, s)
+            s = run_export(cfg, s, strip=extra.get("strip"), progress_cb=report)
             log = f"print={s.counts.get('export_print')} web={s.counts.get('export_web')}"
         else:
             raise ValueError(f"unknown op {op!r}")
         dt = time.time() - t0
         with _jobs_lock:
             _jobs[path] = {"state": "done", "op": op, "log": f"{log} ({dt:.0f}s)",
+                           "progress": 1, "total": 1,
                            "error": "", "updated": time.time()}
     except Exception as e:  # noqa: BLE001 — surfaced to UI poll
         with _jobs_lock:
@@ -681,6 +1353,45 @@ def run_web(cfg: UserConfig, port: int = 8000) -> None:
             q = urllib.parse.parse_qs(u.query)
             if u.path in ("/", "/index.html"):
                 self._send(PAGE.encode(), "text/html; charset=utf-8")
+            elif u.path == "/api/cards":
+                self._send(json.dumps(_detect_cards()).encode())
+            elif u.path == "/api/geocode":
+                global _geocode_last_request
+                query = q.get("q", [""])[0].strip()
+                if len(query) < 3:
+                    self.send_error(400, "search query must be at least 3 characters")
+                    return
+                cache_key = query.casefold()
+                with _geocode_lock:
+                    matches = _geocode_cache.get(cache_key)
+                    if matches is None:
+                        wait = 1.0 - (time.monotonic() - _geocode_last_request)
+                        if wait > 0:
+                            time.sleep(wait)
+                        _geocode_last_request = time.monotonic()
+                        base = os.environ.get(
+                            "DOMESTIC_SOUL_SNIPER_GEOCODER_URL",
+                            "https://nominatim.openstreetmap.org/search",
+                        )
+                        url = base + "?" + urllib.parse.urlencode({
+                            "q": query, "format": "jsonv2", "limit": 5,
+                        })
+                        request = urllib.request.Request(url, headers={
+                            "User-Agent": "domestic-soul-sniper/0.1 (local photo contact sheet address search)",
+                        })
+                        try:
+                            with urllib.request.urlopen(request, timeout=12) as response:
+                                payload = json.loads(response.read())
+                        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as e:
+                            self.send_error(502, f"address search unavailable: {e}")
+                            return
+                        matches = [{
+                            "name": str(place.get("display_name") or query),
+                            "lat": float(place["lat"]),
+                            "lon": float(place["lon"]),
+                        } for place in payload if "lat" in place and "lon" in place]
+                        _geocode_cache[cache_key] = matches
+                self._send(json.dumps(matches).encode())
             elif u.path == "/api/sessions":
                 self._send(json.dumps(_sessions(cfg)).encode())
             elif u.path == "/api/session":
@@ -690,13 +1401,18 @@ def run_web(cfg: UserConfig, port: int = 8000) -> None:
                     self.send_error(400, str(e))
                     return
                 view = q.get("view", ["proofs"])[0]
+                filter_state = q.get("filter", ["all"])[0]
+                if filter_state not in ("all", "kept", "not-rejected", "unflagged"):
+                    filter_state = "all"
                 st = build_status(s)
                 self._send(json.dumps({
-                    "items": _items(cfg, s, view),
+                    "items": _items(cfg, s, view, filter_state=filter_state),
                     "stages": st["stages"],
                     "counts": st["counts"],
                     "stock": s.stock,
                     "keywords": s.keywords,
+                    "frame_keywords": s.frame_keywords,
+                    "frame_gps": s.frame_gps,
                     "gps": s.gps,
                     "strip_gps": s.strip_gps,
                     "time_shift": s.time_shift,
@@ -704,6 +1420,14 @@ def run_web(cfg: UserConfig, port: int = 8000) -> None:
                               + len(list(_view_dir(s, v).glob("*.JPG")))
                               for v in ("proofs", "graded", "print", "web")},
                 }).encode())
+            elif u.path == "/api/rejected":
+                try:
+                    s = _resolve_session(cfg, q.get("path", [""])[0])
+                    manifest = rejected_manifest(s)
+                except Exception as e:
+                    self.send_error(400, str(e))
+                    return
+                self._send(json.dumps(manifest).encode())
             elif u.path == "/api/job":
                 path = q.get("path", [""])[0]
                 with _jobs_lock:
@@ -728,7 +1452,12 @@ def run_web(cfg: UserConfig, port: int = 8000) -> None:
                     return
                 name = Path(q.get("file", [""])[0]).name  # strip dirs
                 view = q.get("view", ["proofs"])[0]
-                f = _view_dir(s, view) / name
+                if view == "grading":
+                    graded = s.graded_dir() / name
+                    proof = s.proof_neutral_dir() / name
+                    f = graded if graded.is_file() else proof
+                else:
+                    f = _view_dir(s, view) / name
                 if not f.is_file():
                     # fall back to proofs for stale clients
                     f = s.proof_neutral_dir() / name
@@ -771,39 +1500,79 @@ def run_web(cfg: UserConfig, port: int = 8000) -> None:
                 except Exception as e:
                     self.send_error(400, str(e))
                     return
-                sessions = data.get("sessions") or []
-                if not sessions:
-                    self.send_error(400, "no sessions planned (scan first, name each day)")
-                    return
-                for spec in sessions:
-                    if not str(spec.get("name") or "").strip():
-                        self.send_error(400, "each session needs a name slug")
-                        return
                 job_key = str(src)
                 with _jobs_lock:
                     cur = _jobs.get(job_key, {}).get("state", "idle")
                     if cur == "running":
                         self.send_error(409, "import already running")
                         return
-                    _jobs[job_key] = {"state": "running", "op": "import", "log": "",
-                                      "error": "", "updated": time.time()}
+                    _jobs[job_key] = {
+                        "state": "running", "op": "import",
+                        "log": "reading card metadata", "error": "",
+                        "progress": None, "total": None,
+                        "updated": time.time(),
+                    }
                 t = threading.Thread(
                     target=_do_import_job,
                     args=(cfg, job_key, str(src),
                           data.get("correct_dt") or None,
                           data.get("gps") or None,
-                          list(sessions)),
+                          data.get("name") or None),
                     daemon=True,
                 )
                 t.start()
                 self._send(json.dumps({"ok": True, "op": "import"}).encode())
+                return
+            if u.path == "/api/create-shoot":
+                try:
+                    source = _resolve_session(cfg, str(data.get("path", "")))
+                    raw_stems = data.get("stems")
+                    if not isinstance(raw_stems, list):
+                        raise ValueError("stems must be a list of selected photos")
+                    stems = list(dict.fromkeys(Path(str(stem)).stem for stem in raw_stems))
+                    if not stems:
+                        raise ValueError("select at least one photo")
+                    name = str(data.get("name") or "").strip()
+                    if not name:
+                        raise ValueError("shoot name is required")
+                    shoot = _create_shoot(cfg, source, name, stems)
+                except Exception as e:
+                    self.send_error(400, str(e))
+                    return
+                self._send(json.dumps({"ok": True, "path": shoot.path,
+                                       "name": shoot.name, "count": len(stems)}).encode())
                 return
             try:
                 s = _resolve_session(cfg, str(data.get("path", "")))
             except Exception as e:
                 self.send_error(400, str(e))
                 return
-            if u.path == "/api/select":
+            if u.path == "/api/delete-rejected":
+                if data.get("confirm") != "DELETE":
+                    self.send_error(400, "confirmation required")
+                    return
+                try:
+                    expected_files = int(data.get("expected_files"))
+                except (TypeError, ValueError):
+                    self.send_error(400, "review the rejected files first")
+                    return
+                path = str(s.root())
+                with _jobs_lock:
+                    busy = any(
+                        job.get("state") == "running"
+                        and (key == path or job.get("session") == path)
+                        for key, job in _jobs.items()
+                    )
+                if busy:
+                    self.send_error(409, "wait for the running session job to finish")
+                    return
+                try:
+                    result = delete_rejected(s, expected_files=expected_files)
+                except RuntimeError as e:
+                    self.send_error(409, str(e))
+                    return
+                self._send(json.dumps(result).encode())
+            elif u.path == "/api/select":
                 # backwards compat: {stem, keep: bool}
                 stem = Path(str(data.get("stem", ""))).stem
                 if not stem:
@@ -832,9 +1601,31 @@ def run_web(cfg: UserConfig, port: int = 8000) -> None:
                                 p.unlink()
                 save_session(s)
                 self._send(b'{"ok":true}')
+            elif u.path == "/api/frame-gps":
+                stem = str(data.get("stem", "")).strip()
+                if not stem:
+                    self.send_error(400, "missing stem")
+                    return
+                if data.get("clear"):
+                    s.frame_gps.pop(stem, None)
+                else:
+                    gps_val = str(data.get("gps") or "").strip()
+                    if not gps_val:
+                        self.send_error(400, "missing gps")
+                        return
+                    try:
+                        from .meta import parse_gps_input
+
+                        lat_s, lon_s = parse_gps_input(gps_val)
+                        s.frame_gps[stem] = f"{lat_s},{lon_s}"
+                    except ValueError as e:
+                        self.send_error(400, str(e))
+                        return
+                save_session(s)
+                self._send(b'{"ok":true}')
             elif u.path == "/api/run":
                 op = str(data.get("op", ""))
-                if op not in ("proof", "grade", "meta", "export", "preview"):
+                if op not in ("proof", "grade", "meta", "clear-tags", "export", "preview"):
                     self.send_error(400, f"bad op {op!r}")
                     return
                 path = str(s.root())
@@ -844,9 +1635,11 @@ def run_web(cfg: UserConfig, port: int = 8000) -> None:
                         self.send_error(409, f"{cur} already running")
                         return
                     _jobs[path] = {"state": "running", "op": op, "log": "",
+                                   "progress": None, "total": None,
                                    "error": "", "updated": time.time()}
                 extra = {"stock": data.get("stock"), "keywords": data.get("keywords", ""),
-                         "gps": data.get("gps"), "time_shift": data.get("time_shift"),
+                         "gps": data.get("gps"), "gps_stems": data.get("gps_stems"),
+                         "time_shift": data.get("time_shift"),
                          "stems": data.get("stems") or data.get("stem")}
                 t = threading.Thread(target=_do_job, args=(cfg, path, op, extra),
                                      daemon=True)

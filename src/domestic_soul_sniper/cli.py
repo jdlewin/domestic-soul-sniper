@@ -9,13 +9,18 @@ from pathlib import Path
 
 from . import __version__
 from .catalog import (
+    catalog_files,
+    catalog_months,
     catalog_stats,
     catalog_status,
     folder_report,
+    format_files_human,
+    format_months_human,
     format_report_human,
     format_stats_human,
     format_status_human,
     init_catalog,
+    months_to_csv,
 )
 from .catalog import to_json as catalog_to_json
 from .config import UserConfig, load_config, require_config, run_setup
@@ -207,6 +212,46 @@ def build_parser() -> argparse.ArgumentParser:
     )
     cat_report.add_argument("--json", action="store_true", dest="as_json")
 
+    cat_months = catalog_sub.add_parser(
+        "months",
+        help="One row per folder-month: size, file count, per-format counts, capture months",
+    )
+    cat_months.add_argument("--db", type=Path, default=None, help="Catalog DB path")
+    cat_months.add_argument("--source", default=None, help="Filter by source share")
+    cat_months.add_argument(
+        "--sort",
+        default="bytes",
+        choices=("bytes", "count", "files"),
+        help="Sort key, largest first (default: bytes; count = image files)",
+    )
+    cat_months.add_argument("--json", action="store_true", dest="as_json")
+    cat_months.add_argument("--csv", action="store_true", dest="as_csv")
+
+    cat_files = catalog_sub.add_parser(
+        "files", help="List files for one folder-month (drill-down, largest first)"
+    )
+    cat_files.add_argument("--db", type=Path, default=None, help="Catalog DB path")
+    cat_files.add_argument("--source", default=None, help="Filter by source share")
+    cat_files.add_argument(
+        "--month", default=None, help="Folder-month to list, e.g. 2003-03 (physical folder)"
+    )
+    cat_files.add_argument(
+        "--capture-month",
+        dest="capture_month",
+        default=None,
+        help="Filter by corrected capture month, e.g. 2003-03 (by corrected date)",
+    )
+    cat_files.add_argument(
+        "--sort",
+        default="size",
+        choices=("size", "date"),
+        help="Sort key (default: size, largest first; date = oldest capture first)",
+    )
+    cat_files.add_argument(
+        "--limit", type=int, default=50, help="Max rows to show (default: 50)"
+    )
+    cat_files.add_argument("--json", action="store_true", dest="as_json")
+
     return p
 
 
@@ -277,6 +322,29 @@ def main(argv: list[str] | None = None) -> int:
                     print(catalog_to_json(rep))
                 else:
                     print(format_report_human(rep))
+                return 0
+            if args.catalog_command == "months":
+                months = catalog_months(db_path, source=args.source, sort=args.sort)
+                if args.as_json:
+                    print(catalog_to_json(months))
+                elif args.as_csv:
+                    print(months_to_csv(months))
+                else:
+                    print(format_months_human(months))
+                return 0
+            if args.catalog_command == "files":
+                files = catalog_files(
+                    db_path,
+                    source=args.source,
+                    month=args.month,
+                    capture_month=args.capture_month,
+                    sort=args.sort,
+                    limit=args.limit,
+                )
+                if args.as_json:
+                    print(catalog_to_json(files))
+                else:
+                    print(format_files_human(files))
                 return 0
             parser.error(f"unknown catalog command {args.catalog_command}")
             return 2

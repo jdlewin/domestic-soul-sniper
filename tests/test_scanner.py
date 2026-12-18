@@ -300,7 +300,7 @@ def test_stale_running_scan_run_is_closed_out_on_resume(tmp_path: Path) -> None:
         conn.close()
 
 
-def test_rerun_is_up_to_date_and_keeps_manual_corrections(tmp_path: Path) -> None:
+def test_rerun_is_up_to_date_and_keeps_user_corrections(tmp_path: Path) -> None:
     root = tmp_path / "Photos"
     db = tmp_path / "catalog.db"
     _make_tree(root)
@@ -316,7 +316,7 @@ def test_rerun_is_up_to_date_and_keeps_manual_corrections(tmp_path: Path) -> Non
     try:
         conn.execute(
             "UPDATE files SET corrected_dt = '1999-05-04T00:00:00', "
-            "corrected_source = 'manual', confidence = 1.0, "
+            "corrected_source = 'user-frame', confidence = 1.0, "
             "date_confidence_label = 'high' WHERE relative_path = ?",
             ("2004/2004-01/scan.tif",),
         )
@@ -333,7 +333,7 @@ def test_rerun_is_up_to_date_and_keeps_manual_corrections(tmp_path: Path) -> Non
     assert len(rows) == 6
     manual = next(r for r in rows if r["relative_path"] == "2004/2004-01/scan.tif")
     assert manual["corrected_dt"] == "1999-05-04T00:00:00"
-    assert manual["corrected_source"] == "manual"
+    assert manual["corrected_source"] == "user-frame"
     assert manual["confidence"] == 1.0
 
 

@@ -36,6 +36,11 @@ photo catalog stats  [--db PATH] [--source SHARE] [--year YYYY] [--json]
 photo catalog scan   <local-parent-dir> [--source-id NAME] [--db PATH] [--json]
 photo catalog scan-remote <nas-root> [--source-id NAME] [--chunk PATH]... [--host HOST] [--db PATH] [--json]
 photo catalog report [--source SHARE] [--chunk PATH] [--db PATH] [--json]
+photo catalog months      [--db PATH] [--source SHARE] [--json]
+photo catalog on-this-day MM-DD [--db PATH] [--source SHARE] [--json]
+photo catalog strip       [--db PATH] [--source SHARE] [--month YYYY-MM] [--day YYYY-MM-DD] [--json]
+photo catalog correct     [--db PATH] --offset SECONDS (--month YYYY-MM | --path PREFIX... | --session DIR) [--source SHARE] [--json]
+photo catalog correct     [--db PATH] --frame PATH --corrected-dt ISO [--confidence 0..1] [--session DIR] [--json]
 ```
 
 `<session>` is the session directory path (the folder that contains `session.yaml`).
@@ -102,18 +107,20 @@ photo catalog stats --json
 photo catalog scan /path/to/local/copy/Unprocessed\ Photos --source-id "Family Photos" --json
 ```
 
-Schema version 2 (`PRAGMA user_version`) has three tables:
+Schema version 3 (`PRAGMA user_version`) has three tables:
 
 - `files` — one row per share-relative path, natural key `(source, relative_path)`.
   Stores size, mtime, extension/container, frame class (`raw`, `jpeg`, `tiff`,
   `png`, `heic`, `image`, `video`, `stub`, `other`), folder year-month and
-  folder date, filename date, EXIF date, and corrected date plus source and
+  folder date, filename date, EXIF date, and corrected date plus source
+  (`user-uniform`, `user-frame`, `exif`, `filename`, `folder`) and
   confidence (and a `date_confidence_label` of `high`/`medium`/`low`). Parsed
   dates keep the raw date strings beside them (`filename_dt_raw`,
   `folder_dt_raw`, `exif_dt_raw`). `sha256`/`hashed_at`, `session_ref` and
   `last_scan_run_id` are nullable for later enrichment. Indexed on size,
   folder month, corrected month-day (`substr(corrected_dt, 6, 5)` for On This
-  Day) and sha256.
+  Day) and sha256. v3 rebuilds the table to widen the `corrected_source`
+  CHECK; legacy `manual` rows migrate to `user-frame`.
 - `scan_runs` — source, root path, started/finished timestamps, status, and
   counts. Synology `@eaDir` resource stubs are counted separately (`stubs`,
   `stub_bytes`) from real images (`images`) and videos (`videos`), so a folder
@@ -164,6 +171,38 @@ skipped, so a run paused by sleep, an SSH drop or Ctrl-C resumes where it
 stopped with no duplicate rows. `photo catalog report` prints files, GB and
 by-format counts for one source or chunk — the payload for the per-folder
 Linear scoreboard comment.
+
+### Date triangulation and corrections (GSD-301)
+
+Backlog dates can disagree three ways (filename vs EXIF vs folder). One
+resolver in `dates.py` picks the best-available date for every catalog row:
+user correction override (`user-uniform` / `user-frame`), then `exif_dt`,
+then `filename_dt`, then `folder_dt`, surfacing the source and confidence
+(epoch-looking years and implausible future years drop to low confidence).
+Month aggregates, On This Day grouping, the neighbor strip, and the web
+endpoints all use it.
+
+```bash
+# one uniform offset for a folder-month, path range, or session
+photo catalog correct --source "Family Photos" --month 1969-07 --offset -31546817
+photo catalog correct --session ~/Pictures/archive/2004/2004-01-02-roll --offset -3600
+# per-frame override
+photo catalog correct --source "Family Photos" \
+  --frame "Unprocessed Photos/2004/2004-01/DSCF1234.RAF" \
+  --corrected-dt "2004-01-02 07:44:45" --confidence 0.8
+# re-bucketed views and neighbor-day strip (prev / selected / next)
+photo catalog months --json
+photo catalog on-this-day 01-02 --json
+photo catalog strip --month 2004-01 --json
+```
+
+Corrections write `corrected_dt`, `corrected_source` and confidence into the
+catalog. Session-scoped corrections mirror `dt_offset_seconds` (and
+`date_correction_source` / `frame_corrections`) into `session.yaml`, reusing
+the existing import/proof/meta offset mechanics. Originals are never touched
+and EXIF is never rewritten. `photo web` serves the three-panel neighbor strip
+at `/strip` (with month buckets and an On This Day panel), backed by
+`/api/strip`, `/api/months` and `/api/on-this-day`.
 
 ### Import notes
 

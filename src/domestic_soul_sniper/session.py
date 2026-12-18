@@ -46,6 +46,9 @@ class Session:
     original_first_dt: str | None = None  # EXIF of first RAF before correction
     corrected_first_dt: str | None = None  # user-confirmed capture datetime
     dt_offset_seconds: int = 0  # corrected - original, applied to all dts at import
+    date_correction_source: str | None = None  # e.g. 'user-uniform' after a date correction
+    date_correction_confidence: float | None = None
+    frame_corrections: dict[str, dict] = field(default_factory=dict)  # stem -> {corrected_dt, source, confidence}
     stages: SessionStages = field(default_factory=SessionStages)
     counts: dict[str, int] = field(default_factory=dict)
     checksums: dict[str, str] = field(default_factory=dict)  # basename -> sha256
@@ -212,6 +215,16 @@ class Session:
             original_first_dt=data.get("original_first_dt"),
             corrected_first_dt=data.get("corrected_first_dt"),
             dt_offset_seconds=int(data.get("dt_offset_seconds") or 0),
+            date_correction_source=data.get("date_correction_source"),
+            date_correction_confidence=(
+                float(data["date_correction_confidence"])
+                if data.get("date_correction_confidence") is not None
+                else None
+            ),
+            frame_corrections={
+                str(k): dict(v or {})
+                for k, v in (data.get("frame_corrections") or {}).items()
+            },
             stages=stages,
             counts=dict(data.get("counts") or {}),
             checksums=dict(data.get("checksums") or {}),

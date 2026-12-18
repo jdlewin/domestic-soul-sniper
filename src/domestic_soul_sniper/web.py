@@ -21,6 +21,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from .catalog import catalog_months, catalog_on_this_day, neighbor_strip
 from .config import UserConfig
 from .purge import delete_rejected, rejected_manifest
 from .session import SESSION_FILENAME, Session, load_session, save_session
@@ -168,6 +169,7 @@ input{background:#222;color:#eee;border:1px solid #444;border-radius:6px;padding
 <div id="controls">
 <header id="topbar">
 <button id="b-sidebar-toggle" aria-label="collapse shoots sidebar">☰ shoots</button>
+<a href="/strip" title="neighbor-day date triangulation strip" style="color:#9ccc9c;font-size:13px">date strip</a>
 <nav id="mode-nav" aria-label="workflow mode">
 <button class="mode-tab active" data-mode="proofs">proofs</button>
 <button class="mode-tab" data-mode="grading">grading</button>
@@ -812,6 +814,114 @@ loadSessions();
 </script></body></html>
 """
 
+STRIP_PAGE = """<!doctype html>
+<html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>photo date strip</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#111;color:#eee;margin:0}
+header{padding:10px 16px;background:#1a1a1a;display:flex;gap:16px;align-items:center;border-bottom:1px solid #333;flex-wrap:wrap}
+a{color:#9ccc9c}
+select,button,input{background:#222;color:#eee;border:1px solid #444;border-radius:6px;padding:6px 10px;font-size:14px}
+button{cursor:pointer}button:hover{background:#333}
+#months{display:flex;gap:6px;flex-wrap:wrap;padding:10px 16px;background:#141414;border-bottom:1px solid #252525}
+.month-btn.active{background:#365336;border-color:#79a879}
+#otd{padding:10px 16px;background:#141414;border-bottom:1px solid #252525;font-size:13px}
+#strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:12px 16px}
+.day-panel{background:#000;border:1px solid #2a2a2a;border-radius:8px;min-height:220px}
+.day-panel.selected{border-color:#9ccc9c}
+.day-head{display:flex;justify-content:space-between;padding:8px 10px;border-bottom:1px solid #222;font:600 12px ui-monospace,monospace;text-transform:uppercase;letter-spacing:.12em}
+.day-role{color:#9ccc9c}
+.frame{display:flex;justify-content:space-between;gap:8px;padding:6px 10px;border-bottom:1px solid #161616;font:12px ui-monospace,monospace}
+.frame .fname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.frame .fmeta{color:#aaa;white-space:nowrap}
+.frame.corrected{background:#142514}
+.frame .flag{color:#ffd479}
+.empty{padding:10px;color:#777;font-size:12px}
+@media(max-width:800px){#strip{grid-template-columns:1fr}}
+</style></head><body>
+<header>
+<strong>date strip</strong>
+<a href="/">cull UI</a>
+<label>source <select id="source"><option value="">(all sources)</option></select></label>
+<label>day <input id="day" size="12" placeholder="YYYY-MM-DD"></label>
+<button id="b-day">show day</button>
+<span id="status" style="color:#aaa;font-size:12px"></span>
+</header>
+<div id="months"></div>
+<div id="otd">
+  <label>On This Day (MM-DD) <input id="otd-day" size="6" placeholder="08-13"></label>
+  <button id="b-otd">show</button>
+  <div id="otd-result" style="margin-top:8px"></div>
+</div>
+<div id="strip"></div>
+<script>
+let SELECTED_MONTH=null, SELECTED_DAY=null;
+function esc(v){return String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));}
+async function api(u){const r=await fetch(u);if(!r.ok)throw new Error(await r.text());return r.json();}
+function setStatus(t){document.getElementById('status').textContent=t;}
+async function loadMonths(){
+  const d=await api('/api/months');
+  const box=document.getElementById('months');
+  if(!d.initialized){box.innerHTML='<span class="empty">catalog not initialized — run photo catalog init</span>';return;}
+  const src=document.getElementById('source').value;
+  const list=(d.months||[]).filter(m=>!src||true);
+  box.innerHTML=list.length?list.map(m=>
+    `<button class="month-btn${m.month===SELECTED_MONTH?' active':''}" data-month="${esc(m.month)}">${esc(m.month)} <span style="color:#888">${m.files}</span></button>`
+  ).join(''):'<span class="empty">no dated frames in catalog</span>';
+  box.querySelectorAll('.month-btn').forEach(b=>b.onclick=()=>{
+    SELECTED_MONTH=b.dataset.month;SELECTED_DAY=null;
+    document.getElementById('day').value='';
+    loadMonths();loadStrip('month='+encodeURIComponent(SELECTED_MONTH));
+  });
+}
+function frameRow(f){
+  const flag=f.user_corrected?'<span class="flag" title="user corrected">*</span>':'';
+  return `<div class="frame${f.user_corrected?' corrected':''}">
+    <span class="fname">${flag} ${esc(f.filename)}</span>
+    <span class="fmeta">${esc(f.dt)} · ${esc(f.date_source)}${typeof f.confidence==='number'?' · '+f.confidence.toFixed(2):''}</span>
+  </div>`;
+}
+function renderStrip(d){
+  const box=document.getElementById('strip');
+  if(!d.initialized){box.innerHTML='<div class="empty">catalog not initialized</div>';return;}
+  if(!d.days.length){box.innerHTML='<div class="empty">no dated frames for that selection</div>';return;}
+  box.innerHTML=d.days.map(day=>`<section class="day-panel${day.role==='selected'?' selected':''}">
+    <div class="day-head"><span class="day-role">${esc(day.role)}</span><span>${esc(day.date)}</span><span>${day.count} files</span></div>
+    ${day.frames.length?day.frames.map(frameRow).join(''):'<div class="empty">no frames</div>'}
+  </section>`).join('');
+}
+async function loadStrip(query){
+  setStatus('loading…');
+  try{
+    const d=await api('/api/strip?'+query);
+    SELECTED_DAY=d.selected_day||SELECTED_DAY;
+    if(d.selected_day)document.getElementById('day').value=d.selected_day;
+    renderStrip(d);
+    setStatus(d.selected_day?`selected ${d.selected_day}`:'no frames');
+  }catch(e){setStatus('strip failed: '+e.message);}
+}
+document.getElementById('b-day').onclick=()=>{
+  const v=document.getElementById('day').value.trim();
+  if(!v){setStatus('enter YYYY-MM-DD');return;}
+  SELECTED_DAY=v;SELECTED_MONTH=null;loadStrip('day='+encodeURIComponent(v));
+};
+document.getElementById('b-otd').onclick=async()=>{
+  const md=document.getElementById('otd-day').value.trim();
+  const out=document.getElementById('otd-result');
+  if(!md){out.textContent='enter MM-DD';return;}
+  try{
+    const d=await api('/api/on-this-day?month_day='+encodeURIComponent(md));
+    if(!d.initialized){out.textContent='catalog not initialized';return;}
+    out.innerHTML=d.groups.length?d.groups.map(g=>
+      `<div><b>${esc(g.date)}</b> (${g.files}) — ${g.frames.slice(0,6).map(f=>esc(f.filename)+' ['+esc(f.date_source)+']').join(', ')}</div>`
+    ).join(''):'no frames on '+esc(d.month_day);
+  }catch(e){out.textContent='failed: '+e.message;}
+};
+loadMonths();
+</script></body></html>
+"""
+
 
 def _sessions(cfg: UserConfig) -> list[dict]:
     root = cfg.archive_path()
@@ -1334,8 +1444,8 @@ def _do_job(cfg: UserConfig, path: str, op: str, extra: dict) -> None:
                            "error": str(e), "updated": time.time()}
 
 
-def run_web(cfg: UserConfig, port: int = 8000) -> None:
-    archive = cfg.archive_path()
+def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
+    """Build the local HTTP server (separated from serve_forever for tests)."""
 
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -1353,8 +1463,47 @@ def run_web(cfg: UserConfig, port: int = 8000) -> None:
             q = urllib.parse.parse_qs(u.query)
             if u.path in ("/", "/index.html"):
                 self._send(PAGE.encode(), "text/html; charset=utf-8")
+            elif u.path == "/strip":
+                self._send(STRIP_PAGE.encode(), "text/html; charset=utf-8")
             elif u.path == "/api/cards":
                 self._send(json.dumps(_detect_cards()).encode())
+            elif u.path == "/api/months":
+                src = q.get("source", [""])[0] or None
+                self._send(
+                    json.dumps(catalog_months(cfg.catalog_path, source=src)).encode()
+                )
+            elif u.path == "/api/on-this-day":
+                md = q.get("month_day", [""])[0]
+                src = q.get("source", [""])[0] or None
+                try:
+                    payload = catalog_on_this_day(
+                        cfg.catalog_path, month_day=md, source=src
+                    )
+                except ValueError as e:
+                    self.send_error(400, str(e))
+                    return
+                self._send(json.dumps(payload).encode())
+            elif u.path == "/api/strip":
+                day = q.get("day", [""])[0] or None
+                month = q.get("month", [""])[0] or None
+                src = q.get("source", [""])[0] or None
+                try:
+                    limit = int(q.get("limit", ["48"])[0])
+                except ValueError:
+                    self.send_error(400, "limit must be an integer")
+                    return
+                try:
+                    payload = neighbor_strip(
+                        cfg.catalog_path,
+                        day=day,
+                        month=month,
+                        source=src,
+                        limit=limit,
+                    )
+                except ValueError as e:
+                    self.send_error(400, str(e))
+                    return
+                self._send(json.dumps(payload).encode())
             elif u.path == "/api/geocode":
                 global _geocode_last_request
                 query = q.get("q", [""])[0].strip()
@@ -1655,8 +1804,12 @@ def run_web(cfg: UserConfig, port: int = 8000) -> None:
             else:
                 self.send_error(404)
 
-    srv = ThreadingHTTPServer(("127.0.0.1", port), H)
-    print(f"cull UI: http://127.0.0.1:{port}  (archive: {archive})")
+    return ThreadingHTTPServer(("127.0.0.1", port), H)
+
+
+def run_web(cfg: UserConfig, port: int = 8000) -> None:
+    srv = make_server(cfg, port)
+    print(f"cull UI: http://127.0.0.1:{port}  (archive: {cfg.archive_path()})")
     print("Ctrl-C to stop.")
     try:
         srv.serve_forever()

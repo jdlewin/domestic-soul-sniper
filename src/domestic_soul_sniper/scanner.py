@@ -348,16 +348,20 @@ def _upsert_file(
             filename_dt = excluded.filename_dt,
             filename_dt_raw = excluded.filename_dt_raw,
             corrected_source = CASE
-                WHEN files.corrected_source = 'manual' THEN files.corrected_source
+                WHEN files.corrected_source IN ('user-uniform', 'user-frame')
+                    THEN files.corrected_source
                 ELSE excluded.corrected_source END,
             corrected_dt = CASE
-                WHEN files.corrected_source = 'manual' THEN files.corrected_dt
+                WHEN files.corrected_source IN ('user-uniform', 'user-frame')
+                    THEN files.corrected_dt
                 ELSE excluded.corrected_dt END,
             confidence = CASE
-                WHEN files.corrected_source = 'manual' THEN files.confidence
+                WHEN files.corrected_source IN ('user-uniform', 'user-frame')
+                    THEN files.confidence
                 ELSE excluded.confidence END,
             date_confidence_label = CASE
-                WHEN files.corrected_source = 'manual' THEN files.date_confidence_label
+                WHEN files.corrected_source IN ('user-uniform', 'user-frame')
+                    THEN files.date_confidence_label
                 ELSE excluded.date_confidence_label END,
             last_scan_run_id = excluded.last_scan_run_id,
             updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')

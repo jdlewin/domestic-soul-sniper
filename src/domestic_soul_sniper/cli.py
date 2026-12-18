@@ -9,13 +9,22 @@ from pathlib import Path
 
 from . import __version__
 from .catalog import (
+    apply_frame_correction,
+    apply_uniform_offset,
+    catalog_months,
+    catalog_on_this_day,
     catalog_stats,
     catalog_status,
     folder_report,
+    format_correction_human,
+    format_months_human,
+    format_on_this_day_human,
     format_report_human,
     format_stats_human,
     format_status_human,
+    format_strip_human,
     init_catalog,
+    neighbor_strip,
 )
 from .catalog import to_json as catalog_to_json
 from .config import UserConfig, load_config, require_config, run_setup
@@ -207,6 +216,69 @@ def build_parser() -> argparse.ArgumentParser:
     )
     cat_report.add_argument("--json", action="store_true", dest="as_json")
 
+    cat_months = catalog_sub.add_parser(
+        "months", help="Month aggregates bucketed by best-available (corrected) date"
+    )
+    cat_months.add_argument("--db", type=Path, default=None, help="Catalog DB path")
+    cat_months.add_argument("--source", default=None, help="Filter by source share")
+    cat_months.add_argument("--json", action="store_true", dest="as_json")
+
+    cat_otd = catalog_sub.add_parser(
+        "on-this-day", help="Group frames by year for one calendar day (MM-DD)"
+    )
+    cat_otd.add_argument("month_day", help="Calendar day as MM-DD")
+    cat_otd.add_argument("--db", type=Path, default=None, help="Catalog DB path")
+    cat_otd.add_argument("--source", default=None, help="Filter by source share")
+    cat_otd.add_argument("--json", action="store_true", dest="as_json")
+
+    cat_strip = catalog_sub.add_parser(
+        "strip", help="Neighbor-day strip: previous, selected, next day by best date"
+    )
+    cat_strip.add_argument("--db", type=Path, default=None, help="Catalog DB path")
+    cat_strip.add_argument("--source", default=None, help="Filter by source share")
+    cat_strip.add_argument("--month", default=None, help="Catalog month YYYY-MM")
+    cat_strip.add_argument("--day", default=None, help="Selected day YYYY-MM-DD")
+    cat_strip.add_argument("--limit", type=int, default=48, help="Max frames per day")
+    cat_strip.add_argument("--json", action="store_true", dest="as_json")
+
+    cat_correct = catalog_sub.add_parser(
+        "correct",
+        help="Record date corrections in catalog/session manifest (originals untouched)",
+    )
+    cat_correct.add_argument("--db", type=Path, default=None, help="Catalog DB path")
+    cat_correct.add_argument(
+        "--offset", type=int, default=None, help="Uniform datetime offset in seconds"
+    )
+    cat_correct.add_argument("--month", default=None, help="Folder month YYYY-MM")
+    cat_correct.add_argument("--source", default=None, help="Source share filter")
+    cat_correct.add_argument(
+        "--path",
+        action="append",
+        default=None,
+        dest="paths",
+        help="Root-relative path prefix to correct (repeatable)",
+    )
+    cat_correct.add_argument(
+        "--session",
+        type=Path,
+        default=None,
+        dest="session_path",
+        help="Session directory (scope + mirror offset/frame correction into session.yaml)",
+    )
+    cat_correct.add_argument(
+        "--frame", default=None, help="Single frame path for a corrected_dt override"
+    )
+    cat_correct.add_argument(
+        "--corrected-dt",
+        default=None,
+        dest="corrected_dt",
+        help="Corrected datetime for --frame, 'YYYY-MM-DD HH:MM[:SS]'",
+    )
+    cat_correct.add_argument(
+        "--confidence", type=float, default=1.0, help="Correction confidence (0-1)"
+    )
+    cat_correct.add_argument("--json", action="store_true", dest="as_json")
+
     return p
 
 
@@ -277,6 +349,78 @@ def main(argv: list[str] | None = None) -> int:
                     print(catalog_to_json(rep))
                 else:
                     print(format_report_human(rep))
+                return 0
+            if args.catalog_command == "months":
+                months = catalog_months(db_path, source=args.source)
+                if args.as_json:
+                    print(catalog_to_json(months))
+                else:
+                    print(format_months_human(months))
+                return 0
+            if args.catalog_command == "on-this-day":
+                otd = catalog_on_this_day(
+                    db_path, month_day=args.month_day, source=args.source
+                )
+                if args.as_json:
+                    print(catalog_to_json(otd))
+                else:
+                    print(format_on_this_day_human(otd))
+                return 0
+            if args.catalog_command == "strip":
+                strip = neighbor_strip(
+                    db_path,
+                    day=args.day,
+                    month=args.month,
+                    source=args.source,
+                    limit=args.limit,
+                )
+                if args.as_json:
+                    print(catalog_to_json(strip))
+                else:
+                    print(format_strip_human(strip))
+                return 0
+            if args.catalog_command == "correct":
+                frame = args.frame
+                if args.offset is not None and (frame or args.corrected_dt):
+                    print(
+                        "error: use either --offset or --frame with --corrected-dt",
+                        file=sys.stderr,
+                    )
+                    return 2
+                if frame or args.corrected_dt:
+                    if not (frame and args.corrected_dt):
+                        print(
+                            "error: --frame needs --corrected-dt (and vice versa)",
+                            file=sys.stderr,
+                        )
+                        return 2
+                    result = apply_frame_correction(
+                        db_path,
+                        frame=frame,
+                        corrected_dt=args.corrected_dt,
+                        source=args.source,
+                        confidence=args.confidence,
+                        session_path=args.session_path,
+                    )
+                elif args.offset is not None:
+                    result = apply_uniform_offset(
+                        db_path,
+                        offset_seconds=args.offset,
+                        source=args.source,
+                        month=args.month,
+                        paths=args.paths,
+                        session_path=args.session_path,
+                    )
+                else:
+                    print(
+                        "error: give --offset SECONDS or --frame PATH --corrected-dt ISO",
+                        file=sys.stderr,
+                    )
+                    return 2
+                if args.as_json:
+                    print(catalog_to_json(result))
+                else:
+                    print(format_correction_human(result))
                 return 0
             parser.error(f"unknown catalog command {args.catalog_command}")
             return 2

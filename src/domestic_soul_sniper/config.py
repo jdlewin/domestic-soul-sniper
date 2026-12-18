@@ -14,6 +14,7 @@ from .paths import (
     CONFIG_PATH,
     DEFAULT_ARCHIVE,
     DEFAULT_CATALOG,
+    DEFAULT_DUPES_REMOTE_ROOT,
     DEFAULT_PROXY_ROOT,
     DEFAULT_SNAPSHOT_REMOTE_ROOT,
     DEFAULT_SNAPSHOTS,
@@ -36,6 +37,7 @@ class UserConfig:
     snapshot_dir: str = str(DEFAULT_SNAPSHOTS)
     snapshot_remote_root: str = DEFAULT_SNAPSHOT_REMOTE_ROOT
     sync_remote_root: str = DEFAULT_SYNC_REMOTE_ROOT
+    dupes_remote_root: str = DEFAULT_DUPES_REMOTE_ROOT
 
     def archive_path(self) -> Path:
         return Path(self.archive_root).expanduser().resolve()
@@ -75,6 +77,9 @@ def load_config(path: Path = CONFIG_PATH) -> UserConfig | None:
             data.get("snapshot_remote_root") or DEFAULT_SNAPSHOT_REMOTE_ROOT
         ),
         sync_remote_root=str(data.get("sync_remote_root") or DEFAULT_SYNC_REMOTE_ROOT),
+        dupes_remote_root=str(
+            data.get("dupes_remote_root") or DEFAULT_DUPES_REMOTE_ROOT
+        ),
     )
 
 
@@ -112,7 +117,9 @@ def run_setup(force: bool = False) -> UserConfig:
     print("Identity metadata (applied on meta/export). Leave blank to skip.")
     base = existing or UserConfig()
     creator = _prompt("Creator / by-line", base.creator)
-    copyright_ = _prompt("Copyright notice", base.copyright or _default_copyright(creator))
+    copyright_ = _prompt(
+        "Copyright notice", base.copyright or _default_copyright(creator)
+    )
     contact = _prompt("Contact (email/url, optional)", base.contact)
     archive = _prompt("Archive root", base.archive_root or str(DEFAULT_ARCHIVE))
 
@@ -131,6 +138,7 @@ def run_setup(force: bool = False) -> UserConfig:
         snapshot_dir=base.snapshot_dir,
         snapshot_remote_root=base.snapshot_remote_root,
         sync_remote_root=base.sync_remote_root,
+        dupes_remote_root=base.dupes_remote_root,
     )
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     cfg.archive_path().mkdir(parents=True, exist_ok=True)

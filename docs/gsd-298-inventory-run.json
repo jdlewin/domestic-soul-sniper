@@ -1,0 +1,2205 @@
+{
+  "issue": "GSD-298",
+  "run_date": "2026-12-18",
+  "host": "lewinarchives",
+  "catalog": "~/.local/share/domestic-soul-sniper/catalog.db",
+  "note": "One top-level chunk at a time; snapshot pushed to the NAS control folder after each folder.",
+  "folders": [
+    {
+      "source": "Unprocessed Photos",
+      "chunk": "1969",
+      "path": "/volume1/Family Photos/Unprocessed Photos",
+      "files": 6414,
+      "images": 5225,
+      "videos": 1186,
+      "stubs": 0,
+      "other": 3,
+      "bytes": 180116931624,
+      "gb": 180.117,
+      "wall_seconds": 2.6,
+      "snapshot": "20261218T212627Z",
+      "by_format": [
+        {
+          "ext": "mov",
+          "files": 918,
+          "bytes": 157642755725,
+          "gb": 157.643
+        },
+        {
+          "ext": "mp4",
+          "files": 198,
+          "bytes": 6804359906,
+          "gb": 6.804
+        },
+        {
+          "ext": "mts",
+          "files": 44,
+          "bytes": 5764091904,
+          "gb": 5.764
+        },
+        {
+          "ext": "nef",
+          "files": 806,
+          "bytes": 4173623893,
+          "gb": 4.174
+        },
+        {
+          "ext": "m4v",
+          "files": 19,
+          "bytes": 2150391577,
+          "gb": 2.15
+        },
+        {
+          "ext": "jpg",
+          "files": 3405,
+          "bytes": 1590150002,
+          "gb": 1.59
+        },
+        {
+          "ext": "avi",
+          "files": 1,
+          "bytes": 733767680,
+          "gb": 0.734
+        },
+        {
+          "ext": "psd",
+          "files": 49,
+          "bytes": 604628282,
+          "gb": 0.605
+        },
+        {
+          "ext": "png",
+          "files": 936,
+          "bytes": 565519775,
+          "gb": 0.566
+        },
+        {
+          "ext": "wmv",
+          "files": 6,
+          "bytes": 53350876,
+          "gb": 0.053
+        },
+        {
+          "ext": "3gp-2",
+          "files": 1,
+          "bytes": 14746298,
+          "gb": 0.015
+        },
+        {
+          "ext": "3gp-1",
+          "files": 1,
+          "bytes": 10759984,
+          "gb": 0.011
+        },
+        {
+          "ext": "3gp-3",
+          "files": 1,
+          "bytes": 4939992,
+          "gb": 0.005
+        },
+        {
+          "ext": "jpeg",
+          "files": 28,
+          "bytes": 3845730,
+          "gb": 0.004
+        },
+        {
+          "ext": "tif",
+          "files": 1,
+          "bytes": 0,
+          "gb": 0.0
+        }
+      ]
+    },
+    {
+      "source": "Unprocessed Photos",
+      "chunk": "1969-12-foxtrot",
+      "path": "/volume1/Family Photos/Unprocessed Photos",
+      "files": 0,
+      "images": 0,
+      "videos": 0,
+      "stubs": 0,
+      "other": 0,
+      "bytes": 0,
+      "gb": 0.0,
+      "wall_seconds": 5.0,
+      "snapshot": "20261218T212724Z",
+      "by_format": []
+    },
+    {
+      "source": "Unprocessed Photos",
+      "chunk": "2000",
+      "path": "/volume1/Family Photos/Unprocessed Photos",
+      "files": 59,
+      "images": 57,
+      "videos": 0,
+      "stubs": 0,
+      "other": 2,
+      "bytes": 445148251,
+      "gb": 0.445,
+      "wall_seconds": 10.0,
+      "snapshot": "20261218T212948Z",
+      "by_format": [
+        {
+          "ext": "jpg",
+          "files": 57,
+          "bytes": 445148178,
+          "gb": 0.445
+        },
+        {
+          "ext": "lua",
+          "files": 2,
+          "bytes": 73,
+          "gb": 0.0
+        }
+      ]
+    },
+    {
+      "source": "Unprocessed Photos",
+      "chunk": "2002",
+      "path": "/volume1/Family Photos/Unprocessed Photos",
+      "files": 420,
+      "images": 420,
+      "videos": 0,
+      "stubs": 0,
+      "other": 0,
+      "bytes": 211110815,
+      "gb": 0.211,
+      "wall_seconds": 12.0,
+      "snapshot": "20261218T212959Z",
+      "by_format": [
+        {
+          "ext": "jpg",
+          "files": 420,
+          "bytes": 211110815,
+          "gb": 0.211
+        }
+      ]
+    },
+    {
+      "source": "Unprocessed Photos",
+      "chunk": "2003",
+      "path": "/volume1/Family Photos/Unprocessed Photos",
+      "files": 2332,
+      "images": 2332,
+      "videos": 0,
+      "stubs": 0,
+      "other": 0,
+      "bytes": 942369060,
+      "gb": 0.942,
+      "wall_seconds": 13.0,
+      "snapshot": "20261218T213013Z",
+      "by_format": [
+        {
+          "ext": "jpg",
+          "files": 2332,
+          "bytes": 942369060,
+          "gb": 0.942
+        }
+      ]
+    },
+    {
+      "source": "Unprocessed Photos",
+      "chunk": "2004",
+      "path": "/volume1/Family Photos/Unprocessed Photos",
+      "files": 2873,
+      "images": 2873,
+      "videos": 0,
+      "stubs": 0,
+      "other": 0,
+      "bytes": 3915641318,
+      "gb": 3.916,
+      "wall_seconds": 16.0,
+      "snapshot": "20261218T213026Z",
+      "by_format": [
+        {
+          "ext": "jpg",
+          "files": 2674,
+          "bytes": 2325547008,
+          "gb": 2.326
+        },
+        {
+          "ext": "psd",
+          "files": 199,
+          "bytes": 1590094310,
+          "gb": 1.59
+        }
+      ]
+    },
+    {
+      "source": "Unprocessed Photos",
+      "chunk": "2005",
+      "path": "/volume1/Family Photos/Unprocessed Photos",
+      "files": 7672,
+      "images": 7574,
+      "videos": 17,
+      "stubs": 0,
+      "other": 81,
+      "bytes": 23505936502,
+      "gb": 23.506,
+      "wall_seconds": 40.0,
+      "snapshot": "20261218T213107Z",
+      "by_format": [
+        {
+          "ext": "nef",
+          "files": 2356,
+          "bytes": 13699963890,
+          "gb": 13.7
+        },
+        {
+          "ext": "jpg",
+          "files": 5110,
+          "bytes": 7995071234,
+          "gb": 7.995
+        },
+        {
+          "ext": "mp4",
+          "files": 17,
+          "bytes": 573865984,
+          "gb": 0.574
+        },
+        {
+          "ext": "crw",
+          "files": 81,
+          "bytes": 556317550,
+          "gb": 0.556
+        },
+        {
+          "ext": "dng",
+          "files": 106,
+          "bytes": 536656236,
+          "gb": 0.537
+        },
+        {
+          "ext": "tif",
+          "files": 2,
+          "bytes": 144061608,
+          "gb": 0.144
+        }
+      ]
+    },
+    {
+      "source": "Unprocessed Photos",
+      "chunk": "2006",
+      "path": "/volume1/Family Photos/Unprocessed Photos",
+      "files": 10917,
+      "images": 10908,
+      "videos": 9,
+      "stubs": 0,
+      "other": 0,
+      "bytes": 53897852869,
+      "gb": 53.898,
+      "wall_seconds": 33.0,
+      "snapshot": "20261218T213137Z",
+      "by_format": [
+        {
+          "ext": "nef",
+          "files": 8346,
+          "bytes": 48432224562,
+          "gb": 48.432
+        },
+        {
+          "ext": "jpg",
+          "files": 2552,
+          "bytes": 4371810866,
+          "gb": 4.372
+        },
+        {
+          "ext": "mp4",
+          "files": 9,
+          "bytes": 1050951680,
+          "gb": 1.051
+        },
+        {
+          "ext": "tif",
+          "files": 2,
+          "bytes": 31364008,
+          "gb": 0.031
+        },
+        {
+          "ext": "png",
+          "files": 8,
+          "bytes": 11501753,
+          "gb": 0.012
+        }
+      ]
+    },
+    {
+      "source": "Unprocessed Photos",
+      "chunk": "2007",
+      "path": "/volume1/Family Photos/Unprocessed Photos",
+      "files": 15676,
+      "images": 15675,
+      "videos": 1,
+      "stubs": 0,
+      "other": 0,
+      "bytes": 52006743419,
+      "gb": 52.007,
+      "wall_seconds": 96.0,
+      "snapshot": "20261218T213308Z",
+      "by_format": [
+        {
+          "ext": "nef",
+          "files": 7957,
+          "bytes": 42653494551,
+          "gb": 42.653
+        },
+        {
+          "ext": "jpg",
+          "files": 7718,
+          "bytes": 9234169956,
+          "gb": 9.234
+        },
+        {
+          "ext": "mp4",
+          "files": 1,
+          "bytes": 119078912,
+          "gb": 0.119
+        }
+      ]
+    },
+    {
+      "source": "Unprocessed Photos",
+      "chunk": "2008",
+      "path": "/volume1/Family Photos/Unprocessed Photos",
+      "files": 11818,
+      "images": 11767,
+      "videos": 48,
+      "stubs": 0,
+      "other": 3,
+      "bytes": 77684985086,
+      "gb": 77.685,
+      "wall_seconds": 72.0,
+      "snapshot": "20261218T213422Z",
+      "by_format": [
+        {
+          "ext": "cr2",
+          "files": 2950,
+          "bytes": 38992840239,
+          "gb": 38.993
+        },
+        {
+          "ext": "jpg",
+          "files": 6870,
+          "bytes": 16714302608,
+          "gb": 16.714
+        },
+        {
+          "ext": "tif",
+          "files": 302,
+          "bytes": 9185733140,
+          "gb": 9.186
+        },
+        {
+          "ext": "nef",
+          "files": 1342,
+          "bytes": 7889871344,
+          "gb": 7.89
+        },
+        {
+          "ext": "psd",
+          "files": 299,
+          "bytes": 2824991738,
+          "gb": 2.825
+        },
+        {
+          "ext": "mp4",
+          "files": 44,
+          "bytes": 2062073856,
+          "gb": 2.062
+        },
+        {
+          "ext": "mov",
+          "files": 4,
+          "bytes": 15132064,
+          "gb": 0.015
+        },
+        {
+          "ext": "png",
+          "files": 4,
+          "bytes": 39948,
+          "gb": 0.0
+        },
+        {
+          "ext": "lua",
+          "files": 3,
+          "bytes": 149,
+          "gb": 0.0
+        }
+      ]
+    },
+    {
+      "source": "Unprocessed Photos",
+      "chunk": "2009",
+      "path": "/volume1/Family Photos/Unprocessed Photos",
+      "files": 11793,
+      "images": 11385,
+      "videos": 376,
+      "stubs": 0,
+      "other": 32,
+      "bytes": 261822935203,
+      "gb": 261.823,
+      "wall_seconds": 32.0,
+      "snapshot": "20261218T213452Z",
+      "by_format": [
+        {
+          "ext": "cr2",
+          "files": 6564,
+          "bytes": 149443221156,
+          "gb": 149.443
+        },
+        {
+          "ext": "mov",
+          "files": 338,
+          "bytes": 91706254635,
+          "gb": 91.706
+        },
+        {
+          "ext": "mp4",
+          "files": 36,
+          "bytes": 12846637129,
+          "gb": 12.847
+        },
+        {
+          "ext": "jpg",
+          "files": 4749,
+          "bytes": 6939776481,
+          "gb": 6.94
+        },
+        {
+          "ext": "nef",
+          "files": 52,
+          "bytes": 557457278,
+          "gb": 0.557
+        },
+        {
+          "ext": "dng",
+          "files": 2,
+          "bytes": 309416622,
+          "gb": 0.309
+        },
+        {
+          "ext": "m4v",
+          "files": 2,
+          "bytes": 14982494,
+          "gb": 0.015
+        },
+        {
+          "ext": "png",
+          "files": 18,
+          "bytes": 4859974,
+          "gb": 0.005
+        },
+        {
+          "ext": "thm",
+          "files": 13,
+          "bytes": 291186,
+          "gb": 0.0
+        },
+        {
+          "ext": "xmp",
+          "files": 5,
+          "bytes": 37549,
+          "gb": 0.0
+        },
+        {
+          "ext": "lua",
+          "files": 14,
+          "bytes": 699,
+          "gb": 0.0
+        }
+      ]
+    },
+    {
+      "source": "Unprocessed Photos",
+      "chunk": "2010",
+      "path": "/volume1/Family Photos/Unprocessed Photos",
+      "files": 8604,
+      "images": 8223,
+      "videos": 232,
+      "stubs": 0,
+      "other": 149,
+      "bytes": 181575881096,
+      "gb": 181.576,
+      "wall_seconds": 24.0,
+      "snapshot": "20261218T213517Z",
+      "by_format": [
+        {
+          "ext": "cr2",
+          "files": 4651,
+          "bytes": 122058827210,
+          "gb": 122.059
+        },
+        {
+          "ext": "mov",
+          "files": 187,
+          "bytes": 42322941218,
+          "gb": 42.323
+        },
+        {
+          "ext": "jpg",
+          "files": 3384,
+          "bytes": 10976991106,
+          "gb": 10.977
+        },
+        {
+          "ext": "mts",
+          "files": 23,
+          "bytes": 2321313792,
+          "gb": 2.321
+        },
+        {
+          "ext": "mp4",
+          "files": 15,
+          "bytes": 1751739762,
+          "gb": 1.752
+        },
+        {
+          "ext": "rw2",
+          "files": 96,
+          "bytes": 1247396864,
+          "gb": 1.247
+        },
+        {
+          "ext": "raw",
+          "files": 27,
+          "bytes": 555154452,
+          "gb": 0.555
+        },
+        {
+          "ext": "nef",
+          "files": 44,
+          "bytes": 238118439,
+          "gb": 0.238
+        },
+        {
+          "ext": "wmv",
+          "files": 6,
+          "bytes": 53350876,
+          "gb": 0.053
+        },
+        {
+          "ext": "png",
+          "files": 47,
+          "bytes": 45669541,
+          "gb": 0.046
+        },
+        {
+          "ext": "3gp",
+          "files": 1,
+          "bytes": 2881672,
+          "gb": 0.003
+        },
+        {
+          "ext": "tmp",
+          "files": 2,
+          "bytes": 786432,
+          "gb": 0.001
+        },
+        {
+          "ext": "xmp",
+          "files": 109,
+          "bytes": 451373,
+          "gb": 0.0
+        },
+        {
+          "ext": "thm",
+          "files": 10,
+          "bytes": 253465,
+          "gb": 0.0
+        },
+        {
+          "ext": "jpeg",
+          "files": 1,
+          "bytes": 4841,
+          "gb": 0.0
+        },
+        {
+          "ext": "lua",
+          "files": 1,
+          "bytes": 53,
+          "gb": 0.0
+        }
+      ]
+    },
+    {
+      "source": "Unprocessed Photos",
+      "chunk": "2011",
+      "path": "/volume1/Family Photos/Unprocessed Photos",
+      "files": 11907,
+      "images": 11537,
+      "videos": 221,
+      "stubs": 0,
+      "other": 149,
+      "bytes": 174841915757,
+      "gb": 174.842,
+      "wall_seconds": 30.0,
+      "snapshot": "20261218T213544Z",
+      "by_format": [
+        {
+          "ext": "cr2",
+          "files": 2334,
+          "bytes": 60824349214,
+          "gb": 60.824
+        },
+        {
+          "ext": "mov",
+          "files": 109,
+          "bytes": 49940460925,
+          "gb": 49.94
+        },
+        {
+          "ext": "jpg",
+          "files": 7606,
+          "bytes": 18816229343,
+          "gb": 18.816
+        },
+        {
+          "ext": "rw2",
+          "files": 1254,
+          "bytes": 16352941756,
+          "gb": 16.353
+        },
+        {
+          "ext": "tif",
+          "files": 172,
+          "bytes": 12006070950,
+          "gb": 12.006
+        },
+        {
+          "ext": "mts",
+          "files": 80,
+          "bytes": 11806758912,
+          "gb": 11.807
+        },
+        {
+          "ext": "m4v",
+          "files": 31,
+          "bytes": 3849425213,
+          "gb": 3.849
+        },
+        {
+          "ext": "psd",
+          "files": 3,
+          "bytes": 805465049,
+          "gb": 0.805
+        },
+        {
+          "ext": "dng",
+          "files": 6,
+          "bytes": 339391892,
+          "gb": 0.339
+        },
+        {
+          "ext": "png",
+          "files": 162,
+          "bytes": 85154512,
+          "gb": 0.085
+        },
+        {
+          "ext": "3gp",
+          "files": 1,
+          "bytes": 14746298,
+          "gb": 0.015
+        },
+        {
+          "ext": "xmp",
+          "files": 136,
+          "bytes": 912134,
+          "gb": 0.001
+        },
+        {
+          "ext": "(none)",
+          "files": 1,
+          "bytes": 9035,
+          "gb": 0.0
+        },
+        {
+          "ext": "lua",
+          "files": 12,
+          "bytes": 524,
+          "gb": 0.0
+        }
+      ]
+    },
+    {
+      "source": "Unprocessed Photos",
+      "chunk": "2012",
+      "path": "/volume1/Family Photos/Unprocessed Photos",
+      "files": 28003,
+      "images": 27661,
+      "videos": 336,
+      "stubs": 0,
+      "other": 6,
+      "bytes": 130807365655,
+      "gb": 130.807,
+      "wall_seconds": 47.0,
+      "snapshot": "20261218T213627Z",
+      "by_format": [
+        {
+          "ext": "tif",
+          "files": 578,
+          "bytes": 42708531248,
+          "gb": 42.709
+        },
+        {
+          "ext": "jpg",
+          "files": 25308,
+          "bytes": 35070097369,
+          "gb": 35.07
+        },
+        {
+          "ext": "cr2",
+          "files": 1193,
+          "bytes": 32258189598,
+          "gb": 32.258
+        },
+        {
+          "ext": "mp4",
+          "files": 255,
+          "bytes": 13415477281,
+          "gb": 13.415
+        },
+        {
+          "ext": "mov",
+          "files": 56,
+          "bytes": 4762161927,
+          "gb": 4.762
+        },
+        {
+          "ext": "mts",
+          "files": 15,
+          "bytes": 1347471360,
+          "gb": 1.347
+        },
+        {
+          "ext": "m4v",
+          "files": 6,
+          "bytes": 602948251,
+          "gb": 0.603
+        },
+        {
+          "ext": "png",
+          "files": 483,
+          "bytes": 341562039,
+          "gb": 0.342
+        },
+        {
+          "ext": "rw2",
+          "files": 21,
+          "bytes": 274295296,
+          "gb": 0.274
+        },
+        {
+          "ext": "3gp",
+          "files": 4,
+          "bytes": 17555838,
+          "gb": 0.018
+        },
+        {
+          "ext": "jpeg",
+          "files": 78,
+          "bytes": 9075210,
+          "gb": 0.009
+        },
+        {
+          "ext": "lua",
+          "files": 6,
+          "bytes": 238,
+          "gb": 0.0
+        }
+      ]
+    },
+    {
+      "source": "Unprocessed Photos",
+      "chunk": "2013",
+      "path": "/volume1/Family Photos/Unprocessed Photos",
+      "files": 40553,
+      "images": 39358,
+      "videos": 1182,
+      "stubs": 0,
+      "other": 13,
+      "bytes": 239724718550,
+      "gb": 239.725,
+      "wall_seconds": 90.0,
+      "snapshot": "20261218T213740Z",
+      "by_format": [
+        {
+          "ext": "cr2",
+          "files": 3085,
+          "bytes": 84024040089,
+          "gb": 84.024
+        },
+        {
+          "ext": "mov",
+          "files": 863,
+          "bytes": 70499381178,
+          "gb": 70.499
+        },
+        {
+          "ext": "jpg",
+          "files": 34290,
+          "bytes": 67062668084,
+          "gb": 67.063
+        },
+        {
+          "ext": "tif",
+          "files": 90,
+          "bytes": 7438085130,
+          "gb": 7.438
+        },
+        {
+          "ext": "mp4",
+          "files": 319,
+          "bytes": 4057061989,
+          "gb": 4.057
+        },
+        {
+          "ext": "dng",
+          "files": 173,
+          "bytes": 3992129214,
+          "gb": 3.992
+        },
+        {
+          "ext": "raf",
+          "files": 63,
+          "bytes": 1647249408,
+          "gb": 1.647
+        },
+        {
+          "ext": "png",
+          "files": 1651,
+          "bytes": 999944354,
+          "gb": 1.0
+        },
+        {
+          "ext": "jpeg",
+          "files": 6,
+          "bytes": 4158613,
+          "gb": 0.004
+        },
+        {
+          "ext": "lua",
+          "files": 13,
+          "bytes": 491,
+          "gb": 0.0
+        }
+      ]
+    },
+    {
+      "source": "Unprocessed Photos",
+      "chunk": "2014",
+      "path": "/volume1/Family Photos/Unprocessed Photos",
+      "files": 50668,
+      "images": 48539,
+      "videos": 2031,
+      "stubs": 0,
+      "other": 98,
+      "bytes": 286978190845,
+      "gb": 286.978,
+      "wall_seconds": 106.0,
+      "snapshot": "20261218T213929Z",
+      "by_format": [
+        {
+          "ext": "mov",
+          "files": 1940,
+          "bytes": 138630563165,
+          "gb": 138.631
+        },
+        {
+          "ext": "jpg",
+          "files": 39893,
+          "bytes": 70214225472,
+          "gb": 70.214
+        },
+        {
+          "ext": "cr2",
+          "files": 1849,
+          "bytes": 35741293524,
+          "gb": 35.741
+        },
+        {
+          "ext": "nef",
+          "files": 5174,
+          "bytes": 29421433711,
+          "gb": 29.421
+        },
+        {
+          "ext": "mp4",
+          "files": 73,
+          "bytes": 4619401166,
+          "gb": 4.619
+        },
+        {
+          "ext": "tif",
+          "files": 125,
+          "bytes": 3799256478,
+          "gb": 3.799
+        },
+        {
+          "ext": "psd",
+          "files": 200,
+          "bytes": 1595270001,
+          "gb": 1.595
+        },
+        {
+          "ext": "rw2",
+          "files": 114,
+          "bytes": 1490546680,
+          "gb": 1.491
+        },
+        {
+          "ext": "png",
+          "files": 1173,
+          "bytes": 920976880,
+          "gb": 0.921
+        },
+        {
+          "ext": "crw",
+          "files": 41,
+          "bytes": 281426650,
+          "gb": 0.281
+        },
+        {
+          "ext": "wmv",
+          "files": 12,
+          "bytes": 106701752,
+          "gb": 0.107
+        },
+        {
+          "ext": "3gp",
+          "files": 4,
+          "bytes": 58691283,
+          "gb": 0.059
+        },
+        {
+          "ext": "3gp-1",
+          "files": 2,
+          "bytes": 45049627,
+          "gb": 0.045
+        },
+        {
+          "ext": "mts",
+          "files": 1,
+          "bytes": 40550400,
+          "gb": 0.041
+        },
+        {
+          "ext": "m4v",
+          "files": 1,
+          "bytes": 7491247,
+          "gb": 0.007
+        },
+        {
+          "ext": "ico",
+          "files": 28,
+          "bytes": 2595768,
+          "gb": 0.003
+        },
+        {
+          "ext": "gif",
+          "files": 6,
+          "bytes": 2393092,
+          "gb": 0.002
+        },
+        {
+          "ext": "jpeg",
+          "files": 5,
+          "bytes": 322913,
+          "gb": 0.0
+        },
+        {
+          "ext": "lua",
+          "files": 27,
+          "bytes": 1036,
+          "gb": 0.0
+        }
+      ]
+    },
+    {
+      "source": "Unprocessed Photos",
+      "chunk": "2015",
+      "path": "/volume1/Family Photos/Unprocessed Photos",
+      "files": 27300,
+      "images": 25972,
+      "videos": 1318,
+      "stubs": 0,
+      "other": 10,
+      "bytes": 169578312431,
+      "gb": 169.578,
+      "wall_seconds": 54.0,
+      "snapshot": "20261218T214023Z",
+      "by_format": [
+        {
+          "ext": "mov",
+          "files": 1316,
+          "bytes": 119865404759,
+          "gb": 119.865
+        },
+        {
+          "ext": "jpg",
+          "files": 25357,
+          "bytes": 48866423180,
+          "gb": 48.866
+        },
+        {
+          "ext": "png",
+          "files": 602,
+          "bytes": 820876511,
+          "gb": 0.821
+        },
+        {
+          "ext": "gif",
+          "files": 13,
+          "bytes": 17465538,
+          "gb": 0.017
+        },
+        {
+          "ext": "mp4",
+          "files": 2,
+          "bytes": 8142072,
+          "gb": 0.008
+        },
+        {
+          "ext": "lua",
+          "files": 10,
+          "bytes": 371,
+          "gb": 0.0
+        }
+      ]
+    },
+    {
+      "source": "Unprocessed Photos",
+      "chunk": "2016",
+      "path": "/volume1/Family Photos/Unprocessed Photos",
+      "files": 11374,
+      "images": 10257,
+      "videos": 1075,
+      "stubs": 0,
+      "other": 42,
+      "bytes": 183057440369,
+      "gb": 183.057,
+      "wall_seconds": 71.0,
+      "snapshot": "20261218T214132Z",
+      "by_format": [
+        {
+          "ext": "mov",
+          "files": 1032,
+          "bytes": 159843858410,
+          "gb": 159.844
+        },
+        {
+          "ext": "jpg",
+          "files": 9259,
+          "bytes": 19274805305,
+          "gb": 19.275
+        },
+        {
+          "ext": "m4v",
+          "files": 7,
+          "bytes": 1718414318,
+          "gb": 1.718
+        },
+        {
+          "ext": "nef",
+          "files": 139,
+          "bytes": 796610973,
+          "gb": 0.797
+        },
+        {
+          "ext": "mts",
+          "files": 7,
+          "bytes": 514639872,
+          "gb": 0.515
+        },
+        {
+          "ext": "png",
+          "files": 851,
+          "bytes": 482420469,
+          "gb": 0.482
+        },
+        {
+          "ext": "mp4",
+          "files": 18,
+          "bytes": 276109530,
+          "gb": 0.276
+        },
+        {
+          "ext": "3gp",
+          "files": 5,
+          "bytes": 73437581,
+          "gb": 0.073
+        },
+        {
+          "ext": "wmv",
+          "files": 6,
+          "bytes": 53350876,
+          "gb": 0.053
+        },
+        {
+          "ext": "psd",
+          "files": 2,
+          "bytes": 16635412,
+          "gb": 0.017
+        },
+        {
+          "ext": "gif",
+          "files": 3,
+          "bytes": 6640863,
+          "gb": 0.007
+        },
+        {
+          "ext": "jpeg",
+          "files": 2,
+          "bytes": 361044,
+          "gb": 0.0
+        },
+        {
+          "ext": "ico",
+          "files": 1,
+          "bytes": 92706,
+          "gb": 0.0
+        },
+        {
+          "ext": "deploy",
+          "files": 29,
+          "bytes": 62513,
+          "gb": 0.0
+        },
+        {
+          "ext": "lua",
+          "files": 12,
+          "bytes": 464,
+          "gb": 0.0
+        },
+        {
+          "ext": "tif",
+          "files": 1,
+          "bytes": 33,
+          "gb": 0.0
+        }
+      ]
+    },
+    {
+      "source": "Unprocessed Photos",
+      "chunk": "2017",
+      "path": "/volume1/Family Photos/Unprocessed Photos",
+      "files": 22001,
+      "images": 20480,
+      "videos": 1507,
+      "stubs": 0,
+      "other": 14,
+      "bytes": 225997539264,
+      "gb": 225.998,
+      "wall_seconds": 58.0,
+      "snapshot": "20261218T214227Z",
+      "by_format": [
+        {
+          "ext": "mov",
+          "files": 1402,
+          "bytes": 167671941879,
+          "gb": 167.672
+        },
+        {
+          "ext": "jpg",
+          "files": 17831,
+          "bytes": 42689111451,
+          "gb": 42.689
+        },
+        {
+          "ext": "dng",
+          "files": 521,
+          "bytes": 11987945251,
+          "gb": 11.988
+        },
+        {
+          "ext": "mp4",
+          "files": 104,
+          "bytes": 1287322643,
+          "gb": 1.287
+        },
+        {
+          "ext": "png",
+          "files": 1664,
+          "bytes": 869089725,
+          "gb": 0.869
+        },
+        {
+          "ext": "heic",
+          "files": 449,
+          "bytes": 817730253,
+          "gb": 0.818
+        },
+        {
+          "ext": "m4v",
+          "files": 1,
+          "bytes": 651962231,
+          "gb": 0.652
+        },
+        {
+          "ext": "gif",
+          "files": 11,
+          "bytes": 21279642,
+          "gb": 0.021
+        },
+        {
+          "ext": "jpeg",
+          "files": 4,
+          "bytes": 1155662,
+          "gb": 0.001
+        },
+        {
+          "ext": "lua",
+          "files": 14,
+          "bytes": 527,
+          "gb": 0.0
+        }
+      ]
+    },
+    {
+      "source": "Unprocessed Photos",
+      "chunk": "2018",
+      "path": "/volume1/Family Photos/Unprocessed Photos",
+      "files": 11522,
+      "images": 10939,
+      "videos": 570,
+      "stubs": 0,
+      "other": 13,
+      "bytes": 73936546865,
+      "gb": 73.937,
+      "wall_seconds": 64.0,
+      "snapshot": "20261218T214317Z",
+      "by_format": [
+        {
+          "ext": "mov",
+          "files": 536,
+          "bytes": 48215063158,
+          "gb": 48.215
+        },
+        {
+          "ext": "jpg",
+          "files": 9908,
+          "bytes": 22985246333,
+          "gb": 22.985
+        },
+        {
+          "ext": "nef",
+          "files": 162,
+          "bytes": 924863214,
+          "gb": 0.925
+        },
+        {
+          "ext": "png",
+          "files": 573,
+          "bytes": 869946562,
+          "gb": 0.87
+        },
+        {
+          "ext": "heic",
+          "files": 278,
+          "bytes": 534047938,
+          "gb": 0.534
+        },
+        {
+          "ext": "mp4",
+          "files": 34,
+          "bytes": 354756151,
+          "gb": 0.355
+        },
+        {
+          "ext": "jpeg",
+          "files": 10,
+          "bytes": 27882487,
+          "gb": 0.028
+        },
+        {
+          "ext": "dng",
+          "files": 5,
+          "bytes": 22427109,
+          "gb": 0.022
+        },
+        {
+          "ext": "gif",
+          "files": 3,
+          "bytes": 2313418,
+          "gb": 0.002
+        },
+        {
+          "ext": "lua",
+          "files": 13,
+          "bytes": 495,
+          "gb": 0.0
+        }
+      ]
+    },
+    {
+      "source": "Unprocessed Photos",
+      "chunk": "2019",
+      "path": "/volume1/Family Photos/Unprocessed Photos",
+      "files": 17701,
+      "images": 17493,
+      "videos": 174,
+      "stubs": 0,
+      "other": 34,
+      "bytes": 184408831499,
+      "gb": 184.409,
+      "wall_seconds": 62.0,
+      "snapshot": "20261218T214431Z",
+      "by_format": [
+        {
+          "ext": "dng",
+          "files": 4052,
+          "bytes": 115314448630,
+          "gb": 115.314
+        },
+        {
+          "ext": "jpg",
+          "files": 11936,
+          "bytes": 25018598201,
+          "gb": 25.019
+        },
+        {
+          "ext": "mov",
+          "files": 166,
+          "bytes": 20687014773,
+          "gb": 20.687
+        },
+        {
+          "ext": "raf",
+          "files": 550,
+          "bytes": 14529742848,
+          "gb": 14.53
+        },
+        {
+          "ext": "cr2",
+          "files": 220,
+          "bytes": 5438092494,
+          "gb": 5.438
+        },
+        {
+          "ext": "nef",
+          "files": 86,
+          "bytes": 2077736516,
+          "gb": 2.078
+        },
+        {
+          "ext": "png",
+          "files": 648,
+          "bytes": 1248365597,
+          "gb": 1.248
+        },
+        {
+          "ext": "mp4",
+          "files": 8,
+          "bytes": 94430386,
+          "gb": 0.094
+        },
+        {
+          "ext": "heic",
+          "files": 1,
+          "bytes": 240847,
+          "gb": 0.0
+        },
+        {
+          "ext": "xmp",
+          "files": 17,
+          "bytes": 160572,
+          "gb": 0.0
+        },
+        {
+          "ext": "lua",
+          "files": 17,
+          "bytes": 635,
+          "gb": 0.0
+        }
+      ]
+    },
+    {
+      "source": "Unprocessed Photos",
+      "chunk": "2020",
+      "path": "/volume1/Family Photos/Unprocessed Photos",
+      "files": 17765,
+      "images": 16927,
+      "videos": 815,
+      "stubs": 0,
+      "other": 23,
+      "bytes": 152532835215,
+      "gb": 152.533,
+      "wall_seconds": 62.0,
+      "snapshot": "20261218T214530Z",
+      "by_format": [
+        {
+          "ext": "mov",
+          "files": 781,
+          "bytes": 62101304559,
+          "gb": 62.101
+        },
+        {
+          "ext": "dng",
+          "files": 1396,
+          "bytes": 41105307206,
+          "gb": 41.105
+        },
+        {
+          "ext": "jpg",
+          "files": 8281,
+          "bytes": 24801529251,
+          "gb": 24.802
+        },
+        {
+          "ext": "heic",
+          "files": 5943,
+          "bytes": 11916329745,
+          "gb": 11.916
+        },
+        {
+          "ext": "raf",
+          "files": 148,
+          "bytes": 7428521188,
+          "gb": 7.429
+        },
+        {
+          "ext": "png",
+          "files": 1155,
+          "bytes": 3927217060,
+          "gb": 3.927
+        },
+        {
+          "ext": "mp4",
+          "files": 34,
+          "bytes": 1250101768,
+          "gb": 1.25
+        },
+        {
+          "ext": "jpeg",
+          "files": 4,
+          "bytes": 2523563,
+          "gb": 0.003
+        },
+        {
+          "ext": "lua",
+          "files": 23,
+          "bytes": 875,
+          "gb": 0.0
+        }
+      ]
+    },
+    {
+      "source": "Unprocessed Photos",
+      "chunk": "2021",
+      "path": "/volume1/Family Photos/Unprocessed Photos",
+      "files": 11712,
+      "images": 11213,
+      "videos": 486,
+      "stubs": 0,
+      "other": 13,
+      "bytes": 187722168553,
+      "gb": 187.722,
+      "wall_seconds": 61.0,
+      "snapshot": "20261218T214630Z",
+      "by_format": [
+        {
+          "ext": "raf",
+          "files": 2105,
+          "bytes": 106081137664,
+          "gb": 106.081
+        },
+        {
+          "ext": "mov",
+          "files": 463,
+          "bytes": 61391917758,
+          "gb": 61.392
+        },
+        {
+          "ext": "heic",
+          "files": 5525,
+          "bytes": 10040968740,
+          "gb": 10.041
+        },
+        {
+          "ext": "mp4",
+          "files": 23,
+          "bytes": 4236520155,
+          "gb": 4.237
+        },
+        {
+          "ext": "png",
+          "files": 1002,
+          "bytes": 3310877478,
+          "gb": 3.311
+        },
+        {
+          "ext": "jpg",
+          "files": 2562,
+          "bytes": 2263529845,
+          "gb": 2.264
+        },
+        {
+          "ext": "dng",
+          "files": 9,
+          "bytes": 373358576,
+          "gb": 0.373
+        },
+        {
+          "ext": "jpeg",
+          "files": 9,
+          "bytes": 22217346,
+          "gb": 0.022
+        },
+        {
+          "ext": "tif",
+          "files": 1,
+          "bytes": 1640478,
+          "gb": 0.002
+        },
+        {
+          "ext": "lua",
+          "files": 13,
+          "bytes": 513,
+          "gb": 0.0
+        }
+      ]
+    },
+    {
+      "source": "Unprocessed Photos",
+      "chunk": "2022",
+      "path": "/volume1/Family Photos/Unprocessed Photos",
+      "files": 4901,
+      "images": 4628,
+      "videos": 266,
+      "stubs": 0,
+      "other": 7,
+      "bytes": 47255786557,
+      "gb": 47.256,
+      "wall_seconds": 64.0,
+      "snapshot": "20261218T214730Z",
+      "by_format": [
+        {
+          "ext": "raf",
+          "files": 390,
+          "bytes": 19667512832,
+          "gb": 19.668
+        },
+        {
+          "ext": "mov",
+          "files": 266,
+          "bytes": 18991089269,
+          "gb": 18.991
+        },
+        {
+          "ext": "heic",
+          "files": 2842,
+          "bytes": 6748550026,
+          "gb": 6.749
+        },
+        {
+          "ext": "png",
+          "files": 316,
+          "bytes": 1033541793,
+          "gb": 1.034
+        },
+        {
+          "ext": "jpg",
+          "files": 1067,
+          "bytes": 792394277,
+          "gb": 0.792
+        },
+        {
+          "ext": "jpeg",
+          "files": 13,
+          "bytes": 22698070,
+          "gb": 0.023
+        },
+        {
+          "ext": "lua",
+          "files": 7,
+          "bytes": 290,
+          "gb": 0.0
+        }
+      ]
+    },
+    {
+      "source": "Unprocessed Photos",
+      "chunk": "Cronin Scans",
+      "path": "/volume1/Family Photos/Unprocessed Photos",
+      "files": 45,
+      "images": 45,
+      "videos": 0,
+      "stubs": 0,
+      "other": 0,
+      "bytes": 13911400,
+      "gb": 0.014,
+      "wall_seconds": 11.0,
+      "snapshot": "20261218T212937Z",
+      "by_format": [
+        {
+          "ext": "jpg",
+          "files": 45,
+          "bytes": 13911400,
+          "gb": 0.014
+        }
+      ]
+    },
+    {
+      "source": "Unprocessed Photos",
+      "chunk": "Dad Scans",
+      "path": "/volume1/Family Photos/Unprocessed Photos",
+      "files": 251,
+      "images": 251,
+      "videos": 0,
+      "stubs": 0,
+      "other": 0,
+      "bytes": 7657417324,
+      "gb": 7.657,
+      "wall_seconds": 11.0,
+      "snapshot": "20261218T212926Z",
+      "by_format": [
+        {
+          "ext": "tif",
+          "files": 251,
+          "bytes": 7657417324,
+          "gb": 7.657
+        }
+      ]
+    },
+    {
+      "source": "Unprocessed Photos",
+      "chunk": "Dad's Pictures",
+      "path": "/volume1/Family Photos/Unprocessed Photos",
+      "files": 1248,
+      "images": 1225,
+      "videos": 23,
+      "stubs": 0,
+      "other": 0,
+      "bytes": 7326984976,
+      "gb": 7.327,
+      "wall_seconds": 11.0,
+      "snapshot": "20261218T212847Z",
+      "by_format": [
+        {
+          "ext": "jpg",
+          "files": 1225,
+          "bytes": 7154101008,
+          "gb": 7.154
+        },
+        {
+          "ext": "mov",
+          "files": 23,
+          "bytes": 172883968,
+          "gb": 0.173
+        }
+      ]
+    },
+    {
+      "source": "Unprocessed Photos",
+      "chunk": "Mommy Flickr Backup",
+      "path": "/volume1/Family Photos/Unprocessed Photos",
+      "files": 11048,
+      "images": 5524,
+      "videos": 0,
+      "stubs": 0,
+      "other": 5524,
+      "bytes": 8853865391,
+      "gb": 8.854,
+      "wall_seconds": 29.0,
+      "snapshot": "20261218T212914Z",
+      "by_format": [
+        {
+          "ext": "jpg",
+          "files": 5430,
+          "bytes": 8775641586,
+          "gb": 8.776
+        },
+        {
+          "ext": "png",
+          "files": 94,
+          "bytes": 77877609,
+          "gb": 0.078
+        },
+        {
+          "ext": "json",
+          "files": 5524,
+          "bytes": 346196,
+          "gb": 0.0
+        }
+      ]
+    },
+    {
+      "source": "Unprocessed Photos",
+      "chunk": "Narrative Clip",
+      "path": "/volume1/Family Photos/Unprocessed Photos",
+      "files": 1346,
+      "images": 449,
+      "videos": 0,
+      "stubs": 0,
+      "other": 897,
+      "bytes": 269111070,
+      "gb": 0.269,
+      "wall_seconds": 9.0,
+      "snapshot": "20261218T212837Z",
+      "by_format": [
+        {
+          "ext": "jpg",
+          "files": 449,
+          "bytes": 210135040,
+          "gb": 0.21
+        },
+        {
+          "ext": "snap",
+          "files": 449,
+          "bytes": 58851328,
+          "gb": 0.059
+        },
+        {
+          "ext": "json",
+          "files": 448,
+          "bytes": 124702,
+          "gb": 0.0
+        }
+      ]
+    },
+    {
+      "source": "Unprocessed Photos",
+      "chunk": "Upload-zulu",
+      "path": "/volume1/Family Photos/Unprocessed Photos",
+      "files": 261,
+      "images": 182,
+      "videos": 79,
+      "stubs": 0,
+      "other": 0,
+      "bytes": 17167387659,
+      "gb": 17.167,
+      "wall_seconds": 9.0,
+      "snapshot": "20261218T212819Z",
+      "by_format": [
+        {
+          "ext": "mov",
+          "files": 78,
+          "bytes": 16896051261,
+          "gb": 16.896
+        },
+        {
+          "ext": "jpg",
+          "files": 134,
+          "bytes": 234335340,
+          "gb": 0.234
+        },
+        {
+          "ext": "mp4",
+          "files": 1,
+          "bytes": 19456861,
+          "gb": 0.019
+        },
+        {
+          "ext": "png",
+          "files": 47,
+          "bytes": 17164622,
+          "gb": 0.017
+        },
+        {
+          "ext": "gif",
+          "files": 1,
+          "bytes": 379575,
+          "gb": 0.0
+        }
+      ]
+    },
+    {
+      "source": "Unprocessed Photos",
+      "chunk": "Wallpapers",
+      "path": "/volume1/Family Photos/Unprocessed Photos",
+      "files": 7,
+      "images": 7,
+      "videos": 0,
+      "stubs": 0,
+      "other": 0,
+      "bytes": 15385210,
+      "gb": 0.015,
+      "wall_seconds": 9.0,
+      "snapshot": "20261218T212752Z",
+      "by_format": [
+        {
+          "ext": "jpg",
+          "files": 7,
+          "bytes": 15385210,
+          "gb": 0.015
+        }
+      ]
+    },
+    {
+      "source": "Unprocessed Photos",
+      "chunk": "Water Polo Scans",
+      "path": "/volume1/Family Photos/Unprocessed Photos",
+      "files": 106,
+      "images": 106,
+      "videos": 0,
+      "stubs": 0,
+      "other": 0,
+      "bytes": 18796517,
+      "gb": 0.019,
+      "wall_seconds": 9.0,
+      "snapshot": "20261218T212801Z",
+      "by_format": [
+        {
+          "ext": "jpg",
+          "files": 106,
+          "bytes": 18796517,
+          "gb": 0.019
+        }
+      ]
+    },
+    {
+      "source": "Unprocessed Photos",
+      "chunk": "downloaded-smart-previews",
+      "path": "/volume1/Family Photos/Unprocessed Photos",
+      "files": 3,
+      "images": 3,
+      "videos": 0,
+      "stubs": 0,
+      "other": 0,
+      "bytes": 2722860,
+      "gb": 0.003,
+      "wall_seconds": 9.0,
+      "snapshot": "20261218T212810Z",
+      "by_format": [
+        {
+          "ext": "jpg",
+          "files": 2,
+          "bytes": 1521404,
+          "gb": 0.002
+        },
+        {
+          "ext": "cr2",
+          "files": 1,
+          "bytes": 1201456,
+          "gb": 0.001
+        }
+      ]
+    },
+    {
+      "source": "Unprocessed Photos",
+      "chunk": "old memory stick dump",
+      "path": "/volume1/Family Photos/Unprocessed Photos",
+      "files": 169,
+      "images": 148,
+      "videos": 21,
+      "stubs": 0,
+      "other": 0,
+      "bytes": 3630392542,
+      "gb": 3.63,
+      "wall_seconds": 9.0,
+      "snapshot": "20261218T212828Z",
+      "by_format": [
+        {
+          "ext": "cr2",
+          "files": 72,
+          "bytes": 2216069076,
+          "gb": 2.216
+        },
+        {
+          "ext": "mp4",
+          "files": 20,
+          "bytes": 1018527744,
+          "gb": 1.019
+        },
+        {
+          "ext": "mov",
+          "files": 1,
+          "bytes": 247573536,
+          "gb": 0.248
+        },
+        {
+          "ext": "jpg",
+          "files": 76,
+          "bytes": 148222186,
+          "gb": 0.148
+        }
+      ]
+    },
+    {
+      "source": "Unprocessed Photos",
+      "chunk": "sorter",
+      "path": "/volume1/Family Photos/Unprocessed Photos",
+      "files": 84,
+      "images": 46,
+      "videos": 33,
+      "stubs": 0,
+      "other": 5,
+      "bytes": 862740741,
+      "gb": 0.863,
+      "wall_seconds": 8.0,
+      "snapshot": "20261218T212744Z",
+      "by_format": [
+        {
+          "ext": "mp4",
+          "files": 33,
+          "bytes": 798833784,
+          "gb": 0.799
+        },
+        {
+          "ext": "png",
+          "files": 10,
+          "bytes": 20310213,
+          "gb": 0.02
+        },
+        {
+          "ext": "3gp-2",
+          "files": 1,
+          "bytes": 14746298,
+          "gb": 0.015
+        },
+        {
+          "ext": "3gp-1",
+          "files": 1,
+          "bytes": 10759984,
+          "gb": 0.011
+        },
+        {
+          "ext": "db",
+          "files": 1,
+          "bytes": 7201280,
+          "gb": 0.007
+        },
+        {
+          "ext": "3gp-3",
+          "files": 1,
+          "bytes": 4939992,
+          "gb": 0.005
+        },
+        {
+          "ext": "3gp-4",
+          "files": 1,
+          "bytes": 3837927,
+          "gb": 0.004
+        },
+        {
+          "ext": "jpg",
+          "files": 36,
+          "bytes": 2111263,
+          "gb": 0.002
+        }
+      ]
+    },
+    {
+      "source": "Unprocessed Photos",
+      "chunk": "wine receipts-iron_dragon",
+      "path": "/volume1/Family Photos/Unprocessed Photos",
+      "files": 9598,
+      "images": 5259,
+      "videos": 134,
+      "stubs": 0,
+      "other": 4205,
+      "bytes": 20833881760,
+      "gb": 20.834,
+      "wall_seconds": 16.0,
+      "snapshot": "20261218T212734Z",
+      "by_format": [
+        {
+          "ext": "mp4",
+          "files": 132,
+          "bytes": 13089810010,
+          "gb": 13.09
+        },
+        {
+          "ext": "jpg",
+          "files": 5012,
+          "bytes": 4265908060,
+          "gb": 4.266
+        },
+        {
+          "ext": "zip",
+          "files": 1,
+          "bytes": 2151551831,
+          "gb": 2.152
+        },
+        {
+          "ext": "nef",
+          "files": 110,
+          "bytes": 631687576,
+          "gb": 0.632
+        },
+        {
+          "ext": "crw",
+          "files": 41,
+          "bytes": 281426650,
+          "gb": 0.281
+        },
+        {
+          "ext": "cr2",
+          "files": 11,
+          "bytes": 140923367,
+          "gb": 0.141
+        },
+        {
+          "ext": "png",
+          "files": 125,
+          "bytes": 102370606,
+          "gb": 0.102
+        },
+        {
+          "ext": "mov",
+          "files": 2,
+          "bytes": 72091516,
+          "gb": 0.072
+        },
+        {
+          "ext": "apdb",
+          "files": 10,
+          "bytes": 48267264,
+          "gb": 0.048
+        },
+        {
+          "ext": "data",
+          "files": 3,
+          "bytes": 28884993,
+          "gb": 0.029
+        },
+        {
+          "ext": "db",
+          "files": 6,
+          "bytes": 6145536,
+          "gb": 0.006
+        },
+        {
+          "ext": "apversion",
+          "files": 2332,
+          "bytes": 5490029,
+          "gb": 0.005
+        },
+        {
+          "ext": "plist",
+          "files": 7,
+          "bytes": 3953839,
+          "gb": 0.004
+        },
+        {
+          "ext": "apmaster",
+          "files": 1166,
+          "bytes": 1770278,
+          "gb": 0.002
+        },
+        {
+          "ext": "apdetected",
+          "files": 565,
+          "bytes": 1297873,
+          "gb": 0.001
+        },
+        {
+          "ext": "jpeg",
+          "files": 1,
+          "bytes": 815819,
+          "gb": 0.001
+        },
+        {
+          "ext": "xml",
+          "files": 2,
+          "bytes": 630093,
+          "gb": 0.001
+        },
+        {
+          "ext": "apalbum",
+          "files": 18,
+          "bytes": 396407,
+          "gb": 0.0
+        },
+        {
+          "ext": "pdf",
+          "files": 1,
+          "bytes": 361762,
+          "gb": 0.0
+        },
+        {
+          "ext": "applace",
+          "files": 27,
+          "bytes": 49145,
+          "gb": 0.0
+        },
+        {
+          "ext": "bib",
+          "files": 4,
+          "bytes": 24659,
+          "gb": 0.0
+        },
+        {
+          "ext": "apfolder",
+          "files": 15,
+          "bytes": 9058,
+          "gb": 0.0
+        },
+        {
+          "ext": "md",
+          "files": 3,
+          "bytes": 7979,
+          "gb": 0.0
+        },
+        {
+          "ext": "xmp",
+          "files": 1,
+          "bytes": 7240,
+          "gb": 0.0
+        },
+        {
+          "ext": "apvolume",
+          "files": 1,
+          "bytes": 170,
+          "gb": 0.0
+        },
+        {
+          "ext": "(none)",
+          "files": 1,
+          "bytes": 0,
+          "gb": 0.0
+        },
+        {
+          "ext": "textclipping",
+          "files": 1,
+          "bytes": 0,
+          "gb": 0.0
+        }
+      ]
+    },
+    {
+      "source": "Unprocessed Photos",
+      "chunk": ".",
+      "path": "/volume1/Family Photos/Unprocessed Photos",
+      "files": 0,
+      "images": 0,
+      "videos": 0,
+      "stubs": 0,
+      "other": 0,
+      "bytes": 0,
+      "gb": 0.0,
+      "wall_seconds": 39.0,
+      "snapshot": "20261218T214825Z",
+      "by_format": []
+    },
+    {
+      "source": "tommy",
+      "chunk": ".",
+      "path": "/volume1/Photo Archive/tommy",
+      "files": 117,
+      "images": 117,
+      "videos": 0,
+      "stubs": 0,
+      "other": 0,
+      "bytes": 3007409192,
+      "gb": 3.007,
+      "wall_seconds": 9.0,
+      "snapshot": "20261218T214923Z",
+      "by_format": [
+        {
+          "ext": "cr2",
+          "files": 115,
+          "bytes": 2999456999,
+          "gb": 2.999
+        },
+        {
+          "ext": "jpg",
+          "files": 2,
+          "bytes": 7952193,
+          "gb": 0.008
+        }
+      ]
+    }
+  ]
+}

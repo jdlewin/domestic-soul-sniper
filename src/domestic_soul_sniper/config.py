@@ -9,7 +9,13 @@ from typing import Any
 
 import yaml
 
-from .paths import CONFIG_DIR, CONFIG_PATH, DEFAULT_ARCHIVE, DEFAULT_CATALOG
+from .paths import (
+    CONFIG_DIR,
+    CONFIG_PATH,
+    DEFAULT_ARCHIVE,
+    DEFAULT_CATALOG,
+    DEFAULT_PROXY_ROOT,
+)
 
 
 @dataclass
@@ -21,6 +27,7 @@ class UserConfig:
     default_stock: str = "acros"
     tools: dict[str, str] = field(default_factory=dict)
     catalog_path: str = str(DEFAULT_CATALOG)
+    proxy_root: str = str(DEFAULT_PROXY_ROOT)
     nas_host: str = "lewinarchives"
     nas_python: str = "python3"
 
@@ -54,6 +61,7 @@ def load_config(path: Path = CONFIG_PATH) -> UserConfig | None:
         default_stock=str(data.get("default_stock") or "acros"),
         tools=dict(tools),
         catalog_path=str(data.get("catalog_path") or DEFAULT_CATALOG),
+        proxy_root=str(data.get("proxy_root") or DEFAULT_PROXY_ROOT),
         nas_host=str(data.get("nas_host") or "lewinarchives"),
         nas_python=str(data.get("nas_python") or "python3"),
     )
@@ -106,6 +114,7 @@ def run_setup(force: bool = False) -> UserConfig:
         default_stock="acros",
         tools=tools,
         catalog_path=base.catalog_path or str(DEFAULT_CATALOG),
+        proxy_root=base.proxy_root or str(DEFAULT_PROXY_ROOT),
         nas_host=base.nas_host,
         nas_python=base.nas_python,
     )

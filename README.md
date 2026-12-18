@@ -37,7 +37,7 @@ photo catalog scan   <local-parent-dir> [--source-id NAME] [--db PATH] [--json]
 photo catalog scan-remote <nas-root> [--source-id NAME] [--chunk PATH]... [--host HOST] [--db PATH] [--json]
 photo catalog report [--source SHARE] [--chunk PATH] [--db PATH] [--json]
 photo catalog months      [--db PATH] [--source SHARE] [--json]
-photo catalog on-this-day MM-DD [--db PATH] [--source SHARE] [--json]
+photo catalog on-this-day [MM-DD] [--day MM-DD] [--db PATH] [--source SHARE] [--json]
 photo catalog strip       [--db PATH] [--source SHARE] [--month YYYY-MM] [--day YYYY-MM-DD] [--json]
 photo catalog correct     [--db PATH] --offset SECONDS (--month YYYY-MM | --path PREFIX... | --session DIR) [--source SHARE] [--json]
 photo catalog correct     [--db PATH] --frame PATH --corrected-dt ISO [--confidence 0..1] [--session DIR] [--json]
@@ -203,6 +203,48 @@ the existing import/proof/meta offset mechanics. Originals are never touched
 and EXIF is never rewritten. `photo web` serves the three-panel neighbor strip
 at `/strip` (with month buckets and an On This Day panel), backed by
 `/api/strip`, `/api/months` and `/api/on-this-day`.
+
+### On This Day home view (GSD-302)
+
+`photo web` serves the On This Day landing view at `/today` (also linked from
+the cull UI header). It asks the catalog what was captured on one calendar
+day (MM-DD, default today) across every year, and reads only the catalog,
+the archive root and the local proxy cache — so it works from any machine
+with a checkout and SSH to the NAS.
+
+```bash
+photo catalog on-this-day            # today's month-day, human summary
+photo catalog on-this-day --day 08-13 --json
+photo catalog on-this-day 08-13 --source "Unprocessed Photos" --json
+```
+
+Every frame shows:
+
+- **state**: `finished` (an export JPEG exists in its session), `in_session`
+  (linked `session_ref` to a session on disk, not exported yet),
+  `needs_date_fix` (date came from the folder month or is low confidence),
+  or `backlog` (untouched, date trusted). Priority is finished, in session,
+  needs date fix, backlog.
+- **date label**: plain words for the date source ("camera date",
+  "filename date", "folder month (guess)", "user corrected"). A fallback
+  date is flagged with `date_fallback`.
+- **preview**: `export`, `session_proof` or `local_proxy` when a local image
+  is on this machine, else `nas_pull` (needs pulling from the NAS). Local
+  proxies live under `proxy_root` (config, default
+  `~/.local/share/domestic-soul-sniper/proxies`) as
+  `<proxy_root>/<source>/<relative_path with .jpg>`.
+- **links**: never a dead end. A finished frame links its export
+  (`/preview?source=&path=`), an in-session frame links the cull UI on that
+  session (`/?session=<session path>`), and every frame links the neighbor
+  strip around its day (`/strip?day=YYYY-MM-DD&frame=<relative_path>`,
+  which highlights the frame).
+
+`years` lists every year from the first to the last in the catalog, so empty
+years stay visible: `frames`, `no_frames` (month scanned, no captures that
+day), `month_not_scanned` or `year_not_in_catalog` (coverage gaps, listed in
+`gaps`). `coverage` carries the catalog totals — files, dated %, trusted-date
+%, scan chunks completed — a `partial` flag, and per-year months scanned.
+Endpoints: `/today`, `/api/on-this-day?month_day=MM-DD`, `/preview`.
 
 ### Import notes
 

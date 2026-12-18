@@ -467,15 +467,84 @@ def test_rsync_escapes_remote_path_for_stock_macos_rsync(
         captured["cmd"] = cmd
         return subprocess.CompletedProcess(cmd, 0, "", "")
 
+    monkeypatch.setattr(snapshot, "_local_rsync_version", lambda: (2, 6))
     monkeypatch.setattr(snapshot.subprocess, "run", fake_run)
     snapshot._rsync("/tmp/snap/", "nas:/volume1/Photo Archive/catalog/20261218T193000Z/")
     cmd = captured["cmd"]
     assert "--protect-args" not in cmd
+    assert "-s" not in cmd
     assert cmd[-2] == "/tmp/snap/"
     assert cmd[-1] == "nas:/volume1/Photo\\ Archive/catalog/20261218T193000Z/"
 
     captured.clear()
     snapshot._rsync("nas:/volume1/Photo Archive/catalog/x/", "/tmp/out/")
     cmd = captured["cmd"]
+    assert "-s" not in cmd
     assert cmd[-2] == "nas:/volume1/Photo\\ Archive/catalog/x/"
     assert cmd[-1] == "/tmp/out/"
+
+
+def test_local_rsync_version_is_read_from_rsync_version_output(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The gate reads the version line: 2.6.9 on macOS, 3.5.2 on Linux."""
+
+    def version_run(stdout: str):
+        def fake_run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+            return subprocess.CompletedProcess(cmd, 0, stdout, "")
+
+        return fake_run
+
+    monkeypatch.setattr(
+        snapshot.subprocess,
+        "run",
+        version_run("rsync  version 3.5.2  protocol version 31\nCopyright (C) 1996-2024\n"),
+    )
+    snapshot._reset_rsync_version_cache()
+    try:
+        assert snapshot._local_rsync_version() == (3, 5)
+        assert snapshot._rsync_supports_protect_args() is True
+
+        monkeypatch.setattr(
+            snapshot.subprocess,
+            "run",
+            version_run("rsync  version 2.6.9  protocol version 29\n"),
+        )
+        snapshot._reset_rsync_version_cache()
+        assert snapshot._local_rsync_version() == (2, 6)
+        assert snapshot._rsync_supports_protect_args() is False
+    finally:
+        snapshot._reset_rsync_version_cache()
+
+
+def test_rsync_uses_protect_args_for_modern_rsync(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """rsync 3.x (Linux) gets -s and the unescaped remote path, push and pull."""
+    captured: dict[str, list[str]] = {}
+
+    def fake_run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        captured["cmd"] = cmd
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(snapshot.subprocess, "run", fake_run)
+    monkeypatch.setattr(snapshot, "_local_rsync_version", lambda: (3, 5))
+
+    snapshot._rsync("/tmp/snap/", "nas:/volume1/Photo Archive/catalog/20261218T193000Z/")
+    cmd = captured["cmd"]
+    assert "-s" in cmd
+    assert "--protect-args" not in cmd
+    assert cmd[-2] == "/tmp/snap/"
+    assert cmd[-1] == "nas:/volume1/Photo Archive/catalog/20261218T193000Z/"
+
+    captured.clear()
+    snapshot._rsync("nas:/volume1/Photo Archive/catalog/x/", "/tmp/out/")
+    cmd = captured["cmd"]
+    assert "-s" in cmd
+    assert cmd[-2] == "nas:/volume1/Photo Archive/catalog/x/"
+    assert cmd[-1] == "/tmp/out/"
+
+    # Local-only runs need no -s.
+    captured.clear()
+    snapshot._rsync("/tmp/snap/", "/tmp/out/")
+    assert "-s" not in captured["cmd"]

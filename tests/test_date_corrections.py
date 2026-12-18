@@ -19,7 +19,7 @@ from domestic_soul_sniper.catalog import (
     SCHEMA_VERSION,
     apply_frame_correction,
     apply_uniform_offset,
-    catalog_months,
+    catalog_months_by_date,
     catalog_on_this_day,
     init_catalog,
 )
@@ -87,7 +87,7 @@ def test_wrong_exif_year_fixed_by_one_uniform_offset(
     before = _snapshot(root)
 
     # Before correction the wrong EXIF year dominates every bucket.
-    months_before = catalog_months(db)
+    months_before = catalog_months_by_date(db)
     assert [m["month"] for m in months_before["months"]] == ["2099-01"]
     otd_before = catalog_on_this_day(db, month_day="01-02")
     assert [g["date"] for g in otd_before["groups"]] == ["2099-01-02"]
@@ -130,7 +130,7 @@ def test_wrong_exif_year_fixed_by_one_uniform_offset(
 
     # Month aggregates re-bucket onto the corrected year.
     months_after = _run_cli(
-        ["catalog", "months", "--db", str(db), "--source", SOURCE], capsys
+        ["catalog", "months-by-date", "--db", str(db), "--source", SOURCE], capsys
     )
     assert months_after["months"] == [
         {"month": "2004-01", "files": 4, "images": 4, "videos": 0, "bytes": 4600}
@@ -185,7 +185,7 @@ def test_uniform_offset_by_explicit_path_range(
     )
     assert result["updated"] == 1
     assert result["frames"][0]["relative_path"].endswith("_b.jpg")
-    months = catalog_months(db)
+    months = catalog_months_by_date(db)
     # Only the b frame moved off the 2099 EXIF year bucket.
     assert months["months"] == [
         {"month": "2004-01", "files": 1, "images": 1, "videos": 0, "bytes": 1100},
@@ -500,7 +500,7 @@ def test_cli_human_outputs(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     _, db = _build_roll(tmp_path)
-    assert cli.main(["catalog", "months", "--db", str(db)]) == 0
+    assert cli.main(["catalog", "months-by-date", "--db", str(db)]) == 0
     assert "2099-01" in capsys.readouterr().out
 
     assert cli.main(["catalog", "strip", "--db", str(db), "--month", "2099-01"]) == 0

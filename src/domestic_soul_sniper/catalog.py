@@ -852,7 +852,7 @@ def _resolved_rows_cte(where: str, params: list[Any]) -> tuple[str, list[Any]]:
     return sql, params
 
 
-def catalog_months(
+def catalog_months_by_date(
     path: str | Path | None = None,
     *,
     source: str | None = None,
@@ -1444,7 +1444,7 @@ def apply_frame_correction(
     }
 
 
-def format_months_human(months: dict[str, Any]) -> str:
+def format_months_by_date_human(months: dict[str, Any]) -> str:
     if not months["initialized"]:
         return f"catalog:  {months['path']}\nmonths:   not initialized (run `photo catalog init`)\n"
     lines = [f"catalog:  {months['path']}"]
@@ -1526,3 +1526,387 @@ def format_correction_human(result: dict[str, Any]) -> str:
 
 def to_json(data: dict[str, Any]) -> str:
     return json.dumps(data, indent=2, sort_keys=False)
+
+
+# --------------------------------------------------------------------------
+# GSD-294: month aggregates and processing-queue views
+# --------------------------------------------------------------------------
+
+MONTH_SORT_KEYS = ("bytes", "count", "files")
+FILE_SORT_KEYS = ("size", "date")
+DEFAULT_FILES_LIMIT = 50
+
+
+def _month_label(row_year_month: str | None, row_year: int | None, folder: str | None) -> str | None:
+    """Folder-month label for one physical folder.
+
+    Prefer the scanner's parsed ``folder_year_month``; fall back to the last
+    path component (``2020/03`` -> ``2020-03``) when the folder name did not
+    carry a full ``YYYY-MM`` token.
+    """
+    if row_year_month:
+        return row_year_month
+    if row_year is None or not folder:
+        return None
+    tail = str(folder).rsplit("/", 1)[-1]
+    digits = tail.split("-")[-1]
+    if digits.isdigit() and 1 <= int(digits) <= 12:
+        return f"{int(row_year):04d}-{int(digits):02d}"
+    return None
+
+
+def _gb(n_bytes: int) -> float:
+    return round(n_bytes / 1_000_000_000, 3)
+
+
+def catalog_months(
+    path: str | Path | None = None,
+    *,
+    source: str | None = None,
+    sort: str = "bytes",
+) -> dict[str, Any]:
+    """One row per folder-month: size, file count, per-format counts, capture months.
+
+    ``folder_month`` is the physical folder the files sit in (the download /
+    process / delete unit).  ``capture_month`` is derived from the corrected
+    date when one is known, and stays a separate column.
+    """
+    if sort not in MONTH_SORT_KEYS:
+        raise CatalogError(
+            f"unknown sort key {sort!r} (choose from {', '.join(MONTH_SORT_KEYS)})"
+        )
+    db_path = Path(path).expanduser() if path is not None else default_catalog_path()
+    _, version, _ = _inspect(db_path)
+    if version is None:
+        return {
+            "path": str(db_path),
+            "initialized": False,
+            "schema_version": None,
+            "source": source,
+            "sort": sort,
+            "totals": {"months": 0, "files": 0, "bytes": 0, "gb": 0.0},
+            "months": [],
+        }
+
+    clauses: list[str] = []
+    params: list[Any] = []
+    if source is not None:
+        clauses.append("source = ?")
+        params.append(source)
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+
+    conn = connect(db_path)
+    try:
+        rows = conn.execute(
+            f"""
+            SELECT source,
+                COALESCE(folder, '') AS folder,
+                MAX(folder_year) AS folder_year,
+                MAX(folder_year_month) AS folder_year_month,
+                COUNT(*) AS files,
+                COALESCE(SUM(CASE WHEN is_stub = 0 AND frame_class NOT IN ('other', 'video') THEN 1 ELSE 0 END), 0) AS images,
+                COALESCE(SUM(size_bytes), 0) AS bytes,
+                MIN(CASE WHEN is_stub = 0 AND corrected_dt IS NOT NULL AND corrected_dt != ''
+                    THEN substr(corrected_dt, 1, 7) END) AS capture_month_min,
+                MAX(CASE WHEN is_stub = 0 AND corrected_dt IS NOT NULL AND corrected_dt != ''
+                    THEN substr(corrected_dt, 1, 7) END) AS capture_month_max,
+                COALESCE(SUM(CASE WHEN is_stub = 0 AND corrected_dt IS NOT NULL AND corrected_dt != ''
+                    THEN 1 ELSE 0 END), 0) AS capture_known
+            FROM files {where}
+            GROUP BY source, COALESCE(folder, '')
+            """,
+            params,
+        ).fetchall()
+
+        fmt_rows = conn.execute(
+            f"""
+            SELECT source, COALESCE(folder, '') AS folder,
+                COALESCE(NULLIF(lower(extension), ''), '(none)') AS ext,
+                COUNT(*) AS files
+            FROM files {where}
+            GROUP BY source, COALESCE(folder, ''), ext
+            ORDER BY files DESC, ext
+            """,
+            params,
+        ).fetchall()
+
+        formats: dict[tuple[str, str], dict[str, int]] = {}
+        for row in fmt_rows:
+            formats.setdefault((row["source"], row["folder"]), {})[row["ext"]] = int(row["files"])
+
+        months: list[dict[str, Any]] = []
+        for row in rows:
+            files = int(row["files"])
+            images = int(row["images"])
+            nbytes = int(row["bytes"])
+            known = int(row["capture_known"])
+            months.append(
+                {
+                    "folder_month": _month_label(
+                        row["folder_year_month"], row["folder_year"], row["folder"]
+                    ),
+                    "folder": row["folder"],
+                    "source": row["source"],
+                    "files": files,
+                    "images": images,
+                    "bytes": nbytes,
+                    "gb": _gb(nbytes),
+                    "gib": round(nbytes / (1024**3), 3),
+                    "by_format": formats.get((row["source"], row["folder"]), {}),
+                    "capture_month_min": row["capture_month_min"],
+                    "capture_month_max": row["capture_month_max"],
+                    "capture_known_files": known,
+                    "capture_unknown_files": files - known,
+                }
+            )
+
+        key = {
+            "bytes": lambda m: m["bytes"],
+            "count": lambda m: m["images"],
+            "files": lambda m: m["files"],
+        }[sort]
+        months.sort(key=lambda m: (-key(m), m["folder_month"] or "", m["folder"]))
+
+        total_bytes = sum(m["bytes"] for m in months)
+        return {
+            "path": str(db_path),
+            "initialized": True,
+            "schema_version": version,
+            "source": source,
+            "sort": sort,
+            "totals": {
+                "months": len(months),
+                "files": sum(m["files"] for m in months),
+                "bytes": total_bytes,
+                "gb": _gb(total_bytes),
+            },
+            "months": months,
+        }
+    finally:
+        conn.close()
+
+
+def catalog_files(
+    path: str | Path | None = None,
+    *,
+    source: str | None = None,
+    month: str | None = None,
+    capture_month: str | None = None,
+    sort: str = "size",
+    limit: int = DEFAULT_FILES_LIMIT,
+) -> dict[str, Any]:
+    """Drill-down listing of files, keyed on folder-month by default."""
+    if sort not in FILE_SORT_KEYS:
+        raise CatalogError(f"unknown sort key {sort!r} (choose from {', '.join(FILE_SORT_KEYS)})")
+    if limit < 0:
+        raise CatalogError("limit must be zero or greater")
+    db_path = Path(path).expanduser() if path is not None else default_catalog_path()
+    _, version, _ = _inspect(db_path)
+    if version is None:
+        return {
+            "path": str(db_path),
+            "initialized": False,
+            "schema_version": None,
+            "source": source,
+            "month": month,
+            "capture_month": capture_month,
+            "sort": sort,
+            "limit": limit,
+            "total_matching": 0,
+            "files": [],
+        }
+
+    clauses: list[str] = []
+    params: list[Any] = []
+    if source is not None:
+        clauses.append("source = ?")
+        params.append(source)
+    if month is not None:
+        year = month.split("-", 1)[0]
+        clauses.append("(folder_year_month = ? OR folder_year = ?)")
+        params.extend([month, int(year) if year.isdigit() else -1])
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+
+    conn = connect(db_path)
+    try:
+        rows = conn.execute(
+            f"""
+            SELECT source, relative_path, filename, extension, frame_class, is_stub,
+                size_bytes, corrected_dt, corrected_source, folder,
+                folder_year, folder_month, folder_year_month
+            FROM files {where}
+            """,
+            params,
+        ).fetchall()
+
+        entries: list[dict[str, Any]] = []
+        for row in rows:
+            if month is not None:
+                label = _month_label(row["folder_year_month"], row["folder_year"], row["folder"])
+                if label != month:
+                    continue
+            cap = (row["corrected_dt"] or "")[:7] or None
+            if capture_month is not None and cap != capture_month:
+                continue
+            size = int(row["size_bytes"] or 0)
+            entries.append(
+                {
+                    "source": row["source"],
+                    "relative_path": row["relative_path"],
+                    "filename": row["filename"],
+                    "extension": (row["extension"] or "").lower() or None,
+                    "frame_class": row["frame_class"],
+                    "is_stub": bool(row["is_stub"]),
+                    "size_bytes": size,
+                    "gb": _gb(size),
+                    "folder_month": _month_label(
+                        row["folder_year_month"], row["folder_year"], row["folder"]
+                    ),
+                    "capture_month": cap,
+                    "corrected_dt": row["corrected_dt"],
+                }
+            )
+
+        if sort == "size":
+            entries.sort(key=lambda e: (-e["size_bytes"], e["relative_path"]))
+        else:
+            entries.sort(
+                key=lambda e: (e["corrected_dt"] is None, e["corrected_dt"] or "", e["relative_path"])
+            )
+
+        total = len(entries)
+        return {
+            "path": str(db_path),
+            "initialized": True,
+            "schema_version": version,
+            "source": source,
+            "month": month,
+            "capture_month": capture_month,
+            "sort": sort,
+            "limit": limit,
+            "total_matching": total,
+            "files": entries[:limit],
+        }
+    finally:
+        conn.close()
+
+
+def format_months_human(payload: dict[str, Any]) -> str:
+    if not payload["initialized"]:
+        return f"catalog:  {payload['path']}\nmonths:   not initialized (run `photo catalog init`)\n"
+    months = payload["months"]
+    lines = [
+        f"catalog:  {payload['path']}",
+        (
+            f"sort:     {payload['sort']} (desc)   months={len(months)} "
+            f"files={payload['totals']['files']} total={payload['totals']['gb']:.2f} GB"
+        ),
+    ]
+    if not months:
+        lines.append("no files in catalog")
+        return "\n".join(lines)
+    header = ("FOLDER-MONTH", "FOLDER", "FILES", "IMAGES", "SIZE", "CAPTURE", "FORMATS")
+    table = []
+    for m in months:
+        cap = "unknown"
+        if m["capture_month_min"]:
+            cap = (
+                m["capture_month_min"]
+                if m["capture_month_min"] == m["capture_month_max"]
+                else f"{m['capture_month_min']}..{m['capture_month_max']}"
+            )
+        fmts = ", ".join(f"{ext}={n}" for ext, n in m["by_format"].items())
+        table.append(
+            (
+                m["folder_month"] or "-",
+                m["folder"] or ".",
+                str(m["files"]),
+                str(m["images"]),
+                f"{m['bytes'] / 1_000_000_000:.2f} GB",
+                cap,
+                fmts,
+            )
+        )
+    widths = [
+        max(len(header[i]), *(len(row[i]) for row in table)) for i in range(len(header))
+    ]
+    for row in [header, *table]:
+        lines.append("  ".join(cell.ljust(widths[i]) for i, cell in enumerate(row)).rstrip())
+    return "\n".join(lines)
+
+
+def months_to_csv(payload: dict[str, Any]) -> str:
+    """CSV mirror of the months table: same columns as the human view, per-format counts joined."""
+    import csv
+    import io
+
+    buf = io.StringIO()
+    writer = csv.writer(buf, lineterminator="\n")
+    writer.writerow(
+        [
+            "folder_month",
+            "folder",
+            "source",
+            "files",
+            "images",
+            "bytes",
+            "gb",
+            "capture_month_min",
+            "capture_month_max",
+            "capture_known_files",
+            "capture_unknown_files",
+            "by_format",
+        ]
+    )
+    for m in payload["months"]:
+        writer.writerow(
+            [
+                m["folder_month"] or "",
+                m["folder"],
+                m["source"],
+                m["files"],
+                m["images"],
+                m["bytes"],
+                f"{m['bytes'] / 1_000_000_000:.2f}",
+                m["capture_month_min"] or "",
+                m["capture_month_max"] or "",
+                m["capture_known_files"],
+                m["capture_unknown_files"],
+                ";".join(f"{ext}={n}" for ext, n in m["by_format"].items()),
+            ]
+        )
+    return buf.getvalue().rstrip("\n")
+
+
+def format_files_human(payload: dict[str, Any]) -> str:
+    if not payload["initialized"]:
+        return f"catalog:  {payload['path']}\nfiles:    not initialized (run `photo catalog init`)\n"
+    lines = [
+        f"catalog:  {payload['path']}",
+        (
+            f"scope:    month={payload['month'] or '(all)'} "
+            f"capture_month={payload['capture_month'] or '(all)'} "
+            f"sort={payload['sort']} limit={payload['limit']}"
+        ),
+        f"matching: {payload['total_matching']} (showing {len(payload['files'])})",
+    ]
+    if not payload["files"]:
+        lines.append("no files matched")
+        return "\n".join(lines)
+    header = ("SIZE", "CAPTURE", "FORMAT", "FOLDER-MONTH", "PATH")
+    table = []
+    for f in payload["files"]:
+        mb = f["size_bytes"] / 1_000_000
+        table.append(
+            (
+                f"{mb:.1f} MB",
+                f["capture_month"] or "-",
+                f["extension"] or "-",
+                f["folder_month"] or "-",
+                f["relative_path"],
+            )
+        )
+    widths = [max(len(header[i]), *(len(row[i]) for row in table)) for i in range(len(header))]
+    for row in [header, *table]:
+        lines.append("  ".join(cell.ljust(widths[i]) for i, cell in enumerate(row)).rstrip())
+    return "\n".join(lines)

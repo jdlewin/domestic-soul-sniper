@@ -21,7 +21,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from .catalog import catalog_months, catalog_on_this_day, neighbor_strip
+from .catalog import catalog_months_by_date, catalog_on_this_day, neighbor_strip
 from .config import UserConfig
 from .purge import delete_rejected, rejected_manifest
 from .session import SESSION_FILENAME, Session, load_session, save_session
@@ -1470,7 +1470,7 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
             elif u.path == "/api/months":
                 src = q.get("source", [""])[0] or None
                 self._send(
-                    json.dumps(catalog_months(cfg.catalog_path, source=src)).encode()
+                    json.dumps(catalog_months_by_date(cfg.catalog_path, source=src)).encode()
                 )
             elif u.path == "/api/on-this-day":
                 md = q.get("month_day", [""])[0]

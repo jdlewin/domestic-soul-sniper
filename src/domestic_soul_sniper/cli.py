@@ -11,12 +11,16 @@ from . import __version__
 from .catalog import (
     apply_frame_correction,
     apply_uniform_offset,
+    catalog_files,
     catalog_months,
+    catalog_months_by_date,
     catalog_on_this_day,
     catalog_stats,
     catalog_status,
     folder_report,
     format_correction_human,
+    format_files_human,
+    format_months_by_date_human,
     format_months_human,
     format_on_this_day_human,
     format_report_human,
@@ -24,6 +28,7 @@ from .catalog import (
     format_status_human,
     format_strip_human,
     init_catalog,
+    months_to_csv,
     neighbor_strip,
 )
 from .catalog import to_json as catalog_to_json
@@ -217,11 +222,52 @@ def build_parser() -> argparse.ArgumentParser:
     cat_report.add_argument("--json", action="store_true", dest="as_json")
 
     cat_months = catalog_sub.add_parser(
-        "months", help="Month aggregates bucketed by best-available (corrected) date"
+        "months",
+        help="One row per folder-month: size, file count, per-format counts, capture months",
     )
     cat_months.add_argument("--db", type=Path, default=None, help="Catalog DB path")
     cat_months.add_argument("--source", default=None, help="Filter by source share")
+    cat_months.add_argument(
+        "--sort",
+        default="bytes",
+        choices=("bytes", "count", "files"),
+        help="Sort key, largest first (default: bytes; count = image files)",
+    )
     cat_months.add_argument("--json", action="store_true", dest="as_json")
+    cat_months.add_argument("--csv", action="store_true", dest="as_csv")
+
+    cat_files = catalog_sub.add_parser(
+        "files", help="List files for one folder-month (drill-down, largest first)"
+    )
+    cat_files.add_argument("--db", type=Path, default=None, help="Catalog DB path")
+    cat_files.add_argument("--source", default=None, help="Filter by source share")
+    cat_files.add_argument(
+        "--month", default=None, help="Folder-month to list, e.g. 2003-03 (physical folder)"
+    )
+    cat_files.add_argument(
+        "--capture-month",
+        dest="capture_month",
+        default=None,
+        help="Filter by corrected capture month, e.g. 2003-03 (by corrected date)",
+    )
+    cat_files.add_argument(
+        "--sort",
+        default="size",
+        choices=("size", "date"),
+        help="Sort key (default: size, largest first; date = oldest capture first)",
+    )
+    cat_files.add_argument(
+        "--limit", type=int, default=50, help="Max rows to show (default: 50)"
+    )
+    cat_files.add_argument("--json", action="store_true", dest="as_json")
+
+    cat_months_by_date = catalog_sub.add_parser(
+        "months-by-date",
+        help="Month aggregates bucketed by best-available (corrected) date",
+    )
+    cat_months_by_date.add_argument("--db", type=Path, default=None, help="Catalog DB path")
+    cat_months_by_date.add_argument("--source", default=None, help="Filter by source share")
+    cat_months_by_date.add_argument("--json", action="store_true", dest="as_json")
 
     cat_otd = catalog_sub.add_parser(
         "on-this-day", help="Group frames by year for one calendar day (MM-DD)"
@@ -351,11 +397,34 @@ def main(argv: list[str] | None = None) -> int:
                     print(format_report_human(rep))
                 return 0
             if args.catalog_command == "months":
-                months = catalog_months(db_path, source=args.source)
+                months = catalog_months(db_path, source=args.source, sort=args.sort)
+                if args.as_json:
+                    print(catalog_to_json(months))
+                elif args.as_csv:
+                    print(months_to_csv(months))
+                else:
+                    print(format_months_human(months))
+                return 0
+            if args.catalog_command == "files":
+                files = catalog_files(
+                    db_path,
+                    source=args.source,
+                    month=args.month,
+                    capture_month=args.capture_month,
+                    sort=args.sort,
+                    limit=args.limit,
+                )
+                if args.as_json:
+                    print(catalog_to_json(files))
+                else:
+                    print(format_files_human(files))
+                return 0
+            if args.catalog_command == "months-by-date":
+                months = catalog_months_by_date(db_path, source=args.source)
                 if args.as_json:
                     print(catalog_to_json(months))
                 else:
-                    print(format_months_human(months))
+                    print(format_months_by_date_human(months))
                 return 0
             if args.catalog_command == "on-this-day":
                 otd = catalog_on_this_day(

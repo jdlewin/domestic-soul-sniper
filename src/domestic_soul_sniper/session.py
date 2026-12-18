@@ -37,6 +37,8 @@ class Session:
     camera: str = "X-E3"
     stock: str = "acros"
     source: str = ""
+    source_mode: str = "copied"  # "copied" (new shoot) or "referenced" (backlog, in place)
+    source_paths: dict[str, str] = field(default_factory=dict)  # stem -> absolute original
     keywords: list[str] = field(default_factory=list)
     gps: str | None = None  # "lat,lon" or None
     strip_gps: bool = False
@@ -96,6 +98,12 @@ class Session:
             d.mkdir(parents=True, exist_ok=True)
 
     def list_raws(self) -> list[Path]:
+        if self.source_mode == "referenced":
+            # Backlog session: frames stay where they are (read-only originals).
+            paths = [Path(p) for p in self.source_paths.values()]
+            return sorted(
+                (p for p in paths if p.is_file()), key=lambda p: p.name.lower()
+            )
         files = sorted(self.raw_dir().glob("*.RAF")) + sorted(self.raw_dir().glob("*.raf"))
         # de-dupe case
         seen: set[str] = set()
@@ -200,6 +208,11 @@ class Session:
             meta_applied=bool(stages_data.get("meta_applied")),
             exported=bool(stages_data.get("exported")),
         )
+        source_mode = str(data.get("source_mode") or "copied")
+        if source_mode not in ("copied", "referenced"):
+            raise ValueError(
+                f"unknown source_mode {source_mode!r}; want 'copied' or 'referenced'"
+            )
         return cls(
             name=str(data["name"]),
             date=str(data["date"]),
@@ -207,6 +220,10 @@ class Session:
             camera=str(data.get("camera") or "X-E3"),
             stock=str(data.get("stock") or "acros"),
             source=str(data.get("source") or ""),
+            source_mode=source_mode,
+            source_paths={
+                str(k): str(v) for k, v in (data.get("source_paths") or {}).items()
+            },
             keywords=list(data.get("keywords") or []),
             gps=data.get("gps"),
             strip_gps=bool(data.get("strip_gps") or False),

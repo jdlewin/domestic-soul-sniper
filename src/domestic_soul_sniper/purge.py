@@ -30,7 +30,9 @@ def _rejected_files(session: Session) -> dict[str, list[Path]]:
     if not rejected:
         return groups
 
-    if session.raw_dir().is_dir():
+    # Referenced sessions point at the originals in place: those frames are
+    # never candidates for deletion, so the preview does not list them.
+    if session.source_mode != "referenced" and session.raw_dir().is_dir():
         groups["raw"] = [
             p for p in session.list_raws() if _matches_reject(session, p, rejected)
         ]
@@ -58,13 +60,19 @@ def rejected_manifest(session: Session) -> dict:
     groups = _rejected_files(session)
     files = [p for paths in groups.values() for p in paths]
     counts = {kind: len(paths) for kind, paths in groups.items()}
-    return {
+    out = {
         "images": len({_base_stem(p) for p in files}),
         "files": len(files),
         "bytes": sum(p.stat().st_size for p in files if p.is_file()),
         **counts,
         "derivatives": sum(counts[k] for k in ("proofs", "graded", "print", "web")),
     }
+    if session.source_mode == "referenced":
+        rejected = session.reject_stems()
+        out["originals_protected"] = sum(
+            1 for p in session.list_raws() if _matches_reject(session, p, rejected)
+        )
+    return out
 
 
 def delete_rejected(session: Session, *, expected_files: int | None = None) -> dict:
@@ -73,6 +81,11 @@ def delete_rejected(session: Session, *, expected_files: int | None = None) -> d
     Reject markers and other session metadata are retained. ``expected_files``
     lets the UI refuse to proceed if the manifest changed after confirmation.
     """
+    if session.source_mode == "referenced":
+        raise RuntimeError(
+            "refusing to delete files for a referenced session: its frames are "
+            "the originals in place and are never modified or deleted"
+        )
     groups = _rejected_files(session)
     expected = sum(len(paths) for paths in groups.values())
     if expected_files is not None and expected_files != expected:

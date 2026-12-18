@@ -41,6 +41,36 @@ The same command over both pilot folders matched the catalog row for row:
 1069 files, 5,676,956,804 bytes, zero missing or extra paths, zero size
 mismatches, and identical per-extension counts.
 
+Row-by-row proof against the catalog (run from the repo checkout, any Mac or
+Linux; uses the same exclusions the scanner applies, `@eaDir*` included):
+
+```bash
+source .venv/bin/activate && python - <<'PY'
+import sqlite3, subprocess, os
+ROOT = "/volume1/Family Photos/Unprocessed Photos"
+c = sqlite3.connect(os.path.expanduser("~/.local/share/domestic-soul-sniper/catalog.db"))
+for ch in ("2003/2003-03", "2020/03"):
+    out = subprocess.run(["ssh", "-o", "BatchMode=yes", "lewinarchives",
+        f'find "{ROOT}/{ch}" \\( -name "@eaDir*" -o -name "#recycle" \\) -prune -o -type f '
+        '! -name ".DS_Store" ! -name "Thumbs.db" ! -iname "*.@synoresource" '
+        '! -iname "*.@synoeastream" -printf "%s\\t%P\\n"'],
+        capture_output=True, text=True, check=True).stdout
+    far = {ch + "/" + p: int(s) for s, p in (l.split("\t", 1) for l in out.splitlines())}
+    cat = {r[0]: r[1] for r in c.execute(
+        "select relative_path, size_bytes from files where source='Unprocessed Photos' "
+        "and substr(relative_path, 1, ?) = ?", (len(ch) + 1, ch + "/"))}
+    print(ch, "find", len(far), sum(far.values()), "| catalog", len(cat), sum(cat.values()),
+          "| missing", len(set(far) - set(cat)), "| extra", len(set(cat) - set(far)),
+          "| size_mismatch", len([p for p in set(far) & set(cat) if far[p] != cat[p]]))
+PY
+```
+
+Re-verified 2026-12-18 12:57 EST from a Mac checkout against a fresh scratch
+catalog: `scan-remote` for both chunks completed in 0.77 s wall, rerun reported
+`up_to_date` with 2 chunks skipped; every count above matched the user catalog
+and the NAS `find` (0 missing / 0 extra / 0 size mismatches, identical
+per-extension counts).
+
 ## Results
 
 | Month | Files | Images | Videos | Other | Bytes | GB | Wall time (Mac -> SSH -> NAS walk -> import) |

@@ -103,6 +103,9 @@ photo grade  <session> [--stock acros]    # default acros
 photo meta   <session> [--keyword K]... [--gps LAT,LON | --strip-gps]
 photo export <session>
 photo status <session> [--json]
+photo catalog init   [--db PATH]
+photo catalog status [--db PATH] [--json]
+photo catalog stats  [--db PATH] [--source SHARE] [--year YYYY] [--json]
 ```
 
 - **import** accepts card mount **or** folder (e.g. `~/Pictures/rawr`).
@@ -124,6 +127,17 @@ photo status <session> [--json]
 8. **status** — human summary + `--json` for agents.
 
 ---
+
+## Photo catalog (cross-library index)
+
+**Invariant:** `session.yaml` is the source of truth inside a session. The catalog is a **regenerable cross-library index** built from originals and their metadata — deleting it loses nothing that cannot be rebuilt.
+
+- Default DB: `~/.local/share/domestic-soul-sniper/catalog.db` (`catalog_path` in UserConfig, or `--db`).
+- Schema version tracked in `PRAGMA user_version`; migrations apply in order and a newer version fails loudly.
+- `files`: `(source, relative_path)` unique natural key, size, mtime, extension/container, frame class (incl. video and `@eaDir` stub), folder year-month, folder/filename/exif dates with raw strings retained beside parsed dates, corrected_dt + source + confidence, sha256/hashed_at, session_ref. Indexes for size, folder month, corrected month-day, sha256.
+- `scan_runs`: source, root path, started/finished, status, counts (`files_seen`, `images`, `videos`, `stubs`, `other_files`, bytes) so `@eaDir` stubs are reported separately from real images.
+- CLI skeleton: `photo catalog init | status [--json] | stats [--json]`.
+- Non-goals here: scanning NAS folders, EXIF enrichment, dedup.
 
 ## Recipes (lean freeze)
 
@@ -159,6 +173,7 @@ domestic-soul-sniper/
     meta.py
     export.py
     status.py
+    catalog.py
     engines/rawtherapee.py
   recipes/rawtherapee/
   recipes/exports/

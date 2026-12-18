@@ -642,8 +642,30 @@ def _ssh_run(host: str, remote_command: str, *, check: bool = True) -> subproces
     return proc
 
 
+def _rsync_remote_spec(spec: str) -> str:
+    """Escape the path part of a remote ``host:path`` spec for old rsync.
+
+    macOS ships rsync 2.6.9, which lacks ``--protect-args`` and passes the
+    remote path to the remote shell unquoted, so a space in
+    ``/volume1/Photo Archive/...`` splits the remote command.  Backslash-escape
+    the path; local paths (no ``host:`` prefix) are returned unchanged.
+    """
+    head, sep, tail = spec.partition(":")
+    if not sep or not head or "/" in head:
+        return spec
+    escaped = tail.replace("\\", "\\\\").replace(" ", "\\ ")
+    return f"{head}:{escaped}"
+
+
 def _rsync(src: str, dest: str) -> None:
-    cmd = ["rsync", "-a", "--protect-args", "-e", _RSYNC_SSH, src, dest]
+    cmd = [
+        "rsync",
+        "-a",
+        "-e",
+        _RSYNC_SSH,
+        _rsync_remote_spec(src),
+        _rsync_remote_spec(dest),
+    ]
     try:
         proc = subprocess.run(
             cmd,

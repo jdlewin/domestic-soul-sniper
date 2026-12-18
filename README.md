@@ -376,6 +376,41 @@ How a run stays safe:
   (default `lewinarchives`). The NAS-side helper is `nas_sync.py`, shipped in
   the repo and piped over SSH, the same shape as `nas_scan.py`.
 
+### Sessionizer: split a folder into named sessions (GSD-300)
+
+Open `photo web` and click **sessionize** (or go to `/sessionize`). Enter a
+parent folder that holds RAFs (a card copy or a backlog folder). The page
+lists every RAF in capture order with a thumbnail, and proposes split markers
+wherever two photos are more than 4 hours apart.
+
+- Click a photo, then Shift-click another to select a range.
+- Click a gap to add a split marker. Click the orange marker to remove it, or
+  drag it to another gap.
+- Each range shows its photo count and first-to-last date, and has a name box.
+  Proposed names are `alpha`, `bravo`, `charlie`, …
+- **confirm — create sessions** makes every range a session in one background
+  job, with progress in the header.
+
+Two modes, one flag in `session.yaml`:
+
+| `source_mode` | Mode in the UI | What happens |
+|---------------|----------------|--------------|
+| `copied` (default) | copied — new shoot | Each range goes through the normal import path: copy, rename, sha256 verify. |
+| `referenced` | referenced — backlog | The session keeps the files where they are. Nothing is copied. The originals are read-only and are never moved, renamed, or deleted. |
+
+A referenced session writes `source_paths` in `session.yaml`: a map from frame
+stem to the absolute path of the original file. Its `raw/` folder stays empty,
+and `photo proof` / `photo grade` read the originals in place (read-only).
+`photo purge` refuses to delete files for a referenced session.
+
+HTTP endpoints behind the page: `GET /api/sessionize?path=…` (frames, capture
+order, proposed markers), `GET /api/sessionize/thumb?path=…&rel=…` (cached
+embedded preview), `POST /api/sessionize` with
+`{path, mode, ranges:[{start, end, name}]}` (0-based, inclusive frame numbers;
+starts a job polled at `/api/job?path=sessionize:<path>`).
+
+Full field notes: `docs/gsd-300-sessionizer.md`.
+
 ### Import notes
 
 | Flag | Meaning |
@@ -481,8 +516,9 @@ photo status <session> --json          # all stages true
 
 ```text
 ~/Pictures/archive/YYYY/YYYY-MM-DD-slug/
-  session.yaml
-  raw/                 # renamed RAF masters
+  session.yaml         # includes source_mode (copied|referenced) and, for
+                       # referenced sessions, source_paths (stem -> original)
+  raw/                 # renamed RAF masters (empty for referenced sessions)
   proof/neutral/       # fast cull JPEGs
   selects/             # optional keepers (stems); empty = all
   graded/              # full-res ACROS JPEGs

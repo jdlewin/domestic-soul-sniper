@@ -73,6 +73,11 @@ def delete_rejected(session: Session, *, expected_files: int | None = None) -> d
     Reject markers and other session metadata are retained. ``expected_files``
     lets the UI refuse to proceed if the manifest changed after confirmation.
     """
+    if session.source_mode == "referenced":
+        raise RuntimeError(
+            "refusing to delete files for a referenced session: its frames are "
+            "the originals in place and are never modified or deleted"
+        )
     groups = _rejected_files(session)
     expected = sum(len(paths) for paths in groups.values())
     if expected_files is not None and expected_files != expected:

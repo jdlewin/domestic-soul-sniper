@@ -8,7 +8,15 @@ from datetime import date, datetime
 from pathlib import Path
 
 from . import __version__
-from .config import require_config, run_setup
+from .catalog import (
+    catalog_stats,
+    catalog_status,
+    format_stats_human,
+    format_status_human,
+    init_catalog,
+)
+from .catalog import to_json as catalog_to_json
+from .config import UserConfig, load_config, require_config, run_setup
 from .export import run_export
 from .grade import run_grade
 from .import_card import import_photos
@@ -130,7 +138,30 @@ def build_parser() -> argparse.ArgumentParser:
     web = sub.add_parser("web", help="Local visual cull UI (proof grid)")
     web.add_argument("--port", type=int, default=8000, help="Port (default: 8000)")
 
+    catalog = sub.add_parser("catalog", help="Cross-library photo catalog (SQLite)")
+    catalog_sub = catalog.add_subparsers(dest="catalog_command", required=True)
+
+    cat_init = catalog_sub.add_parser("init", help="Create or migrate the catalog database")
+    cat_init.add_argument("--db", type=Path, default=None, help="Catalog DB path")
+
+    cat_status = catalog_sub.add_parser("status", help="Show catalog status")
+    cat_status.add_argument("--db", type=Path, default=None, help="Catalog DB path")
+    cat_status.add_argument("--json", action="store_true", dest="as_json")
+
+    cat_stats = catalog_sub.add_parser("stats", help="Show catalog totals")
+    cat_stats.add_argument("--db", type=Path, default=None, help="Catalog DB path")
+    cat_stats.add_argument("--source", default=None, help="Filter by source share")
+    cat_stats.add_argument("--year", type=int, default=None, help="Filter by folder year")
+    cat_stats.add_argument("--json", action="store_true", dest="as_json")
+
     return p
+
+
+def _catalog_db_path(args: argparse.Namespace) -> Path:
+    if args.db is not None:
+        return args.db.expanduser()
+    cfg = load_config() or UserConfig()
+    return Path(cfg.catalog_path).expanduser()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -141,6 +172,33 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "setup":
             run_setup(force=bool(args.force))
             return 0
+
+        if args.command == "catalog":
+            db_path = _catalog_db_path(args)
+            if args.catalog_command == "init":
+                result = init_catalog(db_path)
+                state = "new" if result["created"] else "existing"
+                print(
+                    f"Catalog ready: {result['path']} "
+                    f"(schema v{result['schema_version']}, {state})"
+                )
+                return 0
+            if args.catalog_command == "status":
+                st = catalog_status(db_path)
+                if args.as_json:
+                    print(catalog_to_json(st))
+                else:
+                    print(format_status_human(st))
+                return 0
+            if args.catalog_command == "stats":
+                stats = catalog_stats(db_path, source=args.source, year=args.year)
+                if args.as_json:
+                    print(catalog_to_json(stats))
+                else:
+                    print(format_stats_human(stats))
+                return 0
+            parser.error(f"unknown catalog command {args.catalog_command}")
+            return 2
 
         cfg = require_config()
 

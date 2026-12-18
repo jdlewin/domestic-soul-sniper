@@ -2085,7 +2085,7 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
             if u.path == "/api/sessionize":
                 try:
                     parent = _allowed_source(Path(str(data.get("path", ""))))
-                except Exception as e:
+                except (OSError, ValueError) as e:
                     self.send_error(400, str(e))
                     return
                 mode = str(data.get("mode") or "copied")

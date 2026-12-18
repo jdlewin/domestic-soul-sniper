@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -149,7 +149,7 @@ def default_catalog_path() -> Path:
 
 
 def utc_now_iso() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def is_ea_dir_stub(relative_path: str | Path) -> bool:
@@ -428,7 +428,9 @@ def catalog_stats(
             """,
             params,
         ).fetchone()
-        totals = {key: int(filtered[key]) for key in filtered.keys()}
+        # sqlite3.Row iteration yields values, not column names, so ``in row``
+        # cannot be used here; keys() is the correct way to get column names.
+        totals = {key: int(filtered[key]) for key in filtered.keys()}  # noqa: SIM118
         run_clauses = ["source = ?"] if source is not None else []
         run_params: list[Any] = [source] if source is not None else []
         scan_runs = conn.execute(

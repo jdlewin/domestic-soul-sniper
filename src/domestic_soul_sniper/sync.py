@@ -80,6 +80,8 @@ TRAVELLING_SESSION_KEYS = (
     "camera",
     "stock",
     "source",
+    "source_mode",
+    "source_paths",
     "keywords",
     "gps",
     "strip_gps",
@@ -416,6 +418,11 @@ def sync_session(
     """Plan and run one sync of ``session``.  Returns a result dict."""
     if mode not in (PUSH, PULL):
         raise SyncError(f"unknown sync mode {mode!r} (use push or pull)")
+    if session.source_mode == "referenced":
+        raise SyncError(
+            "referenced session: its frames are the originals on this machine, "
+            "so there is nothing to sync; make a copied session to move it"
+        )
 
     cfg = cfg or load_config() or UserConfig()
     if root is not None:

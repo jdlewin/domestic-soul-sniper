@@ -414,3 +414,52 @@ def test_http_sessionize_endpoints(
         srv.server_close()
 
     assert _snapshot_tree(parent) == before
+
+
+def test_ranges_reject_fractional_or_text_bounds(fake_exiftool, tmp_path: Path) -> None:
+    parent = tmp_path / "card"
+    _make_fixture(parent)
+    cfg = _cfg(tmp_path / "archive", tmp_path)
+
+    with pytest.raises(TypeError, match="whole numbers"):
+        sessionize.create_sessions(
+            cfg, parent, [{"start": 0.9, "end": 2, "name": "A"}]
+        )
+    with pytest.raises(TypeError, match="whole numbers"):
+        sessionize.create_sessions(
+            cfg, parent, [{"start": 0, "end": "2", "name": "A"}]
+        )
+    assert not (tmp_path / "archive").exists()
+
+
+def test_referenced_preview_protects_originals(fake_exiftool, tmp_path: Path) -> None:
+    parent = tmp_path / "card"
+    _make_fixture(parent)
+    cfg = _cfg(tmp_path / "archive", tmp_path)
+    [made] = sessionize.create_sessions(
+        cfg, parent, [{"start": 0, "end": 2, "name": "Backlog"}], mode="referenced"
+    )
+    ref = load_session(made.path)
+    (Path(ref.path) / "rejects" / "DSCF7001").write_text("no\n", encoding="utf-8")
+
+    manifest = purge.rejected_manifest(ref)
+    assert manifest["raw"] == 0
+    assert manifest["files"] == 0
+    assert manifest["originals_protected"] == 1
+    with pytest.raises(RuntimeError, match="referenced session"):
+        purge.delete_rejected(ref)
+
+
+def test_sync_refuses_referenced_session(fake_exiftool, tmp_path: Path) -> None:
+    from domestic_soul_sniper import sync
+
+    parent = tmp_path / "card"
+    _make_fixture(parent)
+    cfg = _cfg(tmp_path / "archive", tmp_path)
+    [made] = sessionize.create_sessions(
+        cfg, parent, [{"start": 0, "end": 2, "name": "Backlog"}], mode="referenced"
+    )
+    ref = load_session(made.path)
+    with pytest.raises(sync.SyncError, match="referenced session"):
+        sync.sync_session(ref, mode="push", root=tmp_path / "nas")
+    assert not (tmp_path / "nas").exists()

@@ -55,6 +55,14 @@ Behavior of a referenced session:
   create time.
 - `purge.delete_rejected` refuses a referenced session outright, so no code
   path can delete an original through a session.
+- `purge.rejected_manifest` (the delete preview) does not count the referenced
+  originals as deletable. It returns `"originals_protected": N` for a
+  referenced session so the UI can say the rejected frames stay in place.
+- `sync_session` refuses a referenced session in both directions with a
+  `SyncError`: its frames live on this machine, so there is nothing to copy
+  and the far side would only see an empty session. Both `source_mode` and
+  `source_paths` are in `TRAVELLING_SESSION_KEYS`, so a manifest that carries
+  them still merges without dropping the fields.
 
 ## Capture order and proposals
 

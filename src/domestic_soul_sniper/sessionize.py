@@ -119,13 +119,19 @@ def normalize_ranges(frames: list[dict], ranges: list[dict]) -> list[dict]:
     for raw in ranges:
         if not isinstance(raw, dict):
             raise TypeError("each range needs start, end and name")
-        try:
-            if raw.get("start") is None or raw.get("end") is None:
-                raise ValueError("missing start or end")
-            start = int(raw["start"])
-            end = int(raw["end"])
-        except (TypeError, ValueError) as e:
-            raise ValueError("each range needs whole numbers for start and end") from e
+        start_raw = raw.get("start")
+        end_raw = raw.get("end")
+        if start_raw is None or end_raw is None:
+            raise ValueError("missing start or end")
+        if (
+            isinstance(start_raw, bool)
+            or isinstance(end_raw, bool)
+            or not isinstance(start_raw, int)
+            or not isinstance(end_raw, int)
+        ):
+            raise TypeError("each range needs whole numbers for start and end")
+        start = start_raw
+        end = end_raw
         if start < 0 or end < start or end >= total:
             raise ValueError(f"range {start}-{end} is outside the folder (frames 0-{total - 1})")
         if start <= prev_end:

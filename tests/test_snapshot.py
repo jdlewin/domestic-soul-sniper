@@ -455,3 +455,27 @@ def test_cli_snapshot_push_pull_and_restore(
     assert result["verified"] is True
     assert catalog_status(restored)["counts"] == catalog_status(db)["counts"]
     assert catalog_months(restored)["months"] == catalog_months(db)["months"]
+
+
+def test_rsync_escapes_remote_path_for_stock_macos_rsync(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """macOS rsync 2.6.9 has no --protect-args: the remote path must be escaped."""
+    captured: dict[str, list[str]] = {}
+
+    def fake_run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        captured["cmd"] = cmd
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(snapshot.subprocess, "run", fake_run)
+    snapshot._rsync("/tmp/snap/", "nas:/volume1/Photo Archive/catalog/20261218T193000Z/")
+    cmd = captured["cmd"]
+    assert "--protect-args" not in cmd
+    assert cmd[-2] == "/tmp/snap/"
+    assert cmd[-1] == "nas:/volume1/Photo\\ Archive/catalog/20261218T193000Z/"
+
+    captured.clear()
+    snapshot._rsync("nas:/volume1/Photo Archive/catalog/x/", "/tmp/out/")
+    cmd = captured["cmd"]
+    assert cmd[-2] == "nas:/volume1/Photo\\ Archive/catalog/x/"
+    assert cmd[-1] == "/tmp/out/"

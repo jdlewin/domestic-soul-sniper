@@ -22,9 +22,19 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from .dates import (
+    SQL_RESOLVED_DT,
+    SQL_RESOLVED_SOURCE,
+    USER_SOURCES,
+    confidence_label,
+    normalize_dt,
+    parse_dt,
+    resolve_date,
+    resolve_dt,
+)
 from .paths import DEFAULT_CATALOG
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 CATALOG_TABLES = ("files", "scan_runs")
 
@@ -172,8 +182,84 @@ ALTER TABLE files ADD COLUMN date_confidence_label TEXT
            OR date_confidence_label IN ('high', 'medium', 'low'));
 """
 
+#: v3 rebuilds ``files`` to widen ``corrected_source`` from the legacy
+#: filename/folder/exif/manual set to the five correction labels.  SQLite
+#: cannot alter a CHECK constraint in place, so copy-then-rename is required.
+#: Legacy ``manual`` rows become ``user-frame``.
+_MIGRATION_V3 = """
+CREATE TABLE files_v3 (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    source TEXT NOT NULL,
+    relative_path TEXT NOT NULL,
+    folder TEXT,
+    filename TEXT,
+    extension TEXT,
+    container TEXT,
+    frame_class TEXT NOT NULL DEFAULT 'other'
+        CHECK (frame_class IN ('raw', 'jpeg', 'tiff', 'png', 'heic', 'image', 'video', 'stub', 'other')),
+    is_stub INTEGER NOT NULL DEFAULT 0 CHECK (is_stub IN (0, 1)),
+    size_bytes INTEGER,
+    mtime REAL,
+    folder_year INTEGER,
+    folder_month INTEGER,
+    folder_year_month TEXT,
+    folder_dt TEXT,
+    folder_dt_raw TEXT,
+    filename_dt TEXT,
+    filename_dt_raw TEXT,
+    exif_dt TEXT,
+    exif_dt_raw TEXT,
+    corrected_dt TEXT,
+    corrected_source TEXT
+        CHECK (corrected_source IS NULL
+               OR corrected_source IN ('user-uniform', 'user-frame', 'exif', 'filename', 'folder')),
+    confidence REAL,
+    sha256 TEXT,
+    hashed_at TEXT,
+    session_ref TEXT,
+    last_scan_run_id INTEGER REFERENCES scan_runs(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    date_confidence_label TEXT
+        CHECK (date_confidence_label IS NULL
+               OR date_confidence_label IN ('high', 'medium', 'low')),
+    UNIQUE (source, relative_path)
+);
+
+INSERT INTO files_v3 (
+    id, source, relative_path, folder, filename, extension, container,
+    frame_class, is_stub, size_bytes, mtime,
+    folder_year, folder_month, folder_year_month, folder_dt, folder_dt_raw,
+    filename_dt, filename_dt_raw, exif_dt, exif_dt_raw,
+    corrected_dt, corrected_source, confidence,
+    sha256, hashed_at, session_ref, last_scan_run_id,
+    created_at, updated_at, date_confidence_label
+)
+SELECT
+    id, source, relative_path, folder, filename, extension, container,
+    frame_class, is_stub, size_bytes, mtime,
+    folder_year, folder_month, folder_year_month, folder_dt, folder_dt_raw,
+    filename_dt, filename_dt_raw, exif_dt, exif_dt_raw,
+    corrected_dt,
+    CASE WHEN corrected_source = 'manual' THEN 'user-frame' ELSE corrected_source END,
+    confidence,
+    sha256, hashed_at, session_ref, last_scan_run_id,
+    created_at, updated_at, date_confidence_label
+FROM files;
+
+DROP TABLE files;
+ALTER TABLE files_v3 RENAME TO files;
+
+CREATE INDEX idx_files_size ON files (size_bytes);
+CREATE INDEX idx_files_folder_year_month ON files (folder_year_month);
+CREATE INDEX idx_files_corrected_month_day ON files (substr(corrected_dt, 6, 5));
+CREATE INDEX idx_files_sha256 ON files (sha256) WHERE sha256 IS NOT NULL;
+CREATE INDEX idx_files_session_ref ON files (session_ref) WHERE session_ref IS NOT NULL;
+CREATE INDEX idx_files_source_folder ON files (source, folder_year_month);
+"""
+
 # Target schema version -> SQL script upgrading from the previous version.
-MIGRATIONS: dict[int, str] = {1: _MIGRATION_V1, 2: _MIGRATION_V2}
+MIGRATIONS: dict[int, str] = {1: _MIGRATION_V1, 2: _MIGRATION_V2, 3: _MIGRATION_V3}
 
 
 def default_catalog_path() -> Path:
@@ -750,6 +836,691 @@ def format_stats_human(stats: dict[str, Any]) -> str:
         lines.append("by frame class:")
         for entry in stats["by_frame_class"]:
             lines.append(f"  {entry['frame_class']}: files={entry['files']} bytes={entry['bytes']}")
+    return "\n".join(lines)
+
+
+def _resolved_rows_cte(where: str, params: list[Any]) -> tuple[str, list[Any]]:
+    """Sub-select exposing each file's best-available date as ``resolved_dt``."""
+    sql = f"""
+        SELECT id, source, relative_path, filename, folder, frame_class, is_stub,
+               size_bytes, folder_year_month, corrected_dt, corrected_source, exif_dt,
+               filename_dt, folder_dt, confidence,
+               {SQL_RESOLVED_DT} AS resolved_dt,
+               {SQL_RESOLVED_SOURCE} AS resolved_source
+        FROM files {where}
+    """
+    return sql, params
+
+
+def catalog_months_by_date(
+    path: str | Path | None = None,
+    *,
+    source: str | None = None,
+) -> dict[str, Any]:
+    """Month aggregates bucketed by best-available (corrected when present) date."""
+    db_path = Path(path).expanduser() if path is not None else default_catalog_path()
+    _, version, _ = _inspect(db_path)
+    if version is None:
+        return {
+            "path": str(db_path),
+            "initialized": False,
+            "schema_version": None,
+            "source": source,
+            "months": [],
+            "undated": 0,
+        }
+
+    conn = connect(db_path)
+    try:
+        sub, params = _resolved_rows_cte("WHERE is_stub = 0", [])
+        clauses = ["substr(resolved_dt, 1, 7) <> ''"]
+        qparams = list(params)
+        if source is not None:
+            clauses.append("source = ?")
+            qparams.append(source)
+        where = "WHERE " + " AND ".join(clauses)
+        months = [
+            {
+                "month": row["month"],
+                "files": int(row["files"]),
+                "images": int(row["images"]),
+                "videos": int(row["videos"]),
+                "bytes": int(row["bytes"]),
+            }
+            for row in conn.execute(
+                f"""
+                SELECT substr(resolved_dt, 1, 7) AS month,
+                    COUNT(*) AS files,
+                    COALESCE(SUM(CASE WHEN frame_class NOT IN ('other', 'video') THEN 1 ELSE 0 END), 0) AS images,
+                    COALESCE(SUM(CASE WHEN frame_class = 'video' THEN 1 ELSE 0 END), 0) AS videos,
+                    COALESCE(SUM(COALESCE(size_bytes, 0)), 0) AS bytes
+                FROM ({sub}) {where}
+                GROUP BY month
+                ORDER BY month
+                """,
+                qparams,
+            )
+        ]
+        undated_clauses = ["resolved_dt IS NULL OR resolved_dt = ''"]
+        uparams: list[Any] = []
+        if source is not None:
+            undated_clauses.append("source = ?")
+            uparams.append(source)
+        undated = int(
+            conn.execute(
+                f"SELECT COUNT(*) FROM ({sub}) WHERE {' AND '.join(undated_clauses)}",
+                [*params, *uparams],
+            ).fetchone()[0]
+        )
+        return {
+            "path": str(db_path),
+            "initialized": True,
+            "schema_version": version,
+            "source": source,
+            "months": months,
+            "undated": undated,
+        }
+    finally:
+        conn.close()
+
+
+def catalog_on_this_day(
+    path: str | Path | None = None,
+    *,
+    month_day: str,
+    source: str | None = None,
+) -> dict[str, Any]:
+    """Group frames by year for one calendar day (MM-DD) using resolved dates."""
+    import re as _re
+
+    if not _re.fullmatch(r"\d{2}-\d{2}", month_day or ""):
+        raise ValueError("on-this-day wants MM-DD, e.g. 08-13")
+    probe = datetime.strptime(f"2000-{month_day}", "%Y-%m-%d")
+    month_day = f"{probe.month:02d}-{probe.day:02d}"
+
+    db_path = Path(path).expanduser() if path is not None else default_catalog_path()
+    _, version, _ = _inspect(db_path)
+    if version is None:
+        return {
+            "path": str(db_path),
+            "initialized": False,
+            "schema_version": None,
+            "source": source,
+            "month_day": month_day,
+            "groups": [],
+            "total": 0,
+        }
+
+    conn = connect(db_path)
+    try:
+        sub, params = _resolved_rows_cte("WHERE is_stub = 0", [])
+        clauses = ["substr(resolved_dt, 6, 5) = ?"]
+        params = [*params, month_day]
+        if source is not None:
+            clauses.append("source = ?")
+            params.append(source)
+        rows = conn.execute(
+            f"""
+            SELECT * FROM ({sub})
+            WHERE {' AND '.join(clauses)}
+            ORDER BY resolved_dt, source, relative_path
+            """,
+            params,
+        ).fetchall()
+        groups: dict[str, dict[str, Any]] = {}
+        for row in rows:
+            resolved = resolve_date(dict(row))
+            if resolved.dt is None:
+                continue
+            day = resolved.dt[:10]
+            group = groups.setdefault(
+                day,
+                {"date": day, "year": int(day[:4]), "files": 0, "frames": []},
+            )
+            group["files"] += 1
+            group["frames"].append(
+                {
+                    "source": row["source"],
+                    "relative_path": row["relative_path"],
+                    "filename": row["filename"],
+                    "frame_class": row["frame_class"],
+                    "dt": resolved.dt,
+                    "date_source": resolved.source,
+                    "confidence": resolved.confidence,
+                    "confidence_label": resolved.label,
+                }
+            )
+        ordered = [groups[key] for key in sorted(groups)]
+        return {
+            "path": str(db_path),
+            "initialized": True,
+            "schema_version": version,
+            "source": source,
+            "month_day": month_day,
+            "groups": ordered,
+            "total": sum(group["files"] for group in ordered),
+        }
+    finally:
+        conn.close()
+
+
+def _strip_frame(row: dict[str, Any]) -> dict[str, Any]:
+    resolved = resolve_date(row)
+    return {
+        "source": row["source"],
+        "relative_path": row["relative_path"],
+        "filename": row["filename"],
+        "frame_class": row["frame_class"],
+        "dt": resolved.dt,
+        "date_source": resolved.source,
+        "confidence": resolved.confidence,
+        "confidence_label": resolved.label,
+        "user_corrected": resolved.source in USER_SOURCES,
+    }
+
+
+def neighbor_strip(
+    path: str | Path | None = None,
+    *,
+    day: str | None = None,
+    month: str | None = None,
+    source: str | None = None,
+    limit: int = 48,
+) -> dict[str, Any]:
+    """Frames for the day before, the selected day, and the day after.
+
+    Dates are best-available dates (user correction first).  With only
+    ``month`` given, the selected day is the busiest day in that month.
+    """
+    from datetime import date as _date
+    from datetime import timedelta as _td
+
+    if limit < 1:
+        raise ValueError("limit must be >= 1")
+    month_param: str | None = None
+    if month is not None:
+        try:
+            parsed_month = datetime.strptime(month, "%Y-%m")
+        except ValueError as e:
+            raise ValueError("month wants YYYY-MM") from e
+        month_param = f"{parsed_month.year:04d}-{parsed_month.month:02d}"
+    selected: _date | None = None
+    if day is not None:
+        try:
+            selected = datetime.strptime(day, "%Y-%m-%d").date()
+        except ValueError as e:
+            raise ValueError("day wants YYYY-MM-DD") from e
+    elif month_param is None:
+        raise ValueError("neighbor strip needs --day or --month")
+
+    db_path = Path(path).expanduser() if path is not None else default_catalog_path()
+    _, version, _ = _inspect(db_path)
+    if version is None:
+        return {
+            "path": str(db_path),
+            "initialized": False,
+            "schema_version": None,
+            "source": source,
+            "month": month_param,
+            "selected_day": selected.isoformat() if selected else None,
+            "days": [],
+        }
+
+    conn = connect(db_path)
+    try:
+        if selected is None:
+            sub, params = _resolved_rows_cte("WHERE is_stub = 0", [])
+            clauses = ["substr(resolved_dt, 1, 7) = ?"]
+            qparams = [*params, month_param]
+            if source is not None:
+                clauses.append("source = ?")
+                qparams.append(source)
+            row = conn.execute(
+                f"""
+                SELECT substr(resolved_dt, 1, 10) AS day, COUNT(*) AS files
+                FROM ({sub}) WHERE {' AND '.join(clauses)}
+                GROUP BY day
+                ORDER BY files DESC, day ASC
+                LIMIT 1
+                """,
+                qparams,
+            ).fetchone()
+            if row is None:
+                return {
+                    "path": str(db_path),
+                    "initialized": True,
+                    "schema_version": version,
+                    "source": source,
+                    "month": month_param,
+                    "selected_day": None,
+                    "days": [],
+                }
+            selected = _date.fromisoformat(row["day"])
+
+        roles = (
+            ("previous", selected - _td(days=1)),
+            ("selected", selected),
+            ("next", selected + _td(days=1)),
+        )
+        days = []
+        for role, target in roles:
+            iso = target.isoformat()
+            sub, params = _resolved_rows_cte("WHERE is_stub = 0", [])
+            clauses = ["substr(resolved_dt, 1, 10) = ?"]
+            qparams = [*params, iso]
+            if source is not None:
+                clauses.append("source = ?")
+                qparams.append(source)
+            where = "WHERE " + " AND ".join(clauses)
+            total = int(
+                conn.execute(
+                    f"SELECT COUNT(*) FROM ({sub}) {where}", qparams
+                ).fetchone()[0]
+            )
+            frame_rows = conn.execute(
+                f"""
+                SELECT * FROM ({sub}) {where}
+                ORDER BY resolved_dt, source, relative_path
+                LIMIT ?
+                """,
+                [*qparams, int(limit)],
+            ).fetchall()
+            days.append(
+                {
+                    "role": role,
+                    "date": iso,
+                    "count": total,
+                    "truncated": total > len(frame_rows),
+                    "frames": [_strip_frame(dict(r)) for r in frame_rows],
+                }
+            )
+        return {
+            "path": str(db_path),
+            "initialized": True,
+            "schema_version": version,
+            "source": source,
+            "month": month_param,
+            "selected_day": selected.isoformat(),
+            "days": days,
+        }
+    finally:
+        conn.close()
+
+
+def _scope_clause(
+    *,
+    source: str | None,
+    month: str | None,
+    paths: list[str] | None,
+    session_ref: str | None,
+) -> tuple[list[str], list[Any], dict[str, Any]]:
+    clauses: list[str] = ["is_stub = 0"]
+    params: list[Any] = []
+    scope: dict[str, Any] = {
+        "source": source,
+        "month": month,
+        "paths": list(paths or []),
+        "session": session_ref,
+    }
+    if source is not None:
+        clauses.append("source = ?")
+        params.append(source)
+    if month is not None:
+        try:
+            parsed = datetime.strptime(month, "%Y-%m")
+        except ValueError as e:
+            raise ValueError("month wants YYYY-MM") from e
+        normalized = f"{parsed.year:04d}-{parsed.month:02d}"
+        scope["month"] = normalized
+        clauses.append("folder_year_month = ?")
+        params.append(normalized)
+    if paths:
+        prefix_clauses = []
+        for raw in paths:
+            prefix = str(raw).strip().lstrip("/")
+            if not prefix:
+                raise ValueError("path prefix must not be empty")
+            if not prefix.endswith("/"):
+                prefix += "/"
+            prefix_clauses.append(
+                "(relative_path = ? OR substr(relative_path, 1, ?) = ?)"
+            )
+            params.extend([prefix.rstrip("/"), len(prefix), prefix])
+        clauses.append("(" + " OR ".join(prefix_clauses) + ")")
+    if session_ref is not None:
+        clauses.append("session_ref = ?")
+        params.append(session_ref)
+    return clauses, params, scope
+
+
+def _mirror_session_offset(session_dir: str | Path, offset_seconds: int) -> dict[str, Any]:
+    from datetime import timedelta as _td
+
+    from .session import load_session, save_session
+
+    session = load_session(session_dir)
+    previous = int(session.dt_offset_seconds or 0)
+    total = previous + int(offset_seconds)
+    session.dt_offset_seconds = total
+    if session.original_first_dt:
+        base = parse_dt(session.original_first_dt)
+        session.corrected_first_dt = (
+            base + _td(seconds=total)
+        ).strftime("%Y-%m-%dT%H:%M:%S")
+    session.date_correction_source = "user-uniform"
+    session.date_correction_confidence = 1.0
+    save_session(session)
+    return {
+        "path": str(session.root()),
+        "previous_offset_seconds": previous,
+        "dt_offset_seconds": total,
+        "corrected_first_dt": session.corrected_first_dt,
+        "date_correction_source": session.date_correction_source,
+        "date_correction_confidence": session.date_correction_confidence,
+    }
+
+
+def apply_uniform_offset(
+    path: str | Path | None = None,
+    *,
+    offset_seconds: int,
+    source: str | None = None,
+    month: str | None = None,
+    paths: list[str] | None = None,
+    session_path: str | Path | None = None,
+) -> dict[str, Any]:
+    """Apply one uniform datetime offset to a scoped set of catalog rows.
+
+    Scope is a session, a folder-month, and/or explicit path prefixes; at
+    least one is required.  Writes ``corrected_dt`` / ``corrected_source =
+    'user-uniform'`` / confidence into the catalog and mirrors the offset into
+    ``session.yaml``'s ``dt_offset_seconds`` when a session is given.  Originals
+    are never read from or written to.
+    """
+    if int(offset_seconds) == 0:
+        raise ValueError("offset must be non-zero seconds")
+    if month is None and not paths and session_path is None:
+        raise ValueError("give a scope: --session, --month, or --path")
+
+    session_ref: str | None = None
+    if session_path is not None:
+        session_ref = str(Path(session_path).expanduser().resolve())
+
+    db_path = Path(path).expanduser() if path is not None else default_catalog_path()
+    _, version, _ = _inspect(db_path)
+    if version is None:
+        raise CatalogError(f"catalog not initialized: {db_path} (run `photo catalog init`)")
+
+    clauses, params, scope = _scope_clause(
+        source=source, month=month, paths=paths, session_ref=session_ref
+    )
+    conn = connect(db_path)
+    try:
+        rows = conn.execute(
+            f"""
+            SELECT id, source, relative_path, corrected_dt, corrected_source,
+                   exif_dt, filename_dt, folder_dt, confidence
+            FROM files WHERE {' AND '.join(clauses)}
+            ORDER BY source, relative_path
+            """,
+            params,
+        ).fetchall()
+        updated: list[dict[str, Any]] = []
+        skipped: list[dict[str, Any]] = []
+        for row in rows:
+            record = dict(row)
+            resolved = resolve_date(record)
+            if resolved.dt is None:
+                skipped.append(
+                    {"source": record["source"], "relative_path": record["relative_path"]}
+                )
+                continue
+            new_dt = resolve_dt(resolved.dt, int(offset_seconds))
+            conn.execute(
+                """
+                UPDATE files
+                SET corrected_dt = ?, corrected_source = 'user-uniform',
+                    confidence = 1.0, date_confidence_label = 'high',
+                    updated_at = ?
+                WHERE id = ?
+                """,
+                (new_dt, utc_now_iso(), record["id"]),
+            )
+            updated.append(
+                {
+                    "source": record["source"],
+                    "relative_path": record["relative_path"],
+                    "previous_dt": resolved.dt,
+                    "previous_source": resolved.source,
+                    "corrected_dt": new_dt,
+                    "corrected_source": "user-uniform",
+                    "confidence": 1.0,
+                }
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+    session_info = None
+    if session_path is not None:
+        session_info = _mirror_session_offset(session_path, int(offset_seconds))
+
+    return {
+        "db": str(db_path),
+        "offset_seconds": int(offset_seconds),
+        "scope": scope,
+        "updated": len(updated),
+        "skipped_undated": skipped,
+        "frames": updated[:100],
+        "session": session_info,
+        "originals_touched": False,
+    }
+
+
+def _find_frame_rows(
+    conn: sqlite3.Connection, frame: str, source: str | None
+) -> list[sqlite3.Row]:
+    columns = (
+        "id, source, relative_path, filename, corrected_dt, corrected_source, "
+        "exif_dt, filename_dt, folder_dt, confidence"
+    )
+    frame_text = str(frame).strip()
+    if not frame_text:
+        raise ValueError("--frame needs a path")
+    source_sql = " AND source = ?" if source is not None else ""
+    source_params: list[Any] = [source] if source is not None else []
+
+    exact = conn.execute(
+        f"SELECT {columns} FROM files WHERE relative_path = ?{source_sql}",
+        [frame_text.lstrip("/"), *source_params],
+    ).fetchall()
+    if len(exact) == 1:
+        return list(exact)
+    if len(exact) > 1:
+        raise CatalogError(
+            f"frame path matches {len(exact)} rows; pass --source to disambiguate"
+        )
+
+    name = Path(frame_text).name
+    candidates = conn.execute(
+        f"SELECT {columns} FROM files WHERE filename = ?{source_sql}"
+        f" AND ? LIKE '%/' || relative_path",
+        [name, *source_params, frame_text.lstrip("/")],
+    ).fetchall()
+    if not candidates:
+        raise CatalogError(f"frame not found in catalog: {frame_text}")
+    if len(candidates) > 1:
+        matches = ", ".join(f"{r['source']}:{r['relative_path']}" for r in candidates[:5])
+        raise CatalogError(f"frame path is ambiguous ({matches}); pass --source")
+    return [candidates[0]]
+
+
+def apply_frame_correction(
+    path: str | Path | None = None,
+    *,
+    frame: str,
+    corrected_dt: str,
+    source: str | None = None,
+    confidence: float = 1.0,
+    session_path: str | Path | None = None,
+) -> dict[str, Any]:
+    """Override one frame's date in the catalog (and session manifest if given).
+
+    Stores ``corrected_dt`` with ``corrected_source = 'user-frame'`` and the
+    confidence; never rewrites EXIF in originals.
+    """
+    normalized = normalize_dt(corrected_dt)
+    if normalized is None:
+        raise ValueError(
+            f"bad corrected datetime {corrected_dt!r}: want 'YYYY-MM-DD HH:MM[:SS]'"
+        )
+    if not 0.0 <= float(confidence) <= 1.0:
+        raise ValueError("confidence must be between 0 and 1")
+
+    db_path = Path(path).expanduser() if path is not None else default_catalog_path()
+    _, version, _ = _inspect(db_path)
+    if version is None:
+        raise CatalogError(f"catalog not initialized: {db_path} (run `photo catalog init`)")
+
+    conn = connect(db_path)
+    try:
+        rows = _find_frame_rows(conn, frame, source)
+        target = dict(rows[0])
+        previous = resolve_date(target)
+        conn.execute(
+            """
+            UPDATE files
+            SET corrected_dt = ?, corrected_source = 'user-frame',
+                confidence = ?, date_confidence_label = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (
+                normalized,
+                float(confidence),
+                confidence_label(float(confidence)),
+                utc_now_iso(),
+                target["id"],
+            ),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    session_info = None
+    if session_path is not None:
+        from .session import load_session, save_session
+
+        session = load_session(session_path)
+        stem = Path(frame).stem
+        session.frame_corrections[stem] = {
+            "corrected_dt": normalized,
+            "source": "user-frame",
+            "confidence": float(confidence),
+            "relative_path": target["relative_path"],
+        }
+        save_session(session)
+        session_info = {
+            "path": str(session.root()),
+            "stem": stem,
+            "frame_corrections": len(session.frame_corrections),
+        }
+
+    return {
+        "db": str(db_path),
+        "updated": 1,
+        "frame": {
+            "source": target["source"],
+            "relative_path": target["relative_path"],
+            "filename": target["filename"],
+            "previous_dt": previous.dt,
+            "previous_source": previous.source,
+            "corrected_dt": normalized,
+            "corrected_source": "user-frame",
+            "confidence": float(confidence),
+            "confidence_label": confidence_label(float(confidence)),
+        },
+        "session": session_info,
+        "originals_touched": False,
+    }
+
+
+def format_months_by_date_human(months: dict[str, Any]) -> str:
+    if not months["initialized"]:
+        return f"catalog:  {months['path']}\nmonths:   not initialized (run `photo catalog init`)\n"
+    lines = [f"catalog:  {months['path']}"]
+    if months["source"]:
+        lines.append(f"source:   {months['source']}")
+    if not months["months"]:
+        lines.append("months:   (none)")
+    for entry in months["months"]:
+        lines.append(
+            f"  {entry['month']}: files={entry['files']} images={entry['images']} "
+            f"videos={entry['videos']} bytes={entry['bytes']}"
+        )
+    if months.get("undated"):
+        lines.append(f"  undated: files={months['undated']}")
+    return "\n".join(lines)
+
+
+def format_on_this_day_human(otd: dict[str, Any]) -> str:
+    if not otd["initialized"]:
+        return f"catalog:  {otd['path']}\non-this-day: not initialized (run `photo catalog init`)\n"
+    lines = [f"catalog:  {otd['path']}", f"day:      {otd['month_day']} ({otd['total']} files)"]
+    for group in otd["groups"]:
+        lines.append(f"  {group['date']}: files={group['files']}")
+        for frame in group["frames"]:
+            lines.append(
+                f"    {frame['source']}:{frame['relative_path']} dt={frame['dt']} "
+                f"src={frame['date_source']} conf={frame['confidence']}"
+            )
+    return "\n".join(lines)
+
+
+def format_strip_human(strip: dict[str, Any]) -> str:
+    if not strip["initialized"]:
+        return f"catalog:  {strip['path']}\nstrip:    not initialized (run `photo catalog init`)\n"
+    lines = [f"catalog:  {strip['path']}", f"selected: {strip['selected_day']}"]
+    for day in strip["days"]:
+        lines.append(
+            f"  {day['role']} {day['date']}: files={day['count']}"
+            + (" (truncated)" if day["truncated"] else "")
+        )
+        for frame in day["frames"]:
+            flag = "*" if frame["user_corrected"] else " "
+            lines.append(
+                f"   {flag} {frame['source']}:{frame['relative_path']} "
+                f"dt={frame['dt']} src={frame['date_source']} conf={frame['confidence']}"
+            )
+    return "\n".join(lines)
+
+
+def format_correction_human(result: dict[str, Any]) -> str:
+    lines = [f"catalog:  {result['db']}"]
+    if "frame" in result:
+        frame = result["frame"]
+        lines.append(
+            f"frame:    {frame['source']}:{frame['relative_path']} "
+            f"{frame['previous_dt']} ({frame['previous_source']}) -> "
+            f"{frame['corrected_dt']} ({frame['corrected_source']}, "
+            f"confidence={frame['confidence']})"
+        )
+    else:
+        lines.append(
+            f"offset:   {result['offset_seconds']:+d}s "
+            f"updated={result['updated']} skipped_undated={len(result['skipped_undated'])}"
+        )
+    if result.get("session"):
+        session = result["session"]
+        if "dt_offset_seconds" in session:
+            lines.append(
+                f"session:  {session['path']} dt_offset_seconds="
+                f"{session['previous_offset_seconds']} -> {session['dt_offset_seconds']}"
+            )
+        else:
+            lines.append(
+                f"session:  {session['path']} frame_corrections={session['frame_corrections']}"
+            )
+    lines.append("originals: untouched (EXIF never rewritten)")
     return "\n".join(lines)
 
 

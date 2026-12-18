@@ -134,9 +134,10 @@ photo catalog stats  [--db PATH] [--source SHARE] [--year YYYY] [--json]
 
 - Default DB: `~/.local/share/domestic-soul-sniper/catalog.db` (`catalog_path` in UserConfig, or `--db`).
 - Schema version tracked in `PRAGMA user_version`; migrations apply in order and a newer version fails loudly.
-- `files`: `(source, relative_path)` unique natural key, size, mtime, extension/container, frame class (incl. video and `@eaDir` stub), folder year-month, folder/filename/exif dates with raw strings retained beside parsed dates, corrected_dt + source + confidence, sha256/hashed_at, session_ref. Indexes for size, folder month, corrected month-day, sha256.
+- `files`: `(source, relative_path)` unique natural key, size, mtime, extension/container, frame class (incl. video and `@eaDir` stub), folder year-month, folder/filename/exif dates with raw strings retained beside parsed dates, corrected_dt + source + confidence, sha256/hashed_at, session_ref. Indexes for size, folder month, corrected month-day, sha256. (Schema v3 widens corrected_source to user-uniform/user-frame/exif/filename/folder and adds date corrections.)
 - `scan_runs`: source, root path, started/finished, status, counts (`files_seen`, `images`, `videos`, `stubs`, `other_files`, bytes) so `@eaDir` stubs are reported separately from real images.
-- CLI skeleton: `photo catalog init | status [--json] | stats [--json]`.
+- CLI skeleton: `photo catalog init | status [--json] | stats [--json] | months | on-this-day | strip | correct`.
+- Date triangulation: best-available date resolver (user override, exif, filename, folder), neighbor-day strip, and re-bucketed month/On-This-Day views; corrections never rewrite EXIF in originals.
 - Non-goals here: scanning NAS folders, EXIF enrichment, dedup.
 
 ## Recipes (lean freeze)

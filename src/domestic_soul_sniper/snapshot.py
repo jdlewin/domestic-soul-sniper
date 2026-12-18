@@ -42,6 +42,7 @@ import gzip
 import hashlib
 import json
 import os
+import re
 import shlex
 import shutil
 import sqlite3
@@ -649,6 +650,51 @@ def _ssh_run(
     return proc
 
 
+#: First local rsync version that understands ``-s`` (``--protect-args`` /
+#: ``--secluded-args``): the remote path travels inside the rsync protocol, so
+#: it must be handed over unescaped.
+_RSYNC_PROTECT_ARGS_MIN = (3, 0)
+
+#: Memoised result of :func:`_local_rsync_version` (``None`` = not probed yet).
+_LOCAL_RSYNC_VERSION: tuple[int, int] | None = None
+
+
+def _reset_rsync_version_cache() -> None:
+    """Forget the probed local rsync version (tests swap the rsync binary)."""
+    global _LOCAL_RSYNC_VERSION
+    _LOCAL_RSYNC_VERSION = None
+
+
+def _local_rsync_version() -> tuple[int, int]:
+    """Return ``(major, minor)`` of the local ``rsync``; ``(0, 0)`` if unknown."""
+    global _LOCAL_RSYNC_VERSION
+    if _LOCAL_RSYNC_VERSION is not None:
+        return _LOCAL_RSYNC_VERSION
+    version = (0, 0)
+    try:
+        proc = subprocess.run(["rsync", "--version"], capture_output=True, text=True, check=False)
+    except (OSError, subprocess.SubprocessError):
+        text = ""
+    else:
+        text = proc.stdout or ""
+    match = re.search(r"version\s+(\d+)\.(\d+)", text)
+    if match:
+        version = (int(match.group(1)), int(match.group(2)))
+    _LOCAL_RSYNC_VERSION = version
+    return version
+
+
+def _rsync_supports_protect_args() -> bool:
+    """True when the local rsync is new enough for ``-s`` (rsync 3.0+)."""
+    return _local_rsync_version() >= _RSYNC_PROTECT_ARGS_MIN
+
+
+def _is_remote_spec(spec: str) -> bool:
+    """True for an rsync ``host:path`` spec; local paths have no ``host:`` head."""
+    head, sep, _ = spec.partition(":")
+    return bool(sep) and bool(head) and "/" not in head
+
+
 def _rsync_remote_spec(spec: str) -> str:
     """Escape the path part of a remote ``host:path`` spec for old rsync.
 
@@ -656,6 +702,10 @@ def _rsync_remote_spec(spec: str) -> str:
     remote path to the remote shell unquoted, so a space in
     ``/volume1/Photo Archive/...`` splits the remote command.  Backslash-escape
     the path; local paths (no ``host:`` prefix) are returned unchanged.
+
+    Only call this when the local rsync is old.  Modern rsync (3.0+, e.g.
+    Linux) gets ``-s`` from :func:`_rsync` and takes the path as-is: escaping
+    it there arrives with literal backslashes and the transfer fails.
     """
     head, sep, tail = spec.partition(":")
     if not sep or not head or "/" in head:
@@ -665,14 +715,21 @@ def _rsync_remote_spec(spec: str) -> str:
 
 
 def _rsync(src: str, dest: str, *, extra: Sequence[str] = ()) -> None:
+    modern = _rsync_supports_protect_args()
+    flags = list(extra)
+    if modern:
+        if _is_remote_spec(src) or _is_remote_spec(dest):
+            flags.append("-s")
+        specs = [src, dest]
+    else:
+        specs = [_rsync_remote_spec(src), _rsync_remote_spec(dest)]
     cmd = [
         "rsync",
         "-a",
-        *extra,
+        *flags,
         "-e",
         _RSYNC_SSH,
-        _rsync_remote_spec(src),
-        _rsync_remote_spec(dest),
+        *specs,
     ]
     try:
         proc = subprocess.run(

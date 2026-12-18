@@ -318,6 +318,64 @@ exist on the NAS yet; JD creates it and grants write on that subfolder only.
 Until then use `--root <local-dir>` or test against local snapshot paths. The
 NAS photo shares stay read-only.
 
+### Session sync with the NAS (GSD-303)
+
+`photo sync <session>` moves one photo session between this machine and the
+NAS control folder over rsync + SSH — no SMB mount. Sessions land under the one
+allowed write spot:
+
+```text
+/volume1/Photo Archive/domestic-soul-sniper/sessions/<year>/<session>/
+```
+
+```bash
+# push finished work (export/ JPEGs) + decision files (session.yaml, tune.yaml,
+# tune.pp3, selects/**, rejects/**) every run — default mode
+photo sync ~/Pictures/archive/2023/2003-03-15-pilot --push
+
+# same, but also send and pull bulk raw/ files
+photo sync <session> --push --raws
+photo sync <session> --pull --raws
+
+# pull decision files + only the RAWs listed in selects/ (for a final grade)
+photo sync <session> --pull
+
+# show what would move, change nothing
+photo sync <session> --push --dry-run
+
+# offline test without a NAS: a local folder stands in for the sessions root
+photo sync <session> --push --root ./sessions
+# on a machine that never saw the session: pull into a bare folder named
+# YYYY-MM-DD-slug and session.yaml is built from the pulled copy
+photo sync ./archive/2023/2003-03-15-pilot --pull
+```
+
+How a run stays safe:
+
+- **Manifest in `session.yaml`.** A `sync` block records host, remote path,
+  last run, and `{relative path: {size, sha256, local_mtime, remote_mtime}}`
+  for every file both sides have agreed on. `session.yaml` itself is compared
+  without its `sync` block, so writing the manifest never looks like a content
+  change. On pull, `session.yaml` is merged field-wise so the local `path` and
+  manifest survive.
+- **Three-way compare.** Identical files skip. A file changed on one side only
+  flows that way. A file changed on *both* sides since the last sync stops the
+  run with a conflict list, and nothing is written that run — no silent
+  resolution.
+- **Deletes never propagate.** A missing file on the other side is copied; a
+  missing file here is skipped; nothing is ever removed.
+- **Verified transfers.** Every moved file is re-hashed at the destination and
+  compared with its source; a mismatch fails the run (exit 1). Runs are
+  appended to `<session>/logs/sync.log`, and `photo status --json` grows a
+  `sync` block (`configured`, `host`, `remote_path`, `last_sync`,
+  `last_direction`, `tracked_files`, `last_result`).
+- **Bulk stays put by default.** Exports and derived `graded/` / `proof/`
+  intermediates are not pulled; `logs/` and hidden files never travel.
+- Config keys: `sync_remote_root` (default
+  `/volume1/Photo Archive/domestic-soul-sniper/sessions`) and `nas_host`
+  (default `lewinarchives`). The NAS-side helper is `nas_sync.py`, shipped in
+  the repo and piped over SSH, the same shape as `nas_scan.py`.
+
 ### Import notes
 
 | Flag | Meaning |

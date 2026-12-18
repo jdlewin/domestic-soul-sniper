@@ -52,6 +52,7 @@ class Session:
     stages: SessionStages = field(default_factory=SessionStages)
     counts: dict[str, int] = field(default_factory=dict)
     checksums: dict[str, str] = field(default_factory=dict)  # basename -> sha256
+    sync: dict[str, Any] = field(default_factory=dict)  # NAS sync state + per-file manifest (GSD-303)
     created_at: str = field(default_factory=lambda: datetime.now().isoformat(timespec="seconds"))
 
     def root(self) -> Path:
@@ -228,6 +229,7 @@ class Session:
             stages=stages,
             counts=dict(data.get("counts") or {}),
             checksums=dict(data.get("checksums") or {}),
+            sync=dict(data.get("sync") or {}),
             created_at=str(data.get("created_at") or datetime.now().isoformat(timespec="seconds")),
         )
 

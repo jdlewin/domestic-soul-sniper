@@ -17,6 +17,7 @@ from .paths import (
     DEFAULT_PROXY_ROOT,
     DEFAULT_SNAPSHOT_REMOTE_ROOT,
     DEFAULT_SNAPSHOTS,
+    DEFAULT_SYNC_REMOTE_ROOT,
 )
 
 
@@ -34,6 +35,7 @@ class UserConfig:
     nas_python: str = "python3"
     snapshot_dir: str = str(DEFAULT_SNAPSHOTS)
     snapshot_remote_root: str = DEFAULT_SNAPSHOT_REMOTE_ROOT
+    sync_remote_root: str = DEFAULT_SYNC_REMOTE_ROOT
 
     def archive_path(self) -> Path:
         return Path(self.archive_root).expanduser().resolve()
@@ -72,6 +74,7 @@ def load_config(path: Path = CONFIG_PATH) -> UserConfig | None:
         snapshot_remote_root=str(
             data.get("snapshot_remote_root") or DEFAULT_SNAPSHOT_REMOTE_ROOT
         ),
+        sync_remote_root=str(data.get("sync_remote_root") or DEFAULT_SYNC_REMOTE_ROOT),
     )
 
 
@@ -127,6 +130,7 @@ def run_setup(force: bool = False) -> UserConfig:
         nas_python=base.nas_python,
         snapshot_dir=base.snapshot_dir,
         snapshot_remote_root=base.snapshot_remote_root,
+        sync_remote_root=base.sync_remote_root,
     )
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     cfg.archive_path().mkdir(parents=True, exist_ok=True)

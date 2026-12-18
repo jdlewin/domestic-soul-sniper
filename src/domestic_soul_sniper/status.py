@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from .session import Session
+from .sync import sync_state
 
 
 def build_status(session: Session) -> dict[str, Any]:
@@ -49,6 +50,7 @@ def build_status(session: Session) -> dict[str, Any]:
             "export_web": len(webs),
         },
         "selects_active": selects is not None,
+        "sync": sync_state(session),
     }
 
 

@@ -560,6 +560,137 @@ def catalog_stats(
         conn.close()
 
 
+def folder_report(
+    path: str | Path | None = None,
+    *,
+    source: str | None = None,
+    chunk: str | None = None,
+) -> dict[str, Any]:
+    """Totals and by-format breakdown for one source (optionally one chunk).
+
+    ``chunk`` is a scan chunk path relative to the source root (``2021/2021-07``
+    or ``.`` for files sitting directly in the root).  This is the payload for
+    the per-folder Linear scoreboard comment, so a session can post facts
+    without re-deriving them from the DB.
+    """
+    db_path = Path(path).expanduser() if path is not None else default_catalog_path()
+    _, version, _ = _inspect(db_path)
+    if version is None:
+        return {
+            "path": str(db_path),
+            "initialized": False,
+            "source": source,
+            "chunk": chunk,
+            "totals": _empty_counts(),
+            "by_format": [],
+        }
+
+    clauses: list[str] = []
+    params: list[Any] = []
+    if source is not None:
+        clauses.append("source = ?")
+        params.append(source)
+    if chunk is not None:
+        if chunk in ("", "."):
+            clauses.append("instr(relative_path, '/') = 0")
+        else:
+            prefix = chunk.rstrip("/") + "/"
+            clauses.append("substr(relative_path, 1, length(?)) = ?")
+            params.extend([prefix, prefix])
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+
+    conn = connect(db_path)
+    try:
+        row = conn.execute(
+            f"""
+            SELECT
+                COUNT(*) AS files,
+                COALESCE(SUM(CASE WHEN is_stub = 0 AND frame_class NOT IN ('other', 'video') THEN 1 ELSE 0 END), 0) AS images,
+                COALESCE(SUM(CASE WHEN is_stub = 0 AND frame_class = 'video' THEN 1 ELSE 0 END), 0) AS videos,
+                COALESCE(SUM(CASE WHEN is_stub = 1 THEN 1 ELSE 0 END), 0) AS stubs,
+                COALESCE(SUM(CASE WHEN is_stub = 0 AND frame_class = 'other' THEN 1 ELSE 0 END), 0) AS other,
+                COALESCE(SUM(CASE WHEN is_stub = 0 AND frame_class NOT IN ('other', 'video') THEN size_bytes ELSE 0 END), 0) AS bytes,
+                COALESCE(SUM(CASE WHEN is_stub = 0 AND frame_class = 'video' THEN size_bytes ELSE 0 END), 0) AS video_bytes,
+                COALESCE(SUM(CASE WHEN is_stub = 1 THEN size_bytes ELSE 0 END), 0) AS stub_bytes,
+                COALESCE(SUM(CASE WHEN is_stub = 0 AND frame_class = 'other' THEN size_bytes ELSE 0 END), 0) AS other_bytes,
+                COALESCE(SUM(size_bytes), 0) AS all_bytes
+            FROM files {where}
+            """,
+            params,
+        ).fetchone()
+        totals: dict[str, Any] = {key: int(row[key]) for key in row.keys()}  # noqa: SIM118
+        totals["gb"] = round(totals["all_bytes"] / 1_000_000_000, 3)
+        totals["gib"] = round(totals["all_bytes"] / (1024**3), 3)
+
+        by_format = [
+            {
+                "extension": row["extension"] or "(none)",
+                "files": int(row["files"]),
+                "real_files": int(row["real_files"]),
+                "stubs": int(row["stubs"]),
+                "bytes": int(row["bytes"]),
+                "gb": round(int(row["bytes"]) / 1_000_000_000, 3),
+            }
+            for row in conn.execute(
+                f"""
+                SELECT extension,
+                    COUNT(*) AS files,
+                    COALESCE(SUM(CASE WHEN is_stub = 1 THEN 0 ELSE 1 END), 0) AS real_files,
+                    COALESCE(SUM(CASE WHEN is_stub = 1 THEN 1 ELSE 0 END), 0) AS stubs,
+                    COALESCE(SUM(size_bytes), 0) AS bytes
+                FROM files {where}
+                GROUP BY extension
+                ORDER BY bytes DESC, files DESC, extension
+                """,
+                params,
+            )
+        ]
+
+        return {
+            "path": str(db_path),
+            "initialized": True,
+            "schema_version": version,
+            "source": source,
+            "chunk": chunk,
+            "totals": totals,
+            "by_format": by_format,
+        }
+    finally:
+        conn.close()
+
+
+def format_report_human(report: dict[str, Any]) -> str:
+    if not report["initialized"]:
+        return f"catalog:  {report['path']}\nreport:   not initialized (run `photo catalog init`)\n"
+    totals = report["totals"]
+    scope = report["source"] or "(all sources)"
+    if report["chunk"] is not None:
+        scope = f"{scope} :: {report['chunk']}"
+    lines = [
+        f"catalog:  {report['path']}",
+        f"scope:    {scope}",
+        (
+            f"files:    {totals['files']} (images={totals['images']} "
+            f"videos={totals['videos']} stubs={totals['stubs']} other={totals['other']}) "
+            f"| {totals['gb']:.2f} GB ({totals['gib']:.2f} GiB)"
+        ),
+        (
+            f"bytes:    {totals['all_bytes']} (images={totals['bytes']} "
+            f"videos={totals['video_bytes']} stubs={totals['stub_bytes']} "
+            f"other={totals['other_bytes']})"
+        ),
+    ]
+    if report["by_format"]:
+        lines.append("by format:")
+        for entry in report["by_format"]:
+            lines.append(
+                f"  {entry['extension']}: files={entry['files']} "
+                f"real={entry['real_files']} stubs={entry['stubs']} "
+                f"bytes={entry['bytes']} gb={entry['gb']:.2f}"
+            )
+    return "\n".join(lines)
+
+
 def format_status_human(status: dict[str, Any]) -> str:
     counts = status["counts"]
     lines = [

@@ -55,6 +55,7 @@ from .snapshot import (
     restore_snapshot,
 )
 from .status import build_status, format_human, to_json
+from .sync import format_sync_human, local_session_for, sync_session
 
 
 def _parse_date(value: str) -> date:
@@ -165,6 +166,55 @@ def build_parser() -> argparse.ArgumentParser:
     status = sub.add_parser("status", help="Show session status")
     status.add_argument("session", type=Path, help="Session directory")
     status.add_argument("--json", action="store_true", dest="as_json")
+
+    sync = sub.add_parser(
+        "sync", help="Sync one session with the NAS over rsync/SSH (no SMB)"
+    )
+    sync.add_argument("session", type=Path, help="Session directory")
+    sync.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Show what would move and change nothing",
+    )
+    sync_mode = sync.add_mutually_exclusive_group()
+    sync_mode.add_argument(
+        "--push",
+        dest="mode",
+        action="store_const",
+        const="push",
+        help="Send finished work + decision files (default); --raws adds bulk RAWs",
+    )
+    sync_mode.add_argument(
+        "--pull",
+        dest="mode",
+        action="store_const",
+        const="pull",
+        help="Fetch decision files + the RAWs the selects ask for",
+    )
+    sync.add_argument(
+        "--raws",
+        action="store_true",
+        help="Include raw/ files (push: all RAWs; pull: every RAW on the NAS)",
+    )
+    sync.add_argument(
+        "--cache",
+        type=Path,
+        default=None,
+        help="Write pulled files under this local cache folder instead of the session",
+    )
+    sync.add_argument(
+        "--root",
+        default=None,
+        help="Local folder to use as the other side (offline/testing); omit to use SSH",
+    )
+    sync.add_argument("--host", default=None, help="SSH host alias (default: config nas_host)")
+    sync.add_argument(
+        "--remote-root",
+        default=None,
+        help="Sync root on the NAS (default: config sync_remote_root)",
+    )
+    sync.add_argument("--json", action="store_true", dest="as_json")
+    sync.set_defaults(mode="push")
 
     web = sub.add_parser("web", help="Local visual cull UI (proof grid)")
     web.add_argument("--port", type=int, default=8000, help="Port (default: 8000)")
@@ -657,7 +707,12 @@ def main(argv: list[str] | None = None) -> int:
             run_web(cfg, port=int(args.port))
             return 0
 
-        session = load_session(args.session)
+        try:
+            session = load_session(args.session)
+        except FileNotFoundError:
+            if args.command != "sync" or args.mode != "pull":
+                raise
+            session = local_session_for(args.session)
 
         if args.command == "proof":
             session = run_proof(
@@ -707,6 +762,24 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 print(format_human(st))
             return 0
+
+        if args.command == "sync":
+            result = sync_session(
+                session,
+                mode=args.mode,
+                dry_run=bool(args.dry_run),
+                raws=bool(args.raws),
+                host=args.host,
+                remote_root=args.remote_root,
+                root=args.root,
+                cache=args.cache,
+                cfg=cfg,
+            )
+            if args.as_json:
+                print(catalog_to_json(result))
+            else:
+                print(format_sync_human(result))
+            return 0 if result["ok"] else 1
 
         parser.error(f"unknown command {args.command}")
         return 2

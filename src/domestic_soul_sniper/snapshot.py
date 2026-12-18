@@ -47,7 +47,7 @@ import shutil
 import sqlite3
 import subprocess
 import tempfile
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -621,11 +621,18 @@ def restore_snapshot(
     }
 
 
-def _ssh_run(host: str, remote_command: str, *, check: bool = True) -> subprocess.CompletedProcess[str]:
+def _ssh_run(
+    host: str,
+    remote_command: str,
+    *,
+    check: bool = True,
+    input_text: str | None = None,
+) -> subprocess.CompletedProcess[str]:
     cmd = ["ssh", *_SSH_OPTIONS, host, remote_command]
     try:
         proc = subprocess.run(
             cmd,
+            input=input_text,
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -657,10 +664,11 @@ def _rsync_remote_spec(spec: str) -> str:
     return f"{head}:{escaped}"
 
 
-def _rsync(src: str, dest: str) -> None:
+def _rsync(src: str, dest: str, *, extra: Sequence[str] = ()) -> None:
     cmd = [
         "rsync",
         "-a",
+        *extra,
         "-e",
         _RSYNC_SSH,
         _rsync_remote_spec(src),

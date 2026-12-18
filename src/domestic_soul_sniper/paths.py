@@ -18,6 +18,7 @@ DEFAULT_CATALOG = Path.home() / ".local" / "share" / "domestic-soul-sniper" / "c
 DEFAULT_PROXY_ROOT = Path.home() / ".local" / "share" / "domestic-soul-sniper" / "proxies"
 DEFAULT_SNAPSHOTS = Path.home() / ".local" / "share" / "domestic-soul-sniper" / "snapshots"
 DEFAULT_SNAPSHOT_REMOTE_ROOT = "/volume1/Photo Archive/domestic-soul-sniper/catalog"
+DEFAULT_SYNC_REMOTE_ROOT = "/volume1/Photo Archive/domestic-soul-sniper/sessions"
 
 
 def recipe_pp3(name: str) -> Path:

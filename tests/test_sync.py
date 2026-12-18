@@ -678,3 +678,32 @@ def test_status_json_gains_sync_state(tmp_path: Path) -> None:
     assert st["sync"]["last_result"]["pushed"] == 6
     assert st["sync"]["last_result"]["conflicts"] == []
     assert '"sync"' in to_json(st)
+
+
+def test_rsync_is_asked_to_keep_a_partial_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A stopped transfer must resume at file granularity: rsync gets --partial."""
+    sdir = _make_session(tmp_path / "archive")
+    nas = tmp_path / "nas"
+    real_rsync = sync._rsync
+    calls: list[tuple[str, ...]] = []
+
+    def spy(src: str, dest: str, *, extra=()):
+        calls.append(tuple(extra))
+        real_rsync(src, dest, extra=extra)
+
+    monkeypatch.setattr(sync, "_rsync", spy)
+
+    result = _run(sdir, "push", root=nas)
+    assert result["ok"] is True
+    assert calls, "push must copy files through _rsync"
+    assert all("--partial" in flags for flags in calls)
+
+    calls.clear()
+    fresh = tmp_path / "fresh" / "2023" / "2023-03-15-pilot"
+    session = sync.local_session_for(fresh)
+    result = sync.sync_session(session, mode="pull", root=nas)
+    assert result["ok"] is True
+    assert calls, "pull must copy files through _rsync"
+    assert all("--partial" in flags for flags in calls)

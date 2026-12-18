@@ -109,6 +109,11 @@ HASH_LIMIT = 8 * 1024 * 1024
 PUSH = "push"
 PULL = "pull"
 
+#: Keep a half-finished file in place so a run interrupted by sleep or a
+#: dropped link resumes where it stopped; finished files skip via the manifest.
+#: Stock macOS rsync 2.6.9 supports --partial.
+RSYNC_FLAGS = ("--partial",)
+
 
 class SyncError(Exception):
     """The sync could not be planned or run (bad arguments, SSH/rsync failure)."""
@@ -124,9 +129,6 @@ class Target:
     @property
     def is_local(self) -> bool:
         return self.host is None
-
-    def label(self) -> str:
-        return self.root if self.is_local else f"{self.host}:{self.root}"
 
     def session_dir(self, session: Session) -> str:
         year = (session.date or "")[:4] or "unknown"
@@ -677,9 +679,9 @@ def sync_session(
             dest = f"{remote_dir}/{rel}"
             try:
                 if target.is_local:
-                    _rsync(str(local_path), str(dest))
+                    _rsync(str(local_path), str(dest), extra=RSYNC_FLAGS)
                 else:
-                    _rsync(str(local_path), f"{target.host}:{dest}")
+                    _rsync(str(local_path), f"{target.host}:{dest}", extra=RSYNC_FLAGS)
             except SnapshotError as exc:
                 errors.append({"path": rel, "detail": f"rsync failed: {exc}"})
                 continue
@@ -754,9 +756,9 @@ def sync_session(
             expected = remote_sha(rel)
             try:
                 if target.is_local:
-                    _rsync(f"{remote_dir}/{rel}", str(dest))
+                    _rsync(f"{remote_dir}/{rel}", str(dest), extra=RSYNC_FLAGS)
                 else:
-                    _rsync(f"{target.host}:{remote_dir}/{rel}", str(dest))
+                    _rsync(f"{target.host}:{remote_dir}/{rel}", str(dest), extra=RSYNC_FLAGS)
             except SnapshotError as exc:
                 errors.append({"path": rel, "detail": f"rsync failed: {exc}"})
                 continue

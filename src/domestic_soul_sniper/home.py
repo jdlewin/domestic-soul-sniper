@@ -25,6 +25,7 @@ coverage visible instead of hiding it behind an empty page.
 
 from __future__ import annotations
 
+import time
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -62,10 +63,12 @@ PREVIEW_LABELS = {
     "nas_pull": "pull from NAS",
 }
 
-#: Year status on the home view.
-YEAR_STATUSES = ("frames", "no_frames", "month_not_scanned", "year_not_in_catalog")
-
 JPEG_SUFFIXES = (".jpg", ".jpeg")
+
+#: How long a session index built for one archive root is reused by
+#: ``resolve_preview_file`` (the /preview route asks per single image).
+SESSION_INDEX_TTL = 30.0
+_SESSION_INDEX_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
 
 
 def default_month_day(today: date | None = None) -> str:
@@ -138,6 +141,35 @@ def build_session_index(archive_root: str | Path | None) -> dict[str, dict[str, 
             "proofs": _index_jpegs(session.proof_neutral_dir()),
         }
     return index
+
+
+def cached_session_index(
+    archive_root: str | Path | None,
+    *,
+    ttl: float = SESSION_INDEX_TTL,
+    now: float | None = None,
+) -> dict[str, dict[str, Any]]:
+    """Session index reused across requests for ``ttl`` seconds.
+
+    ``GET /preview`` resolves one image per request, so without this every
+    thumbnail re-scanned every session folder.  A short TTL keeps the scan
+    count at one per burst while still noticing a freshly exported session.
+    """
+    if not archive_root:
+        return {}
+    key = str(archive_root)
+    stamp = time.monotonic() if now is None else now
+    hit = _SESSION_INDEX_CACHE.get(key)
+    if hit is not None and stamp - hit[0] < ttl:
+        return hit[1]
+    index = build_session_index(archive_root)
+    _SESSION_INDEX_CACHE[key] = (stamp, index)
+    return index
+
+
+def clear_session_index_cache() -> None:
+    """Drop the cached session indexes (tests and long-lived processes)."""
+    _SESSION_INDEX_CACHE.clear()
 
 
 def _session_key(ref: str | None, archive_root: str | Path | None) -> str | None:
@@ -478,8 +510,13 @@ def resolve_preview_file(
     relative_path: str,
     archive_root: str | Path | None = None,
     proxy_root: str | Path | None = None,
+    index: dict[str, dict[str, Any]] | None = None,
 ) -> Path | None:
-    """Local image for one catalog frame (export, proof or proxy), else None."""
+    """Local image for one catalog frame (export, proof or proxy), else None.
+
+    Pass ``index`` when the caller already built a session index; otherwise a
+    cached one is used so one preview request does not rescan every session.
+    """
     db_path = Path(path).expanduser() if path is not None else default_catalog_path()
     _, version, _ = _inspect(db_path)
     if version is None:
@@ -504,7 +541,7 @@ def resolve_preview_file(
             "dt": "",
             "date_trusted": True,
         },
-        index=build_session_index(archive_root),
+        index=index if index is not None else cached_session_index(archive_root),
         archive_root=archive_root,
         proxy_root=proxy_root,
     )

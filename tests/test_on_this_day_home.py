@@ -424,3 +424,44 @@ def test_web_today_view_and_preview(tmp_path: Path) -> None:
         srv.shutdown()
         srv.server_close()
         thread.join(timeout=2)
+
+
+def test_preview_lookup_reuses_one_session_scan(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Each /preview request must not rescan every session folder."""
+    fixture = _build_fixture(tmp_path)
+    from domestic_soul_sniper import home as home_mod
+
+    home_mod.clear_session_index_cache()
+    calls = {"n": 0}
+    real_build = home_mod.build_session_index
+
+    def counting(archive_root):
+        calls["n"] += 1
+        return real_build(archive_root)
+
+    monkeypatch.setattr(home_mod, "build_session_index", counting)
+    try:
+        first = home_mod.resolve_preview_file(
+            fixture["db"],
+            source=SOURCE,
+            relative_path="2004/2004-01/2004-01-02T07-44-45_fin.jpg",
+            archive_root=fixture["archive_root"],
+            proxy_root=fixture["proxy_root"],
+        )
+        second = home_mod.resolve_preview_file(
+            fixture["db"],
+            source=SOURCE,
+            relative_path="2004/2004-01/2004-01-02T07-44-45_fin.jpg",
+            archive_root=fixture["archive_root"],
+            proxy_root=fixture["proxy_root"],
+        )
+        assert first == second and first is not None and first.is_file()
+        assert calls["n"] == 1
+
+        # The cached index expires, so a new session is seen after the TTL.
+        home_mod.cached_session_index(fixture["archive_root"], ttl=0, now=10**9)
+        assert calls["n"] == 2
+    finally:
+        home_mod.clear_session_index_cache()

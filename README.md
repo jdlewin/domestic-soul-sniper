@@ -34,6 +34,8 @@ photo catalog init   [--db PATH]
 photo catalog status [--db PATH] [--json]
 photo catalog stats  [--db PATH] [--source SHARE] [--year YYYY] [--json]
 photo catalog scan   <local-parent-dir> [--source-id NAME] [--db PATH] [--json]
+photo catalog scan-remote <nas-root> [--source-id NAME] [--chunk PATH]... [--host HOST] [--db PATH] [--json]
+photo catalog report [--source SHARE] [--chunk PATH] [--db PATH] [--json]
 ```
 
 `<session>` is the session directory path (the folder that contains `session.yaml`).
@@ -134,6 +136,34 @@ next unfinished chunk. Output lists counts per chunk plus a total (human or
 `--json`).
 
 EXIF enrichment and dedup are future issues.
+
+### Remote inventory over SSH (NAS)
+
+`photo catalog scan-remote` is the same resumable importer with an SSH
+transport: the repo ships `nas_scan.py`, pipes it to the NAS on stdin
+(`ssh <host> python3 - <root> [chunk ...]`) and streams stat-only JSONL back
+into `files` / `scan_chunks` / `scan_runs`. Nothing but `stat` is read and
+nothing is written on the NAS. Host alias and interpreter come from config
+(`nas_host`, default `lewinarchives`; `nas_python`, default `python3`), or
+`--host` / `--python`.
+
+```bash
+# one top-level folder at a time (rows stay keyed by the share root)
+photo catalog scan-remote "/volume1/Family Photos/Unprocessed Photos" --chunk 2003
+photo catalog report --source "Unprocessed Photos" --chunk 2003 --json
+# narrow pass inside a big year, or root-level files only
+photo catalog scan-remote "/volume1/Family Photos/Unprocessed Photos" --chunk 2021/2021-07
+photo catalog scan-remote "/volume1/Family Photos/Unprocessed Photos" --chunk .
+# second source, CR2 pile
+photo catalog scan-remote "/volume1/Photo Archive/tommy"
+```
+
+With no `--chunk` the NAS reports its top-level folders in one cheap list
+call and every unfinished one is scanned in order; completed chunks are
+skipped, so a run paused by sleep, an SSH drop or Ctrl-C resumes where it
+stopped with no duplicate rows. `photo catalog report` prints files, GB and
+by-format counts for one source or chunk — the payload for the per-folder
+Linear scoreboard comment.
 
 ### Import notes
 

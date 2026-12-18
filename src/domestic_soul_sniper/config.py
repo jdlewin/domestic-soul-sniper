@@ -21,6 +21,8 @@ class UserConfig:
     default_stock: str = "acros"
     tools: dict[str, str] = field(default_factory=dict)
     catalog_path: str = str(DEFAULT_CATALOG)
+    nas_host: str = "lewinarchives"
+    nas_python: str = "python3"
 
     def archive_path(self) -> Path:
         return Path(self.archive_root).expanduser().resolve()
@@ -52,6 +54,8 @@ def load_config(path: Path = CONFIG_PATH) -> UserConfig | None:
         default_stock=str(data.get("default_stock") or "acros"),
         tools=dict(tools),
         catalog_path=str(data.get("catalog_path") or DEFAULT_CATALOG),
+        nas_host=str(data.get("nas_host") or "lewinarchives"),
+        nas_python=str(data.get("nas_python") or "python3"),
     )
 
 
@@ -102,6 +106,8 @@ def run_setup(force: bool = False) -> UserConfig:
         default_stock="acros",
         tools=tools,
         catalog_path=base.catalog_path or str(DEFAULT_CATALOG),
+        nas_host=base.nas_host,
+        nas_python=base.nas_python,
     )
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     cfg.archive_path().mkdir(parents=True, exist_ok=True)

@@ -11,6 +11,8 @@ from . import __version__
 from .catalog import (
     catalog_stats,
     catalog_status,
+    folder_report,
+    format_report_human,
     format_stats_human,
     format_status_human,
     init_catalog,
@@ -22,6 +24,7 @@ from .grade import run_grade
 from .import_card import import_photos
 from .meta import run_meta
 from .proof import run_proof
+from .remote_scan import format_scan_remote_human, scan_remote
 from .scanner import format_scan_human, scan_local
 from .session import load_session
 from .status import build_status, format_human, to_json
@@ -168,6 +171,42 @@ def build_parser() -> argparse.ArgumentParser:
     cat_scan.add_argument("--db", type=Path, default=None, help="Catalog DB path")
     cat_scan.add_argument("--json", action="store_true", dest="as_json")
 
+    cat_scan_remote = catalog_sub.add_parser(
+        "scan-remote",
+        help="Scan a NAS folder over SSH (metadata only, resumable per chunk)",
+    )
+    cat_scan_remote.add_argument(
+        "remote_root", help="Share root on the NAS (read-only), e.g. '/volume1/Family Photos'"
+    )
+    cat_scan_remote.add_argument(
+        "--source-id",
+        dest="source_id",
+        default=None,
+        help="Catalog source name (default: basename of remote_root)",
+    )
+    cat_scan_remote.add_argument(
+        "--chunk",
+        action="append",
+        default=None,
+        help="Root-relative chunk to scan, e.g. 2021/2021-07 or . (repeatable)",
+    )
+    cat_scan_remote.add_argument("--host", default=None, help="SSH host alias (default: config nas_host)")
+    cat_scan_remote.add_argument(
+        "--python", default=None, help="Remote python interpreter (default: config nas_python)"
+    )
+    cat_scan_remote.add_argument("--db", type=Path, default=None, help="Catalog DB path")
+    cat_scan_remote.add_argument("--json", action="store_true", dest="as_json")
+
+    cat_report = catalog_sub.add_parser(
+        "report", help="Per-folder totals + by-format breakdown (scoreboard comment input)"
+    )
+    cat_report.add_argument("--db", type=Path, default=None, help="Catalog DB path")
+    cat_report.add_argument("--source", default=None, help="Source share name")
+    cat_report.add_argument(
+        "--chunk", default=None, help="Root-relative chunk, e.g. 2021/2021-07 or ."
+    )
+    cat_report.add_argument("--json", action="store_true", dest="as_json")
+
     return p
 
 
@@ -217,6 +256,27 @@ def main(argv: list[str] | None = None) -> int:
                     print(catalog_to_json(result))
                 else:
                     print(format_scan_human(result))
+                return 0
+            if args.catalog_command == "scan-remote":
+                remote = scan_remote(
+                    args.remote_root,
+                    db_path,
+                    source=args.source_id,
+                    host=args.host,
+                    python=args.python,
+                    chunks=list(args.chunk) if args.chunk else None,
+                )
+                if args.as_json:
+                    print(catalog_to_json(remote))
+                else:
+                    print(format_scan_remote_human(remote))
+                return 0
+            if args.catalog_command == "report":
+                rep = folder_report(db_path, source=args.source, chunk=args.chunk)
+                if args.as_json:
+                    print(catalog_to_json(rep))
+                else:
+                    print(format_report_human(rep))
                 return 0
             parser.error(f"unknown catalog command {args.catalog_command}")
             return 2

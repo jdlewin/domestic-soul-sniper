@@ -432,6 +432,125 @@ def _chunk_result(chunk_path: str, status: str, counts: dict[str, int]) -> dict[
     }
 
 
+def open_scan_run(conn: sqlite3.Connection, source: str, root_path: str) -> int:
+    """Close out any ghost running scan and insert a new ``running`` run."""
+    started_at = utc_now_iso()
+    # A run left 'running' by a killed process can be resumed by this one;
+    # close it out so status/last_scan never reports a ghost active scan.
+    conn.execute(
+        "UPDATE scan_runs SET status = 'cancelled', finished_at = ?, "
+        "error = 'interrupted before finish' WHERE source = ? AND status = 'running'",
+        (started_at, source),
+    )
+    cursor = conn.execute(
+        "INSERT INTO scan_runs (source, root_path, started_at, status) VALUES (?, ?, ?, 'running')",
+        (source, root_path, started_at),
+    )
+    if cursor.lastrowid is None:
+        raise ScannerError("scan run insert returned no id")
+    run_id = int(cursor.lastrowid)
+    conn.commit()
+    return run_id
+
+
+def begin_chunk(
+    conn: sqlite3.Connection, *, source: str, chunk: str, root_path: str, run_id: int
+) -> None:
+    """Mark one chunk ``running``, resetting its counters."""
+    conn.execute(
+        """
+        INSERT INTO scan_chunks (
+            source, chunk_path, root_path, status, scan_run_id, started_at
+        ) VALUES (?, ?, ?, 'running', ?, ?)
+        ON CONFLICT (source, chunk_path) DO UPDATE SET
+            root_path = excluded.root_path,
+            status = 'running',
+            scan_run_id = excluded.scan_run_id,
+            started_at = excluded.started_at,
+            finished_at = NULL,
+            error = NULL,
+            files_seen = 0, images = 0, videos = 0, stubs = 0,
+            other_files = 0, dirs_seen = 0, total_bytes = 0,
+            video_bytes = 0, stub_bytes = 0
+        """,
+        (source, chunk, root_path, run_id, utc_now_iso()),
+    )
+    conn.commit()
+
+
+def import_file_row(
+    conn: sqlite3.Connection,
+    *,
+    source: str,
+    relative_path: str,
+    size_bytes: int,
+    mtime: float,
+    run_id: int,
+    counters: dict[str, int],
+) -> None:
+    """Build the row for one path from path/size/mtime only and upsert it."""
+    record = build_file_record(relative_path, int(size_bytes), float(mtime))
+    _upsert_file(conn, source, record, run_id)
+    _accumulate(counters, record)
+
+
+def complete_chunk(
+    conn: sqlite3.Connection, *, source: str, chunk: str, counters: dict[str, int]
+) -> None:
+    """Mark one chunk ``completed`` with its counters and commit."""
+    _chunk_counts_update(conn, source, chunk, counters)
+    conn.commit()
+
+
+def abort_chunk(
+    conn: sqlite3.Connection,
+    *,
+    source: str,
+    chunk: str,
+    run_id: int,
+    error: str,
+) -> None:
+    """Mark one chunk ``failed`` (keeping any rows already imported) and the run failed."""
+    failed_at = utc_now_iso()
+    conn.execute(
+        "UPDATE scan_chunks SET status = 'failed', finished_at = ?, error = ? "
+        "WHERE source = ? AND chunk_path = ?",
+        (failed_at, error, source, chunk),
+    )
+    conn.execute(
+        "UPDATE scan_runs SET status = 'failed', finished_at = ?, error = ? WHERE id = ?",
+        (failed_at, f"chunk {chunk}: {error}", run_id),
+    )
+    conn.commit()
+
+
+def close_scan_run(conn: sqlite3.Connection, run_id: int, totals: dict[str, int]) -> None:
+    """Mark the run ``completed`` with its accumulated totals and commit."""
+    conn.execute(
+        """
+        UPDATE scan_runs SET
+            finished_at = ?, status = 'completed',
+            files_seen = ?, images = ?, videos = ?, stubs = ?, other_files = ?,
+            dirs_seen = ?, total_bytes = ?, video_bytes = ?, stub_bytes = ?
+        WHERE id = ?
+        """,
+        (
+            utc_now_iso(),
+            totals["files_seen"],
+            totals["images"],
+            totals["videos"],
+            totals["stubs"],
+            totals["other_files"],
+            totals["dirs_seen"],
+            totals["total_bytes"],
+            totals["video_bytes"],
+            totals["stub_bytes"],
+            run_id,
+        ),
+    )
+    conn.commit()
+
+
 def _scan_chunk(
     conn: sqlite3.Connection,
     *,
@@ -443,11 +562,16 @@ def _scan_chunk(
     counters = empty_counts()
     try:
         for relative, stat in _walk_chunk(root, chunk_path, counters):
-            record = build_file_record(relative, int(stat.st_size), float(stat.st_mtime))
-            _upsert_file(conn, source, record, run_id)
-            _accumulate(counters, record)
-        _chunk_counts_update(conn, source, chunk_path, counters)
-        conn.commit()
+            import_file_row(
+                conn,
+                source=source,
+                relative_path=relative,
+                size_bytes=int(stat.st_size),
+                mtime=float(stat.st_mtime),
+                run_id=run_id,
+                counters=counters,
+            )
+        complete_chunk(conn, source=source, chunk=chunk_path, counters=counters)
     except Exception as exc:
         conn.rollback()
         failed_at = utc_now_iso()
@@ -519,45 +643,14 @@ def scan_local(
                 "totals": empty_counts(),
             }
 
-        started_at = utc_now_iso()
-        # A run left 'running' by a killed process can be resumed by this one;
-        # close it out so status/last_scan never reports a ghost active scan.
-        conn.execute(
-            "UPDATE scan_runs SET status = 'cancelled', finished_at = ?, "
-            "error = 'interrupted before finish' WHERE source = ? AND status = 'running'",
-            (started_at, source_name),
-        )
-        cursor = conn.execute(
-            "INSERT INTO scan_runs (source, root_path, started_at, status) VALUES (?, ?, ?, 'running')",
-            (source_name, str(root_path), started_at),
-        )
-        if cursor.lastrowid is None:
-            raise ScannerError("scan run insert returned no id")
-        run_id = int(cursor.lastrowid)
-        conn.commit()
+        run_id = open_scan_run(conn, source_name, str(root_path))
 
         totals = empty_counts()
         completed_now = 0
         for chunk in pending:
-            conn.execute(
-                """
-                INSERT INTO scan_chunks (
-                    source, chunk_path, root_path, status, scan_run_id, started_at
-                ) VALUES (?, ?, ?, 'running', ?, ?)
-                ON CONFLICT (source, chunk_path) DO UPDATE SET
-                    root_path = excluded.root_path,
-                    status = 'running',
-                    scan_run_id = excluded.scan_run_id,
-                    started_at = excluded.started_at,
-                    finished_at = NULL,
-                    error = NULL,
-                    files_seen = 0, images = 0, videos = 0, stubs = 0,
-                    other_files = 0, dirs_seen = 0, total_bytes = 0,
-                    video_bytes = 0, stub_bytes = 0
-                """,
-                (source_name, chunk, str(root_path), run_id, utc_now_iso()),
+            begin_chunk(
+                conn, source=source_name, chunk=chunk, root_path=str(root_path), run_id=run_id
             )
-            conn.commit()
 
             counts = _scan_chunk(
                 conn, source=source_name, root=root_path, chunk_path=chunk, run_id=run_id
@@ -567,29 +660,7 @@ def scan_local(
             completed_now += 1
             results.append(_chunk_result(chunk, "completed", counts))
 
-        conn.execute(
-            """
-            UPDATE scan_runs SET
-                finished_at = ?, status = 'completed',
-                files_seen = ?, images = ?, videos = ?, stubs = ?, other_files = ?,
-                dirs_seen = ?, total_bytes = ?, video_bytes = ?, stub_bytes = ?
-            WHERE id = ?
-            """,
-            (
-                utc_now_iso(),
-                totals["files_seen"],
-                totals["images"],
-                totals["videos"],
-                totals["stubs"],
-                totals["other_files"],
-                totals["dirs_seen"],
-                totals["total_bytes"],
-                totals["video_bytes"],
-                totals["stub_bytes"],
-                run_id,
-            ),
-        )
-        conn.commit()
+        close_scan_run(conn, run_id, totals)
 
         return {
             "source": source_name,

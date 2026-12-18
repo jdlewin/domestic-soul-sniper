@@ -15,6 +15,8 @@ from .paths import (
     DEFAULT_ARCHIVE,
     DEFAULT_CATALOG,
     DEFAULT_PROXY_ROOT,
+    DEFAULT_SNAPSHOT_REMOTE_ROOT,
+    DEFAULT_SNAPSHOTS,
 )
 
 
@@ -30,6 +32,8 @@ class UserConfig:
     proxy_root: str = str(DEFAULT_PROXY_ROOT)
     nas_host: str = "lewinarchives"
     nas_python: str = "python3"
+    snapshot_dir: str = str(DEFAULT_SNAPSHOTS)
+    snapshot_remote_root: str = DEFAULT_SNAPSHOT_REMOTE_ROOT
 
     def archive_path(self) -> Path:
         return Path(self.archive_root).expanduser().resolve()
@@ -64,6 +68,10 @@ def load_config(path: Path = CONFIG_PATH) -> UserConfig | None:
         proxy_root=str(data.get("proxy_root") or DEFAULT_PROXY_ROOT),
         nas_host=str(data.get("nas_host") or "lewinarchives"),
         nas_python=str(data.get("nas_python") or "python3"),
+        snapshot_dir=str(data.get("snapshot_dir") or DEFAULT_SNAPSHOTS),
+        snapshot_remote_root=str(
+            data.get("snapshot_remote_root") or DEFAULT_SNAPSHOT_REMOTE_ROOT
+        ),
     )
 
 
@@ -117,6 +125,8 @@ def run_setup(force: bool = False) -> UserConfig:
         proxy_root=base.proxy_root or str(DEFAULT_PROXY_ROOT),
         nas_host=base.nas_host,
         nas_python=base.nas_python,
+        snapshot_dir=base.snapshot_dir,
+        snapshot_remote_root=base.snapshot_remote_root,
     )
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     cfg.archive_path().mkdir(parents=True, exist_ok=True)

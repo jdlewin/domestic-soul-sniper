@@ -43,6 +43,8 @@ photo catalog on-this-day [MM-DD] [--day MM-DD] [--db PATH] [--source SHARE] [--
 photo catalog strip       [--db PATH] [--source SHARE] [--month YYYY-MM] [--day YYYY-MM-DD] [--json]
 photo catalog correct     [--db PATH] --offset SECONDS (--month YYYY-MM | --path PREFIX... | --session DIR) [--source SHARE] [--json]
 photo catalog correct     [--db PATH] --frame PATH --corrected-dt ISO [--confidence 0..1] [--session DIR] [--json]
+photo catalog snapshot    [--db PATH] [--push | --pull] [--out PATH] [--snapshot ID] [--root PATH] [--host HOST] [--remote-root PATH] [--json]
+photo catalog restore <snapshot> [--db PATH] [--snapshots-dir PATH] [--force] [--json]
 ```
 
 `<session>` is the session directory path (the folder that contains `session.yaml`).
@@ -247,6 +249,74 @@ day), `month_not_scanned` or `year_not_in_catalog` (coverage gaps, listed in
 `gaps`). `coverage` carries the catalog totals — files, dated %, trusted-date
 %, scan chunks completed — a `partial` flag, and per-year months scanned.
 Endpoints: `/today`, `/api/on-this-day?month_day=MM-DD`, `/preview`.
+
+### Catalog snapshots and restore (GSD-296)
+
+A snapshot is a small immutable directory that lets any Mac or Linux box resume
+from the NAS instead of re-scanning the whole backlog. One snapshot is written
+per timestamp under the NAS control folder:
+
+```text
+/volume1/Photo Archive/domestic-soul-sniper/catalog/<YYYYMMDDTHHMMSSZ>/
+  manifest.json                 # schema version, app version, counts, checksums
+  catalog.sqlite.gz             # gzipped SQLite backup (bookkeeping + safety blob)
+  files.jsonl.gz                # gzipped JSONL of every files row
+  shards/<source>/<folder>.jsonl.gz  # one shard per (source, folder path)
+```
+
+`manifest.json` records `schema_version` (currently 3), `app_version`,
+`created_at`, `counts` (files, images, videos, stubs, bytes, ...),
+`per_extension` totals, month-aggregate digests, the `shards` list with row
+counts, and the sha256 of every blob. Snapshots are immutable: pushing never
+overwrites an existing snapshot directory.
+
+**Merge protocol (`shard-merge-v1`).** The catalog database is always derived
+from per-folder shards keyed by `(source, chunk_path)` — one small JSONL file
+per source + folder — not from hand-merging two SQLite files. When shards from
+different machines collide on `(source, relative_path)`, the merge rules are
+explicit: scan fields come from the most recently updated scan row; user date
+fixes (`user-uniform` / `user-frame`) always win over scan-derived dates (the
+most recent user fix wins a collision); enrichment fields (`sha256`,
+`hashed_at`, `session_ref`, `last_scan_run_id`) keep the latest non-null
+value. Restoring rebuilds `files` strictly from the shards, then copies the
+`scan_runs` / `scan_chunks` bookkeeping from the verified SQLite backup.
+
+```bash
+# create a local snapshot (default store: ~/.local/share/domestic-soul-sniper/snapshots)
+photo catalog snapshot --db ~/.local/share/domestic-soul-sniper/catalog.db
+
+# push it to the NAS control folder (host from config nas_host, default lewinarchives;
+# remote root from config snapshot_remote_root, default /volume1/Photo Archive/domestic-soul-sniper/catalog)
+photo catalog snapshot --push --db ~/.local/share/domestic-soul-sniper/catalog.db
+
+# offline / local test without a NAS: a local directory stands in for the control folder
+photo catalog snapshot --push --root ./control --db ./catalog.db
+photo catalog snapshot --pull --root ./control
+photo catalog restore <snapshot-id> --db ./restored.db
+```
+
+Restore from scratch on a clean machine (no existing catalog needed):
+
+```bash
+photo catalog snapshot --pull            # pulls the latest snapshot into the local store
+ls ~/.local/share/domestic-soul-sniper/snapshots/
+photo catalog restore <snapshot-id> --db ~/.local/share/domestic-soul-sniper/catalog.db
+# or point at a snapshot directory directly:
+photo catalog restore ~/.local/share/domestic-soul-sniper/snapshots/<snapshot-id> \
+  --db ~/.local/share/domestic-soul-sniper/catalog.db
+```
+
+`restore` verifies every blob checksum, row count, per-extension total, and
+both month-aggregate digests against the manifest before replacing the target
+path. It refuses to overwrite an existing non-empty catalog unless `--force`
+is passed. It also refuses a snapshot whose `schema_version` differs from the
+running code — a version 2 snapshot on version 3 code fails loudly with a
+non-zero exit and no database written — instead of loading it quietly.
+
+The control folder `/volume1/Photo Archive/domestic-soul-sniper/` does not
+exist on the NAS yet; JD creates it and grants write on that subfolder only.
+Until then use `--root <local-dir>` or test against local snapshot paths. The
+NAS photo shares stay read-only.
 
 ### Import notes
 

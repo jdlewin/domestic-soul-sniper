@@ -40,6 +40,20 @@ from .proof import run_proof
 from .remote_scan import format_scan_remote_human, scan_remote
 from .scanner import format_scan_human, scan_local
 from .session import load_session
+from .snapshot import (
+    create_snapshot,
+    default_remote_root,
+    default_snapshot_dir,
+    format_restore_human,
+    format_snapshot_human,
+    new_snapshot_id,
+    pull_snapshot_local,
+    pull_snapshot_remote,
+    push_snapshot_local,
+    push_snapshot_remote,
+    resolve_host,
+    restore_snapshot,
+)
 from .status import build_status, format_human, to_json
 
 
@@ -330,6 +344,57 @@ def build_parser() -> argparse.ArgumentParser:
     )
     cat_correct.add_argument("--json", action="store_true", dest="as_json")
 
+    cat_snapshot = catalog_sub.add_parser(
+        "snapshot",
+        help="Create an immutable catalog snapshot; --push to the NAS control folder or --pull one back",
+    )
+    snap_mode = cat_snapshot.add_mutually_exclusive_group()
+    snap_mode.add_argument(
+        "--push", action="store_true", help="Create a snapshot and push it to the control folder"
+    )
+    snap_mode.add_argument(
+        "--pull", action="store_true", help="Pull the latest (or --snapshot) snapshot from the control folder"
+    )
+    cat_snapshot.add_argument("--db", type=Path, default=None, help="Catalog DB path")
+    cat_snapshot.add_argument(
+        "--out",
+        type=Path,
+        default=None,
+        help="Local snapshot directory (create) or local snapshots store (pull)",
+    )
+    cat_snapshot.add_argument(
+        "--snapshot", default=None, help="Snapshot id to pull (default: latest)"
+    )
+    cat_snapshot.add_argument(
+        "--root",
+        default=None,
+        help="Local control folder root (offline/testing); omit to use SSH host + remote root",
+    )
+    cat_snapshot.add_argument("--host", default=None, help="SSH host alias (default: config nas_host)")
+    cat_snapshot.add_argument(
+        "--remote-root",
+        default=None,
+        help="Control folder root on the NAS (default: config snapshot_remote_root)",
+    )
+    cat_snapshot.add_argument("--json", action="store_true", dest="as_json")
+
+    cat_restore = catalog_sub.add_parser(
+        "restore",
+        help="Rebuild a local catalog from a snapshot and verify it against the manifest",
+    )
+    cat_restore.add_argument("snapshot", help="Snapshot directory path or snapshot id")
+    cat_restore.add_argument("--db", type=Path, default=None, help="Target catalog DB path")
+    cat_restore.add_argument(
+        "--snapshots-dir",
+        type=Path,
+        default=None,
+        help="Local snapshots store used to resolve a snapshot id (default: config snapshot_dir)",
+    )
+    cat_restore.add_argument(
+        "--force", action="store_true", help="Overwrite an existing non-empty catalog"
+    )
+    cat_restore.add_argument("--json", action="store_true", dest="as_json")
+
     return p
 
 
@@ -505,6 +570,62 @@ def main(argv: list[str] | None = None) -> int:
                     print(catalog_to_json(result))
                 else:
                     print(format_correction_human(result))
+                return 0
+            if args.catalog_command == "snapshot":
+                cfg = load_config() or UserConfig()
+                store = Path(cfg.snapshot_dir).expanduser()
+                if args.pull:
+                    dest_root = args.out.expanduser() if args.out else store
+                    if args.root:
+                        result = pull_snapshot_local(
+                            args.root, dest_root, snapshot_id=args.snapshot
+                        )
+                    else:
+                        host = resolve_host(args.host)
+                        remote_root = args.remote_root or default_remote_root(cfg)
+                        result = pull_snapshot_remote(
+                            host, remote_root, dest_root, snapshot_id=args.snapshot
+                        )
+                    if args.as_json:
+                        print(catalog_to_json(result))
+                    else:
+                        print(format_snapshot_human(result))
+                    return 0
+
+                snap_id = new_snapshot_id()
+                local_dir = args.out.expanduser() if args.out else store / snap_id
+                created = create_snapshot(db_path, local_dir, snapshot_id=snap_id)
+                if args.push:
+                    if args.root:
+                        pushed = push_snapshot_local(local_dir, args.root)
+                    else:
+                        host = resolve_host(args.host)
+                        remote_root = args.remote_root or default_remote_root(cfg)
+                        pushed = push_snapshot_remote(local_dir, host, remote_root)
+                    result = {**created, **pushed}
+                else:
+                    result = created
+                if args.as_json:
+                    print(catalog_to_json(result))
+                else:
+                    print(format_snapshot_human(result))
+                return 0
+            if args.catalog_command == "restore":
+                snap_arg = Path(args.snapshot).expanduser()
+                if snap_arg.is_dir():
+                    snap_dir = snap_arg
+                else:
+                    store = (
+                        args.snapshots_dir.expanduser()
+                        if args.snapshots_dir
+                        else default_snapshot_dir()
+                    )
+                    snap_dir = store / args.snapshot
+                result = restore_snapshot(snap_dir, db_path, force=bool(args.force))
+                if args.as_json:
+                    print(catalog_to_json(result))
+                else:
+                    print(format_restore_human(result))
                 return 0
             parser.error(f"unknown catalog command {args.catalog_command}")
             return 2

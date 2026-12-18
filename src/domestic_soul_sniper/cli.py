@@ -14,7 +14,6 @@ from .catalog import (
     catalog_files,
     catalog_months,
     catalog_months_by_date,
-    catalog_on_this_day,
     catalog_stats,
     catalog_status,
     folder_report,
@@ -22,7 +21,6 @@ from .catalog import (
     format_files_human,
     format_months_by_date_human,
     format_months_human,
-    format_on_this_day_human,
     format_report_human,
     format_stats_human,
     format_status_human,
@@ -35,6 +33,7 @@ from .catalog import to_json as catalog_to_json
 from .config import UserConfig, load_config, require_config, run_setup
 from .export import run_export
 from .grade import run_grade
+from .home import build_on_this_day_home, format_home_human
 from .import_card import import_photos
 from .meta import run_meta
 from .proof import run_proof
@@ -270,9 +269,15 @@ def build_parser() -> argparse.ArgumentParser:
     cat_months_by_date.add_argument("--json", action="store_true", dest="as_json")
 
     cat_otd = catalog_sub.add_parser(
-        "on-this-day", help="Group frames by year for one calendar day (MM-DD)"
+        "on-this-day",
+        help="On This Day home view: frames across years for one calendar day (MM-DD)",
     )
-    cat_otd.add_argument("month_day", help="Calendar day as MM-DD")
+    cat_otd.add_argument(
+        "month_day", nargs="?", default=None, help="Calendar day as MM-DD (default: today)"
+    )
+    cat_otd.add_argument(
+        "--day", default=None, dest="day_flag", help="Calendar day as MM-DD (alias)"
+    )
     cat_otd.add_argument("--db", type=Path, default=None, help="Catalog DB path")
     cat_otd.add_argument("--source", default=None, help="Filter by source share")
     cat_otd.add_argument("--json", action="store_true", dest="as_json")
@@ -427,13 +432,23 @@ def main(argv: list[str] | None = None) -> int:
                     print(format_months_by_date_human(months))
                 return 0
             if args.catalog_command == "on-this-day":
-                otd = catalog_on_this_day(
-                    db_path, month_day=args.month_day, source=args.source
-                )
+                cfg = load_config() or UserConfig()
+                month_day = args.day_flag or args.month_day
+                try:
+                    otd = build_on_this_day_home(
+                        db_path,
+                        month_day=month_day,
+                        source=args.source,
+                        archive_root=cfg.archive_root,
+                        proxy_root=cfg.proxy_root,
+                    )
+                except ValueError as e:
+                    print(f"error: {e}", file=sys.stderr)
+                    return 2
                 if args.as_json:
                     print(catalog_to_json(otd))
                 else:
-                    print(format_on_this_day_human(otd))
+                    print(format_home_human(otd))
                 return 0
             if args.catalog_command == "strip":
                 strip = neighbor_strip(

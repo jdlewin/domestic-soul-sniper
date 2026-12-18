@@ -27,6 +27,8 @@ from .dates import (
     SQL_RESOLVED_SOURCE,
     USER_SOURCES,
     confidence_label,
+    date_source_label,
+    is_trusted_date,
     normalize_dt,
     parse_dt,
     resolve_date,
@@ -844,7 +846,7 @@ def _resolved_rows_cte(where: str, params: list[Any]) -> tuple[str, list[Any]]:
     sql = f"""
         SELECT id, source, relative_path, filename, folder, frame_class, is_stub,
                size_bytes, folder_year_month, corrected_dt, corrected_source, exif_dt,
-               filename_dt, folder_dt, confidence,
+               filename_dt, folder_dt, confidence, session_ref,
                {SQL_RESOLVED_DT} AS resolved_dt,
                {SQL_RESOLVED_SOURCE} AS resolved_source
         FROM files {where}
@@ -924,6 +926,16 @@ def catalog_months_by_date(
         conn.close()
 
 
+def normalize_month_day(month_day: str) -> str:
+    """Validate and zero-pad a calendar day given as ``MM-DD``."""
+    import re as _re
+
+    if not _re.fullmatch(r"\d{1,2}-\d{1,2}", (month_day or "").strip()):
+        raise ValueError("on-this-day wants MM-DD, e.g. 08-13")
+    probe = datetime.strptime(f"2000-{month_day.strip()}", "%Y-%m-%d")
+    return f"{probe.month:02d}-{probe.day:02d}"
+
+
 def catalog_on_this_day(
     path: str | Path | None = None,
     *,
@@ -931,12 +943,7 @@ def catalog_on_this_day(
     source: str | None = None,
 ) -> dict[str, Any]:
     """Group frames by year for one calendar day (MM-DD) using resolved dates."""
-    import re as _re
-
-    if not _re.fullmatch(r"\d{2}-\d{2}", month_day or ""):
-        raise ValueError("on-this-day wants MM-DD, e.g. 08-13")
-    probe = datetime.strptime(f"2000-{month_day}", "%Y-%m-%d")
-    month_day = f"{probe.month:02d}-{probe.day:02d}"
+    month_day = normalize_month_day(month_day)
 
     db_path = Path(path).expanduser() if path is not None else default_catalog_path()
     _, version, _ = _inspect(db_path)
@@ -978,14 +985,21 @@ def catalog_on_this_day(
                 {"date": day, "year": int(day[:4]), "files": 0, "frames": []},
             )
             group["files"] += 1
+            trusted = is_trusted_date(resolved)
             group["frames"].append(
                 {
                     "source": row["source"],
                     "relative_path": row["relative_path"],
                     "filename": row["filename"],
                     "frame_class": row["frame_class"],
+                    "folder": row["folder"],
+                    "size_bytes": int(row["size_bytes"] or 0),
+                    "session_ref": row["session_ref"],
                     "dt": resolved.dt,
                     "date_source": resolved.source,
+                    "date_label": date_source_label(resolved.source),
+                    "date_trusted": trusted,
+                    "date_fallback": not trusted,
                     "confidence": resolved.confidence,
                     "confidence_label": resolved.label,
                 }

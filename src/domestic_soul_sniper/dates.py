@@ -22,6 +22,20 @@ DATE_SOURCES = ("user-uniform", "user-frame", "exif", "filename", "folder")
 #: Sources that represent an explicit user correction.
 USER_SOURCES = frozenset({"user-uniform", "user-frame"})
 
+#: Sources trusted enough to show a frame on a day without a date-fix flag.
+#: Mirrors the ``confidence_label`` threshold: a date is trusted when its
+#: confidence is "high" (>= 0.9) and the year is plausible.
+TRUSTED_SOURCES = frozenset({"user-uniform", "user-frame", "exif", "filename"})
+
+#: Plain-language label per date source, for the On This Day view.
+DATE_SOURCE_LABELS = {
+    "user-uniform": "user corrected (roll)",
+    "user-frame": "user corrected (frame)",
+    "exif": "camera date",
+    "filename": "filename date",
+    "folder": "folder month (guess)",
+}
+
 #: Default confidence per source before the epoch-year guard is applied.
 SOURCE_CONFIDENCE = {
     "user-uniform": 1.0,
@@ -65,6 +79,41 @@ CASE
     ELSE corrected_source
 END
 """.strip()
+
+
+def sql_trusted_condition(dt_expr: str, source_expr: str) -> str:
+    """SQL mirror of "this resolved date is trusted" (confidence label high).
+
+    A date is trusted when the source is one of :data:`TRUSTED_SOURCES` and
+    the year is plausible (not an epoch leftover, not in the future).  This
+    mirrors :func:`_confidence_for` so coverage counts agree with the
+    per-frame confidence labels.
+    """
+    epoch_years = ", ".join(str(year) for year in sorted(EPOCH_LOOKING_YEARS))
+    sources = ", ".join(f"'{source}'" for source in sorted(TRUSTED_SOURCES))
+    year = f"CAST(substr({dt_expr}, 1, 4) AS INTEGER)"
+    return (
+        f"({dt_expr} IS NOT NULL AND {dt_expr} != '' "
+        f"AND {source_expr} IN ({sources}) "
+        f"AND {year} BETWEEN 1900 AND CAST(strftime('%Y', 'now') AS INTEGER) + 1 "
+        f"AND {year} NOT IN ({epoch_years}))"
+    )
+
+
+def date_source_label(source: str | None) -> str:
+    """Plain-language label for a date source (for the On This Day view)."""
+    if not source:
+        return "no date"
+    return DATE_SOURCE_LABELS.get(source, str(source))
+
+
+def is_trusted_date(resolved: ResolvedDate) -> bool:
+    """True when a resolved date comes from a trusted source with high confidence."""
+    return bool(
+        resolved.dt
+        and resolved.source in TRUSTED_SOURCES
+        and resolved.label == "high"
+    )
 
 
 @dataclass(frozen=True)

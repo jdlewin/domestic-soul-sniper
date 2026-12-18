@@ -21,8 +21,13 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from .catalog import catalog_months_by_date, catalog_on_this_day, neighbor_strip
+from .catalog import catalog_months_by_date, neighbor_strip
 from .config import UserConfig
+from .home import (
+    build_on_this_day_home,
+    default_month_day,
+    resolve_preview_file,
+)
 from .purge import delete_rejected, rejected_manifest
 from .session import SESSION_FILENAME, Session, load_session, save_session
 from .session import make_session_dir
@@ -169,6 +174,7 @@ input{background:#222;color:#eee;border:1px solid #444;border-radius:6px;padding
 <div id="controls">
 <header id="topbar">
 <button id="b-sidebar-toggle" aria-label="collapse shoots sidebar">☰ shoots</button>
+<a href="/today" title="On This Day: everything captured on today's month-day across years" style="color:#9ccc9c;font-size:13px">on this day</a>
 <a href="/strip" title="neighbor-day date triangulation strip" style="color:#9ccc9c;font-size:13px">date strip</a>
 <nav id="mode-nav" aria-label="workflow mode">
 <button class="mode-tab active" data-mode="proofs">proofs</button>
@@ -810,6 +816,8 @@ document.getElementById('b-do-import').onclick=async()=>{
     },1000);
   }catch(e){button.disabled=false;setProgress('import failed: '+e.message);}
 };
+const WANT_SESSION=new URLSearchParams(location.search).get('session');
+if(WANT_SESSION)SESS=WANT_SESSION;
 loadSessions();
 </script></body></html>
 """
@@ -836,6 +844,7 @@ button{cursor:pointer}button:hover{background:#333}
 .frame .fname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .frame .fmeta{color:#aaa;white-space:nowrap}
 .frame.corrected{background:#142514}
+.frame.hit{background:#1d2f44;outline:1px solid #6fa8dc}
 .frame .flag{color:#ffd479}
 .empty{padding:10px;color:#777;font-size:12px}
 @media(max-width:800px){#strip{grid-template-columns:1fr}}
@@ -843,6 +852,7 @@ button{cursor:pointer}button:hover{background:#333}
 <header>
 <strong>date strip</strong>
 <a href="/">cull UI</a>
+<a href="/today">on this day</a>
 <label>source <select id="source"><option value="">(all sources)</option></select></label>
 <label>day <input id="day" size="12" placeholder="YYYY-MM-DD"></label>
 <button id="b-day">show day</button>
@@ -857,6 +867,8 @@ button{cursor:pointer}button:hover{background:#333}
 <div id="strip"></div>
 <script>
 let SELECTED_MONTH=null, SELECTED_DAY=null;
+const QP=new URLSearchParams(location.search);
+const QDAY=QP.get('day')||'', QFRAME=QP.get('frame')||'';
 function esc(v){return String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));}
 async function api(u){const r=await fetch(u);if(!r.ok)throw new Error(await r.text());return r.json();}
 function setStatus(t){document.getElementById('status').textContent=t;}
@@ -877,7 +889,8 @@ async function loadMonths(){
 }
 function frameRow(f){
   const flag=f.user_corrected?'<span class="flag" title="user corrected">*</span>':'';
-  return `<div class="frame${f.user_corrected?' corrected':''}">
+  const hit=QFRAME&&f.relative_path===QFRAME?' hit':'';
+  return `<div class="frame${f.user_corrected?' corrected':''}${hit}">
     <span class="fname">${flag} ${esc(f.filename)}</span>
     <span class="fmeta">${esc(f.dt)} · ${esc(f.date_source)}${typeof f.confidence==='number'?' · '+f.confidence.toFixed(2):''}</span>
   </div>`;
@@ -918,7 +931,122 @@ document.getElementById('b-otd').onclick=async()=>{
     ).join(''):'no frames on '+esc(d.month_day);
   }catch(e){out.textContent='failed: '+e.message;}
 };
+if(QDAY){document.getElementById('day').value=QDAY;loadStrip('day='+encodeURIComponent(QDAY));}
 loadMonths();
+</script></body></html>
+"""
+
+
+TODAY_PAGE = """<!doctype html>
+<html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>On This Day</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#111;color:#eee;margin:0}
+header{padding:10px 16px;background:#1a1a1a;display:flex;gap:14px;align-items:center;border-bottom:1px solid #333;flex-wrap:wrap}
+a{color:#9ccc9c}
+select,button,input{background:#222;color:#eee;border:1px solid #444;border-radius:6px;padding:6px 10px;font-size:14px}
+button{cursor:pointer}button:hover{background:#333}
+#coverage{display:flex;gap:18px;flex-wrap:wrap;padding:10px 16px;background:#141414;border-bottom:1px solid #252525;font-size:13px;color:#bbb}
+.partial{color:#ffcc80}
+.full{color:#9ccc9c}
+#years{padding:12px 16px}
+.year{margin-bottom:20px}
+.year h2{font:600 14px ui-monospace,monospace;letter-spacing:.12em;text-transform:uppercase;color:#ddd;margin:0 0 8px}
+.year h2 .count{color:#888;font-weight:400;letter-spacing:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+.card{background:#000;border:1px solid #2a2a2a;border-radius:8px;overflow:hidden;display:flex;flex-direction:column}
+.card img{width:100%;height:150px;object-fit:cover;display:block;background:#0a0a0a}
+.noimg{height:150px;display:flex;align-items:center;justify-content:center;color:#777;font-size:12px;background:#0a0a0a;border-bottom:1px solid #1c1c1c}
+.badges{display:flex;justify-content:space-between;gap:6px;padding:6px 8px 0;font:600 10px ui-monospace,monospace;letter-spacing:.1em;text-transform:uppercase}
+.state{padding:1px 5px;border-radius:4px;background:#222;color:#ddd}
+.state.finished{background:#1b3a1b;color:#b7e4b7}
+.state.in_session{background:#1d2f44;color:#a8c8ee}
+.state.needs_date_fix{background:#402d12;color:#ffd479}
+.state.backlog{background:#2a2a2a;color:#ccc}
+.date-label{color:#888;font-weight:400;letter-spacing:0;text-transform:none}
+.fname{padding:6px 8px 0;font:12px ui-monospace,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fsub{padding:2px 8px;color:#888;font-size:11px}
+.flinks{padding:6px 8px 8px;font-size:12px}
+.empty .note{padding:6px 0;color:#888;font-size:13px}
+.note.gap{color:#ffcc80}
+</style></head><body>
+<header>
+<strong>On This Day</strong>
+<label>day <input type="date" id="picker"></label>
+<button id="b-go">show</button>
+<a href="/">cull UI</a>
+<a href="/strip">date strip</a>
+<span id="status" style="color:#aaa;font-size:12px"></span>
+</header>
+<div id="coverage"></div>
+<div id="years"></div>
+<script>
+function esc(v){return String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));}
+async function api(u){const r=await fetch(u);if(!r.ok)throw new Error(await r.text());return r.json();}
+function setStatus(t){document.getElementById('status').textContent=t;}
+function todayInput(){const d=new Date();const p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`;}
+function mdFromInput(v){if(!v)return '';const p=v.split('-');return p[1]+'-'+p[2];}
+function frameCard(f){
+  const thumb=(f.preview&&f.preview.available&&f.links.preview)
+    ? `<img loading="lazy" src="${esc(f.links.preview)}" alt="${esc(f.filename||f.relative_path)}">`
+    : `<div class="noimg">preview: ${esc(f.preview?f.preview.label:'pull from NAS')}</div>`;
+  let link='';
+  if(f.links.export)link=`<a href="${esc(f.links.export)}" target="_blank">open export</a>`;
+  else if(f.links.session)link=`<a href="${esc(f.links.session)}">open session</a>`;
+  else link=`<a href="${esc(f.links.strip)}">open day context</a>`;
+  const extras=[];
+  if(f.links.export&&f.links.session)extras.push(`<a href="${esc(f.links.session)}">session</a>`);
+  extras.push(`<a href="${esc(f.links.strip)}">neighbours</a>`);
+  return `<div class="card">
+    <div class="badges"><span class="state ${esc(f.state)}">${esc(f.state_label)}</span><span class="date-label">${esc(f.date_label)}</span></div>
+    ${thumb}
+    <div class="fname" title="${esc(f.relative_path)}">${esc(f.filename||f.relative_path)}</div>
+    <div class="fsub">${esc((f.dt||'').slice(0,10))} · ${esc(f.source)}</div>
+    <div class="flinks">${link} · ${extras.join(' · ')}</div>
+  </div>`;
+}
+function render(d){
+  const cov=d.coverage||{};
+  const box=document.getElementById('coverage');
+  if(!d.initialized){
+    box.innerHTML='<span class="partial">catalog not initialized — run photo catalog init</span>';
+    document.getElementById('years').innerHTML='';
+    return;
+  }
+  box.innerHTML=`<span>catalog: <b>${cov.catalog_files}</b> files</span>
+    <span>dated: <b>${cov.dated_pct}%</b></span>
+    <span>trusted date: <b>${cov.trusted_date_pct}%</b></span>
+    <span>chunks scanned: <b>${cov.chunks_pct==null?'—':cov.chunks_pct+'%'}</b> (${cov.chunks_completed}/${cov.chunks_total})</span>
+    <span class="${cov.partial?'partial':'full'}">${cov.partial?'partial coverage':'full coverage'}</span>`;
+  const years=d.years||[];
+  document.getElementById('years').innerHTML=years.length?years.map(y=>{
+    if(y.frames.length){
+      return `<section class="year"><h2>${y.year} <span class="count">${y.frame_count} frames</span></h2>
+        <div class="grid">${y.frames.map(frameCard).join('')}</div></section>`;
+    }
+    if(y.status==='no_frames')
+      return `<section class="year empty"><h2>${y.year}</h2><div class="note">no frames on ${esc(d.month_day)} — month scanned (${y.files_in_month} files)</div></section>`;
+    return `<section class="year empty"><h2>${y.year}</h2><div class="note gap">coverage gap: ${esc(y.status==='month_not_scanned'?'month not scanned':'year not in catalog')}</div></section>`;
+  }).join(''):'<div class="note">no catalog years yet</div>';
+}
+async function load(md){
+  if(!md){setStatus('pick a day');return;}
+  setStatus('loading…');
+  try{
+    const d=await api('/api/on-this-day?month_day='+encodeURIComponent(md));
+    render(d);
+    const c=d.state_counts||{};
+    setStatus(d.initialized?`${d.total} frames on ${d.month_day} · finished ${c.finished||0} · in session ${c.in_session||0} · needs date fix ${c.needs_date_fix||0} · backlog ${c.backlog||0}`:'catalog not initialized');
+  }catch(e){setStatus('failed: '+e.message);}
+}
+const qp=new URLSearchParams(location.search);
+const initial=qp.get('day')||qp.get('month_day')||'';
+const picker=document.getElementById('picker');
+picker.value=initial?('2000-'+initial):todayInput();
+document.getElementById('b-go').onclick=()=>load(mdFromInput(picker.value));
+picker.onchange=()=>load(mdFromInput(picker.value));
+load(initial||mdFromInput(picker.value));
 </script></body></html>
 """
 
@@ -1463,6 +1591,8 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
             q = urllib.parse.parse_qs(u.query)
             if u.path in ("/", "/index.html"):
                 self._send(PAGE.encode(), "text/html; charset=utf-8")
+            elif u.path == "/today":
+                self._send(TODAY_PAGE.encode(), "text/html; charset=utf-8")
             elif u.path == "/strip":
                 self._send(STRIP_PAGE.encode(), "text/html; charset=utf-8")
             elif u.path == "/api/cards":
@@ -1473,16 +1603,42 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
                     json.dumps(catalog_months_by_date(cfg.catalog_path, source=src)).encode()
                 )
             elif u.path == "/api/on-this-day":
-                md = q.get("month_day", [""])[0]
+                md = (
+                    q.get("month_day", [""])[0]
+                    or q.get("day", [""])[0]
+                    or default_month_day()
+                )
                 src = q.get("source", [""])[0] or None
                 try:
-                    payload = catalog_on_this_day(
-                        cfg.catalog_path, month_day=md, source=src
+                    payload = build_on_this_day_home(
+                        cfg.catalog_path,
+                        month_day=md,
+                        source=src,
+                        archive_root=cfg.archive_path(),
+                        proxy_root=cfg.proxy_root,
                     )
                 except ValueError as e:
                     self.send_error(400, str(e))
                     return
                 self._send(json.dumps(payload).encode())
+            elif u.path == "/preview":
+                src = q.get("source", [""])[0]
+                rel = q.get("path", [""])[0]
+                if not src or not rel:
+                    self.send_error(400, "source and path are required")
+                    return
+                f = resolve_preview_file(
+                    cfg.catalog_path,
+                    source=src,
+                    relative_path=rel,
+                    archive_root=cfg.archive_path(),
+                    proxy_root=cfg.proxy_root,
+                )
+                if f is None or not f.is_file():
+                    self.send_error(404, "no local preview for that frame")
+                    return
+                ctype = mimetypes.guess_type(str(f))[0] or "image/jpeg"
+                self._send(f.read_bytes(), ctype)
             elif u.path == "/api/strip":
                 day = q.get("day", [""])[0] or None
                 month = q.get("month", [""])[0] or None
@@ -1809,6 +1965,7 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
 
 def run_web(cfg: UserConfig, port: int = 8000) -> None:
     srv = make_server(cfg, port)
+    print(f"on this day: http://127.0.0.1:{port}/today")
     print(f"cull UI: http://127.0.0.1:{port}  (archive: {cfg.archive_path()})")
     print("Ctrl-C to stop.")
     try:

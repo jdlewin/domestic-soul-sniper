@@ -36,7 +36,9 @@ photo catalog stats  [--db PATH] [--source SHARE] [--year YYYY] [--json]
 photo catalog scan   <local-parent-dir> [--source-id NAME] [--db PATH] [--json]
 photo catalog scan-remote <nas-root> [--source-id NAME] [--chunk PATH]... [--host HOST] [--db PATH] [--json]
 photo catalog report [--source SHARE] [--chunk PATH] [--db PATH] [--json]
-photo catalog months      [--db PATH] [--source SHARE] [--json]
+photo catalog months      [--db PATH] [--source SHARE] [--sort bytes|count|files] [--json] [--csv]
+photo catalog files       [--db PATH] [--source SHARE] [--month YYYY-MM] [--capture-month YYYY-MM] [--sort size|date] [--limit N] [--json]
+photo catalog months-by-date [--db PATH] [--source SHARE] [--json]
 photo catalog on-this-day [MM-DD] [--day MM-DD] [--db PATH] [--source SHARE] [--json]
 photo catalog strip       [--db PATH] [--source SHARE] [--month YYYY-MM] [--day YYYY-MM-DD] [--json]
 photo catalog correct     [--db PATH] --offset SECONDS (--month YYYY-MM | --path PREFIX... | --session DIR) [--source SHARE] [--json]
@@ -191,7 +193,7 @@ photo catalog correct --source "Family Photos" \
   --frame "Unprocessed Photos/2004/2004-01/DSCF1234.RAF" \
   --corrected-dt "2004-01-02 07:44:45" --confidence 0.8
 # re-bucketed views and neighbor-day strip (prev / selected / next)
-photo catalog months --json
+photo catalog months-by-date --json
 photo catalog on-this-day 01-02 --json
 photo catalog strip --month 2004-01 --json
 ```

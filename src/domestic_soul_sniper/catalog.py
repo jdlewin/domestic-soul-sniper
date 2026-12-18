@@ -24,7 +24,7 @@ from typing import Any
 
 from .paths import DEFAULT_CATALOG
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 CATALOG_TABLES = ("files", "scan_runs")
 
@@ -140,8 +140,40 @@ CREATE INDEX idx_files_source_folder ON files (source, folder_year_month);
 CREATE INDEX idx_scan_runs_source_started ON scan_runs (source, started_at);
 """
 
+_MIGRATION_V2 = """
+CREATE TABLE scan_chunks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    source TEXT NOT NULL,
+    chunk_path TEXT NOT NULL,
+    root_path TEXT,
+    status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'running', 'completed', 'failed')),
+    scan_run_id INTEGER REFERENCES scan_runs(id) ON DELETE SET NULL,
+    started_at TEXT,
+    finished_at TEXT,
+    files_seen INTEGER NOT NULL DEFAULT 0,
+    images INTEGER NOT NULL DEFAULT 0,
+    videos INTEGER NOT NULL DEFAULT 0,
+    stubs INTEGER NOT NULL DEFAULT 0,
+    other_files INTEGER NOT NULL DEFAULT 0,
+    dirs_seen INTEGER NOT NULL DEFAULT 0,
+    total_bytes INTEGER NOT NULL DEFAULT 0,
+    video_bytes INTEGER NOT NULL DEFAULT 0,
+    stub_bytes INTEGER NOT NULL DEFAULT 0,
+    error TEXT,
+    UNIQUE (source, chunk_path)
+);
+
+CREATE INDEX idx_scan_chunks_source_status ON scan_chunks (source, status);
+CREATE INDEX idx_scan_chunks_scan_run ON scan_chunks (scan_run_id);
+
+ALTER TABLE files ADD COLUMN date_confidence_label TEXT
+    CHECK (date_confidence_label IS NULL
+           OR date_confidence_label IN ('high', 'medium', 'low'));
+"""
+
 # Target schema version -> SQL script upgrading from the previous version.
-MIGRATIONS: dict[int, str] = {1: _MIGRATION_V1}
+MIGRATIONS: dict[int, str] = {1: _MIGRATION_V1, 2: _MIGRATION_V2}
 
 
 def default_catalog_path() -> Path:

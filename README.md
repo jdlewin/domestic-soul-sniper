@@ -33,6 +33,7 @@ photo status <session> [--json]
 photo catalog init   [--db PATH]
 photo catalog status [--db PATH] [--json]
 photo catalog stats  [--db PATH] [--source SHARE] [--year YYYY] [--json]
+photo catalog scan   <local-parent-dir> [--source-id NAME] [--db PATH] [--json]
 ```
 
 `<session>` is the session directory path (the folder that contains `session.yaml`).
@@ -96,26 +97,43 @@ catalog can be deleted and rebuilt from the originals at any time.
 photo catalog init
 photo catalog status --json
 photo catalog stats --json
+photo catalog scan /path/to/local/copy/Unprocessed\ Photos --source-id "Family Photos" --json
 ```
 
-Schema version 1 (`PRAGMA user_version`) has two tables:
+Schema version 2 (`PRAGMA user_version`) has three tables:
 
 - `files` — one row per share-relative path, natural key `(source, relative_path)`.
   Stores size, mtime, extension/container, frame class (`raw`, `jpeg`, `tiff`,
   `png`, `heic`, `image`, `video`, `stub`, `other`), folder year-month and
   folder date, filename date, EXIF date, and corrected date plus source and
-  confidence. Parsed dates keep the raw date strings beside them
-  (`filename_dt_raw`, `folder_dt_raw`, `exif_dt_raw`). `sha256`/`hashed_at`,
-  `session_ref` and `last_scan_run_id` are nullable for later enrichment.
-  Indexed on size, folder month, corrected month-day (`substr(corrected_dt, 6, 5)`
-  for On This Day) and sha256.
+  confidence (and a `date_confidence_label` of `high`/`medium`/`low`). Parsed
+  dates keep the raw date strings beside them (`filename_dt_raw`,
+  `folder_dt_raw`, `exif_dt_raw`). `sha256`/`hashed_at`, `session_ref` and
+  `last_scan_run_id` are nullable for later enrichment. Indexed on size,
+  folder month, corrected month-day (`substr(corrected_dt, 6, 5)` for On This
+  Day) and sha256.
 - `scan_runs` — source, root path, started/finished timestamps, status, and
   counts. Synology `@eaDir` resource stubs are counted separately (`stubs`,
   `stub_bytes`) from real images (`images`) and videos (`videos`), so a folder
   like `2004/2004-01` reports 65 images and 67 stubs, not 132 images.
+- `scan_chunks` — one row per `(source, chunk_path)` where a chunk is a
+  top-level subdirectory of the scanned root (`.` covers files directly in the
+  root). Stores status, the scan run that owns it, per-chunk counts and any
+  error. A chunk that finished is skipped on the next scan; a failed or
+  interrupted chunk is retried and its file rows upserted, so a scan resumes
+  without duplicate rows.
 
-Scanning real NAS folders, EXIF enrichment and dedup are future issues; the
-schema and CLI commands here are the skeleton for them.
+`photo catalog scan` is metadata-only and resumable: it walks the folder,
+writes path, size, mtime and extension per file (no content reads, no EXIF),
+and excludes `@eaDir`, `#recycle`, `.DS_Store`, `Thumbs.db` and
+`*.@synoresource` / `*.@synoeastream` derivative files. Filename timestamps
+(`2003-03-07T15-48-09-...`) become `filename_dt` and win over the folder
+year/month `folder_dt`; epoch-looking dates (1969/0001) get low confidence.
+Each chunk commits in its own transaction, so a killed scan resumes at the
+next unfinished chunk. Output lists counts per chunk plus a total (human or
+`--json`).
+
+EXIF enrichment and dedup are future issues.
 
 ### Import notes
 

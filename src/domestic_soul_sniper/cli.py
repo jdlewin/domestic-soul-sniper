@@ -22,6 +22,7 @@ from .grade import run_grade
 from .import_card import import_photos
 from .meta import run_meta
 from .proof import run_proof
+from .scanner import format_scan_human, scan_local
 from .session import load_session
 from .status import build_status, format_human, to_json
 
@@ -154,6 +155,19 @@ def build_parser() -> argparse.ArgumentParser:
     cat_stats.add_argument("--year", type=int, default=None, help="Filter by folder year")
     cat_stats.add_argument("--json", action="store_true", dest="as_json")
 
+    cat_scan = catalog_sub.add_parser(
+        "scan", help="Scan a local folder (metadata only, resumable per chunk)"
+    )
+    cat_scan.add_argument("path", type=Path, help="Local parent folder to scan (read-only)")
+    cat_scan.add_argument(
+        "--source-id",
+        dest="source_id",
+        default=None,
+        help="Catalog source name (default: folder basename)",
+    )
+    cat_scan.add_argument("--db", type=Path, default=None, help="Catalog DB path")
+    cat_scan.add_argument("--json", action="store_true", dest="as_json")
+
     return p
 
 
@@ -196,6 +210,13 @@ def main(argv: list[str] | None = None) -> int:
                     print(catalog_to_json(stats))
                 else:
                     print(format_stats_human(stats))
+                return 0
+            if args.catalog_command == "scan":
+                result = scan_local(args.path, db_path, source=args.source_id)
+                if args.as_json:
+                    print(catalog_to_json(result))
+                else:
+                    print(format_scan_human(result))
                 return 0
             parser.error(f"unknown catalog command {args.catalog_command}")
             return 2

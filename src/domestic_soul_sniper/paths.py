@@ -14,11 +14,18 @@ CONFIG_DIR = Path.home() / ".config" / "domestic-soul-sniper"
 CONFIG_PATH = CONFIG_DIR / "config.yaml"
 
 DEFAULT_ARCHIVE = Path.home() / "Pictures" / "archive"
-DEFAULT_CATALOG = Path.home() / ".local" / "share" / "domestic-soul-sniper" / "catalog.db"
-DEFAULT_PROXY_ROOT = Path.home() / ".local" / "share" / "domestic-soul-sniper" / "proxies"
-DEFAULT_SNAPSHOTS = Path.home() / ".local" / "share" / "domestic-soul-sniper" / "snapshots"
+DEFAULT_CATALOG = (
+    Path.home() / ".local" / "share" / "domestic-soul-sniper" / "catalog.db"
+)
+DEFAULT_PROXY_ROOT = (
+    Path.home() / ".local" / "share" / "domestic-soul-sniper" / "proxies"
+)
+DEFAULT_SNAPSHOTS = (
+    Path.home() / ".local" / "share" / "domestic-soul-sniper" / "snapshots"
+)
 DEFAULT_SNAPSHOT_REMOTE_ROOT = "/volume1/Photo Archive/domestic-soul-sniper/catalog"
 DEFAULT_SYNC_REMOTE_ROOT = "/volume1/Photo Archive/domestic-soul-sniper/sessions"
+DEFAULT_DUPES_REMOTE_ROOT = "/volume1/Photo Archive/domestic-soul-sniper/dupes"
 
 
 def recipe_pp3(name: str) -> Path:

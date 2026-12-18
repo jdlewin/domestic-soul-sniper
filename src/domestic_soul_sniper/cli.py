@@ -31,6 +31,16 @@ from .catalog import (
 )
 from .catalog import to_json as catalog_to_json
 from .config import UserConfig, load_config, require_config, run_setup
+from .dupes import (
+    HASH_BATCH_SIZE,
+    duplicate_report,
+    find_candidates,
+    format_candidates_human,
+    format_dupes_report_human,
+    format_hash_human,
+    hash_candidates,
+    push_report,
+)
 from .export import run_export
 from .grade import run_grade
 from .home import build_on_this_day_home, format_home_human
@@ -207,7 +217,9 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Local folder to use as the other side (offline/testing); omit to use SSH",
     )
-    sync.add_argument("--host", default=None, help="SSH host alias (default: config nas_host)")
+    sync.add_argument(
+        "--host", default=None, help="SSH host alias (default: config nas_host)"
+    )
     sync.add_argument(
         "--remote-root",
         default=None,
@@ -222,7 +234,9 @@ def build_parser() -> argparse.ArgumentParser:
     catalog = sub.add_parser("catalog", help="Cross-library photo catalog (SQLite)")
     catalog_sub = catalog.add_subparsers(dest="catalog_command", required=True)
 
-    cat_init = catalog_sub.add_parser("init", help="Create or migrate the catalog database")
+    cat_init = catalog_sub.add_parser(
+        "init", help="Create or migrate the catalog database"
+    )
     cat_init.add_argument("--db", type=Path, default=None, help="Catalog DB path")
 
     cat_status = catalog_sub.add_parser("status", help="Show catalog status")
@@ -232,13 +246,17 @@ def build_parser() -> argparse.ArgumentParser:
     cat_stats = catalog_sub.add_parser("stats", help="Show catalog totals")
     cat_stats.add_argument("--db", type=Path, default=None, help="Catalog DB path")
     cat_stats.add_argument("--source", default=None, help="Filter by source share")
-    cat_stats.add_argument("--year", type=int, default=None, help="Filter by folder year")
+    cat_stats.add_argument(
+        "--year", type=int, default=None, help="Filter by folder year"
+    )
     cat_stats.add_argument("--json", action="store_true", dest="as_json")
 
     cat_scan = catalog_sub.add_parser(
         "scan", help="Scan a local folder (metadata only, resumable per chunk)"
     )
-    cat_scan.add_argument("path", type=Path, help="Local parent folder to scan (read-only)")
+    cat_scan.add_argument(
+        "path", type=Path, help="Local parent folder to scan (read-only)"
+    )
     cat_scan.add_argument(
         "--source-id",
         dest="source_id",
@@ -253,7 +271,8 @@ def build_parser() -> argparse.ArgumentParser:
         help="Scan a NAS folder over SSH (metadata only, resumable per chunk)",
     )
     cat_scan_remote.add_argument(
-        "remote_root", help="Share root on the NAS (read-only), e.g. '/volume1/Family Photos'"
+        "remote_root",
+        help="Share root on the NAS (read-only), e.g. '/volume1/Family Photos'",
     )
     cat_scan_remote.add_argument(
         "--source-id",
@@ -267,15 +286,22 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Root-relative chunk to scan, e.g. 2021/2021-07 or . (repeatable)",
     )
-    cat_scan_remote.add_argument("--host", default=None, help="SSH host alias (default: config nas_host)")
     cat_scan_remote.add_argument(
-        "--python", default=None, help="Remote python interpreter (default: config nas_python)"
+        "--host", default=None, help="SSH host alias (default: config nas_host)"
     )
-    cat_scan_remote.add_argument("--db", type=Path, default=None, help="Catalog DB path")
+    cat_scan_remote.add_argument(
+        "--python",
+        default=None,
+        help="Remote python interpreter (default: config nas_python)",
+    )
+    cat_scan_remote.add_argument(
+        "--db", type=Path, default=None, help="Catalog DB path"
+    )
     cat_scan_remote.add_argument("--json", action="store_true", dest="as_json")
 
     cat_report = catalog_sub.add_parser(
-        "report", help="Per-folder totals + by-format breakdown (scoreboard comment input)"
+        "report",
+        help="Per-folder totals + by-format breakdown (scoreboard comment input)",
     )
     cat_report.add_argument("--db", type=Path, default=None, help="Catalog DB path")
     cat_report.add_argument("--source", default=None, help="Source share name")
@@ -305,7 +331,9 @@ def build_parser() -> argparse.ArgumentParser:
     cat_files.add_argument("--db", type=Path, default=None, help="Catalog DB path")
     cat_files.add_argument("--source", default=None, help="Filter by source share")
     cat_files.add_argument(
-        "--month", default=None, help="Folder-month to list, e.g. 2003-03 (physical folder)"
+        "--month",
+        default=None,
+        help="Folder-month to list, e.g. 2003-03 (physical folder)",
     )
     cat_files.add_argument(
         "--capture-month",
@@ -328,8 +356,12 @@ def build_parser() -> argparse.ArgumentParser:
         "months-by-date",
         help="Month aggregates bucketed by best-available (corrected) date",
     )
-    cat_months_by_date.add_argument("--db", type=Path, default=None, help="Catalog DB path")
-    cat_months_by_date.add_argument("--source", default=None, help="Filter by source share")
+    cat_months_by_date.add_argument(
+        "--db", type=Path, default=None, help="Catalog DB path"
+    )
+    cat_months_by_date.add_argument(
+        "--source", default=None, help="Filter by source share"
+    )
     cat_months_by_date.add_argument("--json", action="store_true", dest="as_json")
 
     cat_otd = catalog_sub.add_parser(
@@ -337,7 +369,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="On This Day home view: frames across years for one calendar day (MM-DD)",
     )
     cat_otd.add_argument(
-        "month_day", nargs="?", default=None, help="Calendar day as MM-DD (default: today)"
+        "month_day",
+        nargs="?",
+        default=None,
+        help="Calendar day as MM-DD (default: today)",
     )
     cat_otd.add_argument(
         "--day", default=None, dest="day_flag", help="Calendar day as MM-DD (alias)"
@@ -400,10 +435,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     snap_mode = cat_snapshot.add_mutually_exclusive_group()
     snap_mode.add_argument(
-        "--push", action="store_true", help="Create a snapshot and push it to the control folder"
+        "--push",
+        action="store_true",
+        help="Create a snapshot and push it to the control folder",
     )
     snap_mode.add_argument(
-        "--pull", action="store_true", help="Pull the latest (or --snapshot) snapshot from the control folder"
+        "--pull",
+        action="store_true",
+        help="Pull the latest (or --snapshot) snapshot from the control folder",
     )
     cat_snapshot.add_argument("--db", type=Path, default=None, help="Catalog DB path")
     cat_snapshot.add_argument(
@@ -420,7 +459,9 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Local control folder root (offline/testing); omit to use SSH host + remote root",
     )
-    cat_snapshot.add_argument("--host", default=None, help="SSH host alias (default: config nas_host)")
+    cat_snapshot.add_argument(
+        "--host", default=None, help="SSH host alias (default: config nas_host)"
+    )
     cat_snapshot.add_argument(
         "--remote-root",
         default=None,
@@ -433,7 +474,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="Rebuild a local catalog from a snapshot and verify it against the manifest",
     )
     cat_restore.add_argument("snapshot", help="Snapshot directory path or snapshot id")
-    cat_restore.add_argument("--db", type=Path, default=None, help="Target catalog DB path")
+    cat_restore.add_argument(
+        "--db", type=Path, default=None, help="Target catalog DB path"
+    )
     cat_restore.add_argument(
         "--snapshots-dir",
         type=Path,
@@ -445,6 +488,99 @@ def build_parser() -> argparse.ArgumentParser:
     )
     cat_restore.add_argument("--json", action="store_true", dest="as_json")
 
+    cat_dupes = catalog_sub.add_parser(
+        "dupes",
+        help="Exact-duplicate detection: size candidates, sha256 hash pass, report (deletes nothing)",
+    )
+    dupes_sub = cat_dupes.add_subparsers(dest="dupes_command", required=True)
+
+    dupes_cand = dupes_sub.add_parser(
+        "candidates",
+        help="Group catalog files by identical size (catalog only, no file reads)",
+    )
+    dupes_cand.add_argument("--db", type=Path, default=None, help="Catalog DB path")
+    dupes_cand.add_argument("--source", default=None, help="Filter by source share")
+    dupes_cand.add_argument(
+        "--month",
+        default=None,
+        help="Only size-groups with a file in this folder-month (YYYY-MM)",
+    )
+    dupes_cand.add_argument("--json", action="store_true", dest="as_json")
+
+    dupes_hash = dupes_sub.add_parser(
+        "hash",
+        help="Stream-hash candidate files (local folder or SSH) and store sha256 + hashed_at",
+    )
+    dupes_hash.add_argument("--db", type=Path, default=None, help="Catalog DB path")
+    dupes_hash.add_argument("--source", default=None, help="Filter by source share")
+    dupes_hash.add_argument(
+        "--month",
+        default=None,
+        help="Hash only candidates in this folder-month (YYYY-MM)",
+    )
+    dupes_hash.add_argument(
+        "--root",
+        default=None,
+        help="Local folder standing in for the share root (offline/testing); omit to use SSH",
+    )
+    dupes_hash.add_argument(
+        "--host", default=None, help="SSH host alias (default: config nas_host)"
+    )
+    dupes_hash.add_argument(
+        "--remote-root",
+        default=None,
+        help="Share root on the NAS (default: root_path recorded by the last scan of that source)",
+    )
+    dupes_hash.add_argument(
+        "--python",
+        default=None,
+        help="Remote python interpreter (default: config nas_python)",
+    )
+    dupes_hash.add_argument(
+        "--batch-size",
+        type=int,
+        default=None,
+        help="Files per hash round trip (default: 25)",
+    )
+    dupes_hash.add_argument(
+        "--limit",
+        type=int,
+        default=None,
+        help="Hash at most N files this run (smoke tests)",
+    )
+    dupes_hash.add_argument("--json", action="store_true", dest="as_json")
+
+    dupes_rep = dupes_sub.add_parser(
+        "report",
+        help="Exact-duplicate groups (same sha256), reclaimable bytes per folder-month, keeper pick",
+    )
+    dupes_rep.add_argument("--db", type=Path, default=None, help="Catalog DB path")
+    dupes_rep.add_argument("--source", default=None, help="Filter by source share")
+    dupes_rep.add_argument(
+        "--month",
+        default=None,
+        help="Only groups with a file in this folder-month (YYYY-MM)",
+    )
+    dupes_rep.add_argument(
+        "--push",
+        action="store_true",
+        help="Also write dupes-report.json/.md into the NAS control folder dupes/",
+    )
+    dupes_rep.add_argument(
+        "--root",
+        default=None,
+        help="With --push: local control folder root (offline/testing); omit to use SSH",
+    )
+    dupes_rep.add_argument(
+        "--host", default=None, help="SSH host alias (default: config nas_host)"
+    )
+    dupes_rep.add_argument(
+        "--remote-root",
+        default=None,
+        help="Control folder dupes root on the NAS (default: config dupes_remote_root)",
+    )
+    dupes_rep.add_argument("--json", action="store_true", dest="as_json")
+
     return p
 
 
@@ -453,6 +589,55 @@ def _catalog_db_path(args: argparse.Namespace) -> Path:
         return args.db.expanduser()
     cfg = load_config() or UserConfig()
     return Path(cfg.catalog_path).expanduser()
+
+
+def _run_catalog_dupes(args: argparse.Namespace, db_path: Path) -> int:
+    if args.dupes_command == "candidates":
+        payload = find_candidates(db_path, source=args.source, month=args.month)
+        if args.as_json:
+            print(catalog_to_json(payload))
+        else:
+            print(format_candidates_human(payload))
+        return 0
+    if args.dupes_command == "hash":
+        result = hash_candidates(
+            db_path,
+            source=args.source,
+            month=args.month,
+            host=args.host,
+            remote_root=args.remote_root,
+            local_root=args.root,
+            python=args.python,
+            batch_size=(
+                args.batch_size if args.batch_size is not None else HASH_BATCH_SIZE
+            ),
+            limit=args.limit,
+        )
+        if args.as_json:
+            print(catalog_to_json(result))
+        else:
+            print(format_hash_human(result))
+        return 0
+    if args.dupes_command == "report":
+        payload = duplicate_report(db_path, source=args.source, month=args.month)
+        pushed = None
+        if args.push:
+            pushed = push_report(
+                payload,
+                host=args.host,
+                remote_root=args.remote_root,
+                local_root=args.root,
+            )
+            payload["pushed"] = pushed
+        if args.as_json:
+            print(catalog_to_json(payload))
+        else:
+            print(format_dupes_report_human(payload))
+            if pushed:
+                print(f"pushed:   {pushed['path']}")
+        return 0
+    print(f"error: unknown catalog dupes command {args.dupes_command}", file=sys.stderr)
+    return 2
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -677,6 +862,8 @@ def main(argv: list[str] | None = None) -> int:
                 else:
                     print(format_restore_human(result))
                 return 0
+            if args.catalog_command == "dupes":
+                return _run_catalog_dupes(args, db_path)
             parser.error(f"unknown catalog command {args.catalog_command}")
             return 2
 
@@ -721,7 +908,9 @@ def main(argv: list[str] | None = None) -> int:
                 selects_only=bool(args.selects_only),
                 use_rt_fallback=not bool(args.no_rt_fallback),
             )
-            print(f"Proofs: {session.counts.get('proof_neutral')} -> {session.proof_neutral_dir()}")
+            print(
+                f"Proofs: {session.counts.get('proof_neutral')} -> {session.proof_neutral_dir()}"
+            )
             return 0
 
         if args.command == "grade":

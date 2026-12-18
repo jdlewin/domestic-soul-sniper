@@ -376,6 +376,52 @@ How a run stays safe:
   (default `lewinarchives`). The NAS-side helper is `nas_sync.py`, shipped in
   the repo and piped over SSH, the same shape as `nas_scan.py`.
 
+### Exact-duplicate detection (GSD-295)
+
+Three read-only steps over the catalog. Nothing is moved, renamed, tagged or
+deleted, and the photo folders stay read-only.
+
+```bash
+# 1. candidates: catalog rows grouped by identical size (unique sizes skipped).
+#    Rows inside a group are sorted by twin filename (ignores -1, -2, -theta).
+photo catalog dupes candidates --source "Unprocessed Photos" --json
+
+# 2. hash: stream-hash candidate files, one NAS folder at a time, storing
+#    sha256 + hashed_at in the catalog.  Resumable: rows that already have a
+#    fingerprint are skipped, and a live size mismatch is skipped, not hashed.
+photo catalog dupes hash --source "Unprocessed Photos" --month 2016-12 --json
+# offline test without a NAS: a local folder stands in for the share root
+photo catalog dupes hash --root ./nas-share --json
+
+# 3. report: exact-duplicate groups (same sha256), copies per group,
+#    reclaimable bytes = size x (copies - 1), rolled up per folder-month.
+photo catalog dupes report --source "Unprocessed Photos" --json
+# also write dupes-report.json / .md to the NAS control folder dupes/
+photo catalog dupes report --push
+```
+
+`photo catalog dupes hash` reuses `nas_sync.py --hash` (GSD-303) over SSH, so
+there is no new remote script. The share root comes from the `root_path` the
+last scan of that source recorded (`--remote-root` overrides it), and the hash
+pass runs one folder per round trip so the NAS stays calm. `--limit N` caps a
+run for smoke tests; a rerun picks up the rest.
+
+**Canonical keeper rule (for approval before any deletion issue runs).** Every
+exact-duplicate group names one copy as the keeper. First rule that decides
+wins:
+
+1. a path a session already references (`session_ref` is set) — work in
+   progress keeps its source;
+2. earliest year folder (2016 before 2020 before 2021; undated last);
+3. shortest path;
+4. alphabetical path.
+
+The rule is written into every report (`keeper_rule`) and shown beside each
+group (`role: keeper` / `copy`). Reclaimable bytes are attributed to the
+folder-month of each non-keeper copy. While candidates are still unhashed the
+report also carries `totals.potential_reclaim_*` as a ceiling; only
+`totals.reclaimable_*` is confirmed by sha256.
+
 ### Import notes
 
 | Flag | Meaning |

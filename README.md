@@ -4,7 +4,7 @@ Agent-assisted toolkit for Fujifilm X-E3 monochrome photography: import RAF, pro
 
 ## Status
 
-Lean v1 is **implemented**. See [PLAN.md](./PLAN.md).
+Lean v1 is **implemented**. See [PLAN.md](./PLAN.md). The cross-library photo catalog schema and CLI skeleton are in progress (see [Photo catalog](#photo-catalog)).
 
 ## Setup
 
@@ -18,7 +18,7 @@ photo setup
 
 Requires `rawtherapee-cli`, `exiftool`, and (recommended) ImageMagick `magick` on PATH.
 
-Config is stored at `~/.config/domestic-soul-sniper/config.yaml` (creator, copyright, archive root, tool paths).
+Config is stored at `~/.config/domestic-soul-sniper/config.yaml` (creator, copyright, archive root, catalog path, tool paths).
 
 ## CLI reference
 
@@ -30,6 +30,9 @@ photo grade  <session> [--stock acros]
 photo meta   <session> [--keyword K]... [--gps LAT,LON | --strip-gps]
 photo export <session>
 photo status <session> [--json]
+photo catalog init   [--db PATH]
+photo catalog status [--db PATH] [--json]
+photo catalog stats  [--db PATH] [--source SHARE] [--year YYYY] [--json]
 ```
 
 `<session>` is the session directory path (the folder that contains `session.yaml`).
@@ -80,6 +83,39 @@ photo export "$SESS"
 photo status "$SESS"
 photo status "$SESS" --json
 ```
+
+### Photo catalog
+
+The catalog is a SQLite index of the whole photo backlog (default
+`~/.local/share/domestic-soul-sniper/catalog.db`, override with
+`catalog_path` in config or `--db`). It is a **regenerable cross-library
+index**: `session.yaml` remains the source of truth inside a session, and the
+catalog can be deleted and rebuilt from the originals at any time.
+
+```bash
+photo catalog init
+photo catalog status --json
+photo catalog stats --json
+```
+
+Schema version 1 (`PRAGMA user_version`) has two tables:
+
+- `files` — one row per share-relative path, natural key `(source, relative_path)`.
+  Stores size, mtime, extension/container, frame class (`raw`, `jpeg`, `tiff`,
+  `png`, `heic`, `image`, `video`, `stub`, `other`), folder year-month and
+  folder date, filename date, EXIF date, and corrected date plus source and
+  confidence. Parsed dates keep the raw date strings beside them
+  (`filename_dt_raw`, `folder_dt_raw`, `exif_dt_raw`). `sha256`/`hashed_at`,
+  `session_ref` and `last_scan_run_id` are nullable for later enrichment.
+  Indexed on size, folder month, corrected month-day (`substr(corrected_dt, 6, 5)`
+  for On This Day) and sha256.
+- `scan_runs` — source, root path, started/finished timestamps, status, and
+  counts. Synology `@eaDir` resource stubs are counted separately (`stubs`,
+  `stub_bytes`) from real images (`images`) and videos (`videos`), so a folder
+  like `2004/2004-01` reports 65 images and 67 stubs, not 132 images.
+
+Scanning real NAS folders, EXIF enrichment and dedup are future issues; the
+schema and CLI commands here are the skeleton for them.
 
 ### Import notes
 

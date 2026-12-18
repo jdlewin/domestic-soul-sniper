@@ -14,6 +14,7 @@ CONFIG_DIR = Path.home() / ".config" / "domestic-soul-sniper"
 CONFIG_PATH = CONFIG_DIR / "config.yaml"
 
 DEFAULT_ARCHIVE = Path.home() / "Pictures" / "archive"
+DEFAULT_CATALOG = Path.home() / ".local" / "share" / "domestic-soul-sniper" / "catalog.db"
 
 
 def recipe_pp3(name: str) -> Path:

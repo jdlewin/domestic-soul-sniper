@@ -9,7 +9,7 @@ from typing import Any
 
 import yaml
 
-from .paths import CONFIG_DIR, CONFIG_PATH, DEFAULT_ARCHIVE
+from .paths import CONFIG_DIR, CONFIG_PATH, DEFAULT_ARCHIVE, DEFAULT_CATALOG
 
 
 @dataclass
@@ -20,6 +20,7 @@ class UserConfig:
     archive_root: str = str(DEFAULT_ARCHIVE)
     default_stock: str = "acros"
     tools: dict[str, str] = field(default_factory=dict)
+    catalog_path: str = str(DEFAULT_CATALOG)
 
     def archive_path(self) -> Path:
         return Path(self.archive_root).expanduser().resolve()
@@ -50,6 +51,7 @@ def load_config(path: Path = CONFIG_PATH) -> UserConfig | None:
         archive_root=str(data.get("archive_root") or DEFAULT_ARCHIVE),
         default_stock=str(data.get("default_stock") or "acros"),
         tools=dict(tools),
+        catalog_path=str(data.get("catalog_path") or DEFAULT_CATALOG),
     )
 
 
@@ -99,6 +101,7 @@ def run_setup(force: bool = False) -> UserConfig:
         archive_root=str(Path(archive).expanduser()),
         default_stock="acros",
         tools=tools,
+        catalog_path=base.catalog_path or str(DEFAULT_CATALOG),
     )
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     cfg.archive_path().mkdir(parents=True, exist_ok=True)

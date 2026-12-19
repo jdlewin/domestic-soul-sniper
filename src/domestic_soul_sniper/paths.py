@@ -26,6 +26,9 @@ DEFAULT_SNAPSHOTS = (
 DEFAULT_SESSIONIZE_WORK = (
     Path.home() / ".local" / "share" / "domestic-soul-sniper" / "sessionize-previews"
 )
+DEFAULT_WATCH_STATE_DIR = (
+    Path.home() / ".local" / "share" / "domestic-soul-sniper" / "cards"
+)
 DEFAULT_SNAPSHOT_REMOTE_ROOT = "/volume1/Photo Archive/domestic-soul-sniper/catalog"
 # Kept RAWs live in their own tree outside the Plex photo folders (GSD-304).
 # Default sits in the epic's control folder on the NAS.

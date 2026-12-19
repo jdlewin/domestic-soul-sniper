@@ -71,6 +71,8 @@ class Session:
     strip_gps: bool = False
     frame_gps: dict[str, str] = field(default_factory=dict)  # stem -> "lat,lon"
     frame_keywords: dict[str, list[str]] = field(default_factory=dict)  # stem -> tags
+    # Per-shoot cooling-off override in days (GSD-306). None = use config.
+    cooling_off_days: int | None = None
     time_shift: str | None = None  # normalized "+H:MM:SS" applied to capture dates
     original_first_dt: str | None = None  # EXIF of first RAF before correction
     corrected_first_dt: str | None = None  # user-confirmed capture datetime
@@ -361,6 +363,11 @@ class Session:
             strip_gps=bool(data.get("strip_gps") or False),
             frame_gps=dict(data.get("frame_gps") or {}),
             frame_keywords={k: list(v or []) for k, v in (data.get("frame_keywords") or {}).items()},
+            cooling_off_days=(
+                int(data["cooling_off_days"])
+                if data.get("cooling_off_days") is not None
+                else None
+            ),
             time_shift=data.get("time_shift"),
             original_first_dt=data.get("original_first_dt"),
             corrected_first_dt=data.get("corrected_first_dt"),

@@ -41,6 +41,11 @@ class UserConfig:
     snapshot_remote_root: str = DEFAULT_SNAPSHOT_REMOTE_ROOT
     sync_remote_root: str = DEFAULT_SYNC_REMOTE_ROOT
     dupes_remote_root: str = DEFAULT_DUPES_REMOTE_ROOT
+    # GSD-306: days a reject stays recoverable before it may be purged.
+    # A session can override it with its own cooling_off_days field.
+    cooling_off_days: int = 30
+    # Kept RAWs live outside the Plex photo folders (GSD-304). Empty -> default.
+    kept_raw_root: str = ""
     # Canonical NAS tree for import-time RAW backups (GSD-311):
     # <nas_archive_root>/YYYY/YYYY-MM-DD-slug/raw/.  Empty -> sync_remote_root.
     nas_archive_root: str = ""
@@ -70,6 +75,16 @@ def _as_bool(value: Any, default: bool) -> bool:
     if text in ("0", "false", "no", "off"):
         return False
     return default
+
+
+def _as_days(value: Any, default: int) -> int:
+    """Whole days, never negative; missing or junk falls back to default."""
+    if value is None:
+        return default
+    try:
+        return max(0, int(value))
+    except (TypeError, ValueError):
+        return default
 
 
 def detect_tools() -> dict[str, str]:
@@ -110,6 +125,8 @@ def load_config(path: Path = CONFIG_PATH) -> UserConfig | None:
         dupes_remote_root=str(
             data.get("dupes_remote_root") or DEFAULT_DUPES_REMOTE_ROOT
         ),
+        cooling_off_days=_as_days(data.get("cooling_off_days"), 30),
+        kept_raw_root=str(data.get("kept_raw_root") or ""),
         nas_archive_root=str(data.get("nas_archive_root") or ""),
         nas_archive_local_root=str(data.get("nas_archive_local_root") or ""),
         raw_backup_enabled=_as_bool(data.get("raw_backup_enabled"), True),
@@ -174,6 +191,8 @@ def run_setup(force: bool = False) -> UserConfig:
         snapshot_remote_root=base.snapshot_remote_root,
         sync_remote_root=base.sync_remote_root,
         dupes_remote_root=base.dupes_remote_root,
+        cooling_off_days=base.cooling_off_days,
+        kept_raw_root=base.kept_raw_root,
         nas_archive_root=base.nas_archive_root,
         nas_archive_local_root=base.nas_archive_local_root,
         raw_backup_enabled=base.raw_backup_enabled,

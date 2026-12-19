@@ -36,6 +36,7 @@ photo catalog stats  [--db PATH] [--source SHARE] [--year YYYY] [--json]
 photo catalog scan   <local-parent-dir> [--source-id NAME] [--db PATH] [--json]
 photo catalog scan-remote <nas-root> [--source-id NAME] [--chunk PATH]... [--host HOST] [--db PATH] [--json]
 photo catalog report [--source SHARE] [--chunk PATH] [--db PATH] [--json]
+photo catalog report --out report.md [--source SHARE] [--history PATH] [--append-history --history-date YYYY-MM-DD] [--db PATH] [--json]
 photo catalog months      [--db PATH] [--source SHARE] [--sort bytes|count|files] [--json] [--csv]
 photo catalog files       [--db PATH] [--source SHARE] [--month YYYY-MM] [--capture-month YYYY-MM] [--sort size|date] [--limit N] [--json]
 photo catalog months-by-date [--db PATH] [--source SHARE] [--json]
@@ -394,7 +395,9 @@ photo catalog dupes hash --source "Unprocessed Photos" --month 2016-12 --json
 photo catalog dupes hash --root ./nas-share --json
 
 # 3. report: exact-duplicate groups (same sha256), copies per group,
-#    reclaimable bytes = size x (copies - 1), rolled up per folder-month.
+#    reclaimable bytes = size x (copies - 1), rolled up per folder-month
+#    keyed by (source, folder, month label) — a bare month label such as
+#    2014-03 can exist in several folders.
 photo catalog dupes report --source "Unprocessed Photos" --json
 # also write dupes-report.json / .md to the NAS control folder dupes/
 photo catalog dupes report --push
@@ -421,6 +424,66 @@ group (`role: keeper` / `copy`). Reclaimable bytes are attributed to the
 folder-month of each non-keeper copy. While candidates are still unhashed the
 report also carries `totals.potential_reclaim_*` as a ceiling; only
 `totals.reclaimable_*` is confirmed by sha256.
+
+### Scoreboard snapshot report (GSD-297)
+
+`photo catalog report --out report.md` writes one Markdown snapshot of the whole
+library, for the Linear document of the same name:
+
+- totals: files, GB, and a by-format table (top 20 formats by size, the rest summed);
+- an append-only snapshot-history table: date, inventoried %, hashed candidates,
+  duplicate GB, GB freed;
+- the top 20 folder-months by size and by image count, each with
+  duplicate-reclaimable GB;
+- a progress checklist: inventoried, hashed, sessionized, culled, exported,
+  purged.
+
+It reads only the local catalog file. No network, no Linear credentials and no
+clock reads in the render path, so the same catalog plus the same history file
+always gives the same bytes. Duplicate-reclaimable GB is matched to a row by
+`(source, folder, folder-month)`, not by the month label alone — 104 month
+labels exist in more than one folder. With `--source`, the totals, folder-month
+tables, duplicate figures, scan-chunk progress and the hashed / sessionized
+counts are all narrowed to that source.
+
+```bash
+# regenerate the committed snapshot from the pilot catalog
+photo catalog report --out report.md
+
+# scope one source only
+photo catalog report --source "Unprocessed Photos" --out report.md
+
+# record a history row and rewrite the report in one step
+photo catalog report --out report.md --append-history --history-date 2026-12-18
+```
+
+The history lives in `docs/scoreboard-history.jsonl`: one JSON object per line,
+oldest first. Rows are append-only — a date earlier than the last row is refused.
+`--history PATH` points at a different file.
+
+What the catalog cannot prove yet: culled, exported and purged have no catalog
+source, so the checklist says "not tracked in the catalog yet". Duplicate figures
+count confirmed sha256 matches only and read "GB so far" while the hashing pass
+is unfinished. Nothing in the report moves, renames, tags or deletes an original.
+
+#### Publishing to Linear (3 steps)
+
+The Linear document is **Library master list — NAS inventory and cleanup** in the
+domestic-soul-sniper project:
+https://linear.app/lewin/document/library-master-list-nas-inventory-and-cleanup-9d32e6ec6eba
+
+The CLI never talks to Linear. A human or agent publishes:
+
+1. Regenerate the snapshot: `photo catalog report --out report.md`.
+2. Paste the tables from `report.md` into the Linear document, replacing the
+   previous body and keeping the same heading order.
+3. Append the history row for this snapshot:
+   `photo catalog report --out report.md --append-history --history-date YYYY-MM-DD`
+   (use today's date). The row lands in `docs/scoreboard-history.jsonl` and
+   `report.md` is rewritten with it — paste the updated history table into the
+   document too.
+
+Commit `report.md` and `docs/scoreboard-history.jsonl` together.
 
 ### Import-time RAW backup to the NAS (GSD-311)
 

@@ -49,6 +49,7 @@ from .meta import run_meta
 from .proof import run_proof
 from .remote_scan import format_scan_remote_human, scan_remote
 from .scanner import format_scan_human, scan_local
+from .scoreboard import ScoreboardError, resolve_history_path, write_report
 from .session import load_session
 from .snapshot import (
     create_snapshot,
@@ -364,6 +365,31 @@ def build_parser() -> argparse.ArgumentParser:
     cat_report.add_argument("--source", default=None, help="Source share name")
     cat_report.add_argument(
         "--chunk", default=None, help="Root-relative chunk, e.g. 2021/2021-07 or ."
+    )
+    cat_report.add_argument(
+        "--out",
+        type=Path,
+        default=None,
+        help="Write the Markdown scoreboard snapshot to this path (e.g. report.md)",
+    )
+    cat_report.add_argument(
+        "--history",
+        type=Path,
+        default=None,
+        help=(
+            "Snapshot history file (JSONL); default is docs/scoreboard-history.jsonl "
+            "in this repo"
+        ),
+    )
+    cat_report.add_argument(
+        "--append-history",
+        action="store_true",
+        help="Append a history row for the current catalog state (use with --out)",
+    )
+    cat_report.add_argument(
+        "--history-date",
+        default=None,
+        help="Date for the appended history row, YYYY-MM-DD (default: today)",
     )
     cat_report.add_argument("--json", action="store_true", dest="as_json")
 
@@ -752,6 +778,59 @@ def main(argv: list[str] | None = None) -> int:
                     print(format_scan_remote_human(remote))
                 return 0
             if args.catalog_command == "report":
+                if args.out is not None or args.append_history:
+                    if args.chunk is not None:
+                        print(
+                            "error: the scoreboard snapshot covers the whole catalog; "
+                            "--chunk is not supported with --out/--append-history",
+                            file=sys.stderr,
+                        )
+                        return 2
+                    if args.append_history and args.out is None:
+                        print(
+                            "error: --append-history needs --out PATH to rewrite the report",
+                            file=sys.stderr,
+                        )
+                        return 2
+                    history_path = resolve_history_path(args.history)
+                    if args.append_history and history_path is None:
+                        print(
+                            "error: --append-history needs --history PATH on this machine",
+                            file=sys.stderr,
+                        )
+                        return 2
+                    day = (
+                        args.history_date
+                        if args.history_date is not None
+                        else date.today().isoformat()
+                    )
+                    try:
+                        result = write_report(
+                            db_path,
+                            args.out,
+                            source=args.source,
+                            history_path=history_path,
+                            append_history_day=day if args.append_history else None,
+                        )
+                    except ScoreboardError as exc:
+                        print(f"error: {exc}", file=sys.stderr)
+                        return 1
+                    if args.as_json:
+                        print(
+                            catalog_to_json(
+                                {
+                                    "out": result["out"],
+                                    "bytes": result["bytes"],
+                                    "history": result["history"],
+                                    "history_rows": result["history_rows"],
+                                    "appended": result["appended"],
+                                    "totals": result["snapshot"]["totals"],
+                                }
+                            )
+                        )
+                    else:
+                        print(result["markdown"], end="")
+                    return 0
                 rep = folder_report(db_path, source=args.source, chunk=args.chunk)
                 if args.as_json:
                     print(catalog_to_json(rep))

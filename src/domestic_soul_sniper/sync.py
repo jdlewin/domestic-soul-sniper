@@ -79,6 +79,7 @@ TRAVELLING_SESSION_KEYS = (
     "date",
     "camera",
     "stock",
+    "color_stock",
     "source",
     "source_mode",
     "source_paths",

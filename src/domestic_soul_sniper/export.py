@@ -12,7 +12,7 @@ import yaml
 from .config import UserConfig
 from .meta import strip_sensitive
 from .paths import export_recipe
-from .session import Session, save_session
+from .session import Session, frame_stem, list_jpegs, save_session
 
 
 def _magick(cfg: UserConfig) -> str | None:
@@ -53,6 +53,14 @@ def _resize_long_edge(magick: str, src: Path, dest: Path, long_edge: int, qualit
         raise RuntimeError(f"resize failed: {proc.stderr or proc.stdout}")
 
 
+def _graded_sources(session: Session) -> list[tuple[str, Path]]:
+    """(variant, graded JPEG) pairs from every variant folder, mono first."""
+    pairs: list[tuple[str, Path]] = []
+    for variant, directory in session.variant_dirs("graded").items():
+        pairs.extend((variant, path) for path in list_jpegs(directory))
+    return pairs
+
+
 def run_export(
     cfg: UserConfig,
     session: Session,
@@ -60,16 +68,14 @@ def run_export(
     strip: bool | None = None,
     progress_cb: Callable[[int, int, str], None] | None = None,
 ) -> Session:
-    graded = sorted(session.graded_dir().glob("*.jpg")) + sorted(
-        session.graded_dir().glob("*.JPG")
-    )
+    graded = _graded_sources(session)
     if not graded:
         raise FileNotFoundError("No graded JPEGs — run photo grade first")
 
     # If selects exist, only export graded files that match targets
     targets = {p.stem for p in session.target_raws()}
     if session.select_stems() is not None:
-        graded = [g for g in graded if g.stem in targets]
+        graded = [(v, g) for v, g in graded if frame_stem(g) in targets]
 
     spec = _load_export_spec(pack)
     web_spec = spec.get("web") or {}
@@ -80,10 +86,11 @@ def run_export(
 
     magick = _magick(cfg)
     web_fullres_fallback = False
-    print_dir = session.export_print_dir()
-    web_dir = session.export_web_dir()
-    print_dir.mkdir(parents=True, exist_ok=True)
-    web_dir.mkdir(parents=True, exist_ok=True)
+    variants = list(dict.fromkeys(variant for variant, _ in graded))
+    print_dirs = {v: session.export_print_variant_dir(v) for v in variants}
+    web_dirs = {v: session.export_web_variant_dir(v) for v in variants}
+    for directory in list(print_dirs.values()) + list(web_dirs.values()):
+        directory.mkdir(parents=True, exist_ok=True)
 
     print_outs: list[Path] = []
     web_outs: list[Path] = []
@@ -91,9 +98,10 @@ def run_export(
     total = len(graded) + 1
     if progress_cb:
         progress_cb(0, total, "exporting print and web images")
-    for index, src in enumerate(graded, start=1):
-        print_dest = print_dir / f"{src.stem}_print.jpg"
-        web_dest = web_dir / f"{src.stem}_web.jpg"
+    for index, (variant, src) in enumerate(graded, start=1):
+        stem = frame_stem(src)
+        print_dest = print_dirs[variant] / f"{stem}_print.jpg"
+        web_dest = web_dirs[variant] / f"{stem}_web.jpg"
 
         # print: graded JPEG is already full-res sRGB q95 from RT — copy,
         # don't decompress/re-encode (pure generation loss). Was: magick
@@ -111,20 +119,27 @@ def run_export(
         if progress_cb:
             progress_cb(index, total, "exporting print and web images")
 
+    all_outs = print_outs + web_outs
     if strip:
         strip_sensitive(
             cfg,
-            print_outs + web_outs,
+            all_outs,
             log_path=session.logs_dir() / "export-strip.log",
         )
 
     # Re-apply non-sensitive identity after strip if needed
-    _restamp_identity(cfg, session, print_outs + web_outs)
+    _restamp_identity(cfg, session, all_outs)
     if progress_cb:
         progress_cb(total, total, "finishing export metadata")
 
-    session.counts["export_print"] = len(print_outs)
-    session.counts["export_web"] = len(web_outs)
+    live = session.output_counts()
+    session.counts["export_print"] = live["export_print"]
+    session.counts["export_web"] = live["export_web"]
+    if session.dual_variant():
+        session.counts["export_print_mono"] = live["export_print_mono"]
+        session.counts["export_print_color"] = live["export_print_color"]
+        session.counts["export_web_mono"] = live["export_web_mono"]
+        session.counts["export_web_color"] = live["export_web_color"]
     session.counts["export_web_fullres_fallback"] = int(web_fullres_fallback)
     session.stages.exported = True
     save_session(session)
@@ -155,7 +170,7 @@ def _restamp_identity(cfg: UserConfig, session: Session, files: list[Path]) -> N
     if session.frame_keywords:
         groups: dict[tuple[str, ...], list[Path]] = {}
         for p in files:
-            stem = p.stem.removesuffix("_print").removesuffix("_web")
+            stem = frame_stem(p)
             tags = session.frame_keywords.get(stem)
             if tags is not None:
                 groups.setdefault(tuple(tags), []).append(p)

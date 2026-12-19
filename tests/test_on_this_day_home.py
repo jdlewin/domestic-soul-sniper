@@ -146,6 +146,51 @@ def test_frame_states_are_correct(tmp_path: Path) -> None:
     assert set(home["state_counts"]) == set(FRAME_STATES)
 
 
+def test_dual_variant_export_subfolders_count_as_finished(tmp_path: Path) -> None:
+    """GSD-308: dual sessions export to export/{print,web}/{mono,color}."""
+    fixture = _build_fixture(tmp_path)
+    session = Session(
+        name="dual",
+        date="2004-01-02",
+        path=str(fixture["archive_root"] / "2004" / "2004-01-02-dual"),
+        color_stock="pro-neg-hi",
+    )
+    session.ensure_dirs()
+    save_session(session)
+    # One frame exported only to a color web folder, one only to a mono print
+    # folder: both must still read as finished, with no flat export anywhere.
+    color_web = _write(
+        session.export_web_variant_dir("color") / "2004-01-02T08-00-00_sess_web.jpg"
+    )
+    mono_print = _write(
+        session.export_print_variant_dir("mono")
+        / "2004-01-02T07-44-45_fin_print.jpg"
+    )
+    conn = sqlite3.connect(fixture["db"])
+    conn.execute(
+        "UPDATE files SET session_ref = ? WHERE filename IN (?, ?)",
+        (
+            str(session.root()),
+            "2004-01-02T07-44-45_fin.jpg",
+            "2004-01-02T08-00-00_sess.jpg",
+        ),
+    )
+    conn.commit()
+    conn.close()
+
+    home = _home(fixture)
+    frames = _frames_by_name(home)
+    fin = frames["2004-01-02T07-44-45_fin.jpg"]
+    sess = frames["2004-01-02T08-00-00_sess.jpg"]
+    assert fin["state"] == "finished"
+    assert sess["state"] == "finished"
+    assert fin["export_path"] == str(mono_print.resolve())
+    assert sess["export_path"] == str(color_web.resolve())
+    assert sess["preview"]["kind"] == "export"
+    assert home["state_counts"]["finished"] == 2
+    assert home["state_counts"]["in_session"] == 0
+
+
 def test_preview_availability_reports_local_vs_nas_pull(tmp_path: Path) -> None:
     fixture = _build_fixture(tmp_path)
     frames = _frames_by_name(_home(fixture))

@@ -422,6 +422,69 @@ folder-month of each non-keeper copy. While candidates are still unhashed the
 report also carries `totals.potential_reclaim_*` as a ceiling; only
 `totals.reclaimable_*` is confirmed by sha256.
 
+### Import-time RAW backup to the NAS (GSD-311)
+
+**Two-copy invariant: two copies in two places.** The moment a card import
+finishes, the session's RAWs exist twice: the local session `raw/` folder and
+the canonical NAS tree, mirroring the local layout:
+
+```text
+<nas_archive_root>/YYYY/YYYY-MM-DD-slug/raw/<same file names as raw/>
+# default nas_archive_root == sync_remote_root ==
+# /volume1/Photo Archive/domestic-soul-sniper/sessions
+```
+
+Both import paths do this: `photo import` and sessionizer **copied** sessions.
+Sessionizer **referenced** sessions (backlog, frames stay in place) copy
+nothing, so they are skipped.
+
+```bash
+# normal import already backs up; the output ends with one of:
+#   raw backup: verified -> .../<year>/<session>/raw (N files)
+#   raw backup: PENDING (...) — run 'photo sync push' to finish
+#   raw backup: FAILED (...) — local raws left in place
+photo import /Volumes/CARD/DCIM --name saturday-walk --yes
+
+# status --json exposes raw_backed_up + raw_locations (+ raw_backup status)
+photo status ~/Pictures/archive/2026/2026-12-18-saturday-walk --json
+
+# remove the local raw/ copies once the NAS copy is verified (opt-in, logged)
+photo evict ~/Pictures/archive/2026/2026-12-18-saturday-walk --dry-run
+photo evict ~/Pictures/archive/2026/2026-12-18-saturday-walk
+
+# offline rehearsal: a local folder stands in for the NAS tree
+photo evict <session> --root ./nas-sessions
+```
+
+How it stays safe:
+
+- **Reuses GSD-303.** The push is one rsync per RAW over SSH with `--partial`
+  (resumes per file) and skips files already verified, so a second run moves
+  nothing. `--dry-run` capable. Only the new canonical session tree is written
+  on the NAS — never the card and never a pre-existing NAS folder.
+- **Verified before anything is called backed up.** Every NAS copy is hashed
+  and compared with the sha256 already stored in `session.yaml` (the checksum
+  authority). Any missing or different file fails the backup loudly: the
+  session is marked `failed`, the error goes to `logs/raw-backup.log`, and the
+  local copies stay exactly where they are.
+- **Provenance in `session.yaml`.** `raw_backup` records local + NAS locations
+  (`nas_relative` is `YYYY/YYYY-MM-DD-slug/raw`), `backed_up_at`, `verified`,
+  host/root, and any eviction. Frame resolution accepts the NAS location once
+  the local copy is gone (`Session.frame_locations()`).
+- **Eviction gate.** `photo evict` (and `evict_local_raws`) only removes local
+  `raw/` copies after a verified backup, and re-hashes the NAS copy right
+  before removing anything. It refuses when the NAS is unreachable or a NAS
+  copy is missing or different. Each removal is written to
+  `logs/eviction.log`; the NAS copy is never touched.
+- **Offline at import.** A sleeping NAS does not hang or fail the import (the
+  reachability probe gives up in seconds). The backup is recorded `pending` and
+  visible in `photo status --json` (`raw_backed_up: false`,
+  `raw_backup.pending: true`); a later `photo sync push` finishes it with the
+  same push and verification. It is never silently dropped.
+- Config keys: `nas_archive_root` (empty -> `sync_remote_root`),
+  `nas_archive_local_root` (local stand-in for tests/offline),
+  `raw_backup_enabled` (default `true`).
+
 ### Sessionizer: split a folder into named sessions (GSD-300)
 
 Open `photo web` and click **sessionize** (or go to `/sessionize`). Enter a

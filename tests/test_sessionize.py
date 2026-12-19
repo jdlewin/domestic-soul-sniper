@@ -79,6 +79,7 @@ def _cfg(archive_root: Path, tmp_path: Path) -> UserConfig:
         tools={"exiftool": "fake-exiftool"},
         catalog_path=str(tmp_path / "catalog.db"),
         proxy_root=str(tmp_path / "proxies"),
+        raw_backup_enabled=False,
     )
 
 

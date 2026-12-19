@@ -55,6 +55,7 @@ class Session:
     counts: dict[str, int] = field(default_factory=dict)
     checksums: dict[str, str] = field(default_factory=dict)  # basename -> sha256
     sync: dict[str, Any] = field(default_factory=dict)  # NAS sync state + per-file manifest (GSD-303)
+    raw_backup: dict[str, Any] = field(default_factory=dict)  # NAS RAW backup provenance (GSD-311)
     created_at: str = field(default_factory=lambda: datetime.now().isoformat(timespec="seconds"))
 
     def root(self) -> Path:
@@ -194,6 +195,53 @@ class Session:
             )
         ]
 
+    def frame_locations(self) -> dict[str, dict[str, Any]]:
+        """Per-frame RAW location, the FrameRef input (GSD-311).
+
+        The local copy is preferred while it is present.  After an eviction the
+        verified NAS copy is the accepted location, so frame resolution keeps
+        working with the local ``raw/`` folder gone.
+        """
+        block = self.raw_backup or {}
+        nas_dir = block.get("nas")
+        verified = bool(block.get("verified"))
+        out: dict[str, dict[str, Any]] = {}
+        for raw in self.list_raws():
+            out[raw.stem] = {
+                "local": str(raw),
+                "nas": f"{nas_dir}/{raw.name}" if nas_dir else None,
+                "prefer": "local",
+            }
+        if verified and nas_dir:
+            for name in self.checksums:
+                stem = Path(name).stem
+                if stem not in out:
+                    out[stem] = {
+                        "local": None,
+                        "nas": f"{nas_dir}/{name}",
+                        "prefer": "nas",
+                    }
+        return out
+
+    def frame_raw_source(self, stem_or_name: str) -> dict[str, Any] | None:
+        """One frame's RAW location: local copy first, verified NAS copy after."""
+        name = Path(stem_or_name).name
+        stem = Path(name).stem
+        locs = self.frame_locations()
+        if stem in locs:
+            return locs[stem]
+        for key, entry in locs.items():
+            nas = entry.get("nas")
+            if nas and Path(nas).name == f"{stem}{self.raw_suffix(name)}":
+                return entry
+            if key.endswith(stem) or stem.endswith(key):
+                return entry
+        return None
+
+    @staticmethod
+    def raw_suffix(name: str) -> str:
+        return Path(name).suffix or ".RAF"
+
     def to_dict(self) -> dict[str, Any]:
         d = asdict(self)
         return d
@@ -247,6 +295,7 @@ class Session:
             counts=dict(data.get("counts") or {}),
             checksums=dict(data.get("checksums") or {}),
             sync=dict(data.get("sync") or {}),
+            raw_backup=dict(data.get("raw_backup") or {}),
             created_at=str(data.get("created_at") or datetime.now().isoformat(timespec="seconds")),
         )
 

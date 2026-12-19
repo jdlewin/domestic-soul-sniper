@@ -228,6 +228,27 @@ def build_parser() -> argparse.ArgumentParser:
     sync.add_argument("--json", action="store_true", dest="as_json")
     sync.set_defaults(mode="push")
 
+    evict = sub.add_parser(
+        "evict",
+        help="Remove local raw/ copies after a verified NAS backup (GSD-311)",
+    )
+    evict.add_argument("session", type=Path, help="Session directory")
+    evict.add_argument(
+        "--dry-run", action="store_true", help="Show what would be removed, remove nothing"
+    )
+    evict.add_argument(
+        "--root",
+        default=None,
+        help="Local folder standing in for the NAS tree (offline/testing)",
+    )
+    evict.add_argument("--host", default=None, help="SSH host alias (default: config nas_host)")
+    evict.add_argument(
+        "--remote-root",
+        default=None,
+        help="Canonical NAS RAW tree root (default: config nas_archive_root or sync_remote_root)",
+    )
+    evict.add_argument("--json", action="store_true", dest="as_json")
+
     web = sub.add_parser("web", help="Local visual cull UI (proof grid)")
     web.add_argument("--port", type=int, default=8000, help="Port (default: 8000)")
 
@@ -886,6 +907,23 @@ def main(argv: list[str] | None = None) -> int:
                 f"copied={session.counts.get('imported_copied')} "
                 f"skipped={session.counts.get('imported_skipped')}"
             )
+            backup = session.raw_backup or {}
+            if backup.get("status") == "verified":
+                print(
+                    f"  raw backup: verified -> {backup.get('nas')} "
+                    f"({backup.get('files')} files)"
+                )
+            elif backup.get("status") == "pending":
+                print(
+                    f"  raw backup: PENDING ({backup.get('error')}) — "
+                    "run 'photo sync push' to finish",
+                    file=sys.stderr,
+                )
+            elif backup.get("status") == "failed":
+                print(
+                    f"  raw backup: FAILED ({backup.get('error')}) — local raws left in place",
+                    file=sys.stderr,
+                )
             return 0
 
         if args.command == "web":
@@ -969,6 +1007,27 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 print(format_sync_human(result))
             return 0 if result["ok"] else 1
+
+        if args.command == "evict":
+            from .backup import evict_local_raws
+
+            result = evict_local_raws(
+                session,
+                cfg=cfg,
+                root=args.root,
+                host=args.host,
+                remote_root=args.remote_root,
+                dry_run=bool(args.dry_run),
+            )
+            if args.as_json:
+                print(catalog_to_json(result))
+            else:
+                verb = "would evict" if result["dry_run"] else "evicted"
+                print(
+                    f"{verb}: files={result['files']} bytes={result['bytes']} "
+                    f"log={result.get('log') or '—'}"
+                )
+            return 0
 
         parser.error(f"unknown command {args.command}")
         return 2

@@ -440,6 +440,14 @@ def import_photos(
 
     log_path = session.logs_dir() / "import.log"
     log_path.write_text("\n".join(log_lines) + "\n", encoding="utf-8")
+
+    # GSD-311: push the new RAW copies to the canonical NAS tree right now, so
+    # two copies exist in two places from the moment import finishes.  An
+    # unreachable NAS leaves the backup pending; the import still succeeds.
+    if cfg.raw_backup_enabled:
+        from .backup import backup_raws
+
+        backup_raws(session, cfg=cfg)
     return session
 
 

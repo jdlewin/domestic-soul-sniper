@@ -1,9 +1,15 @@
 """Plex layout spike for finished JPEGs and kept RAWs (GSD-304).
 
 Read-mostly experiment helpers.  Everything this module writes on the NAS
-stays under the control folder:
+stays under a throwaway test root.  Two roots are allowed: the control folder
+tree
 
     /volume1/Photo Archive/domestic-soul-sniper/plex-test/
+
+and the Plex-readable Scratch tree (the default, since Plex service users
+can traverse and read /volume1/Media/Scratch):
+
+    /volume1/Media/Scratch/gsd-304-plex-test/
 
 Two throwaway trees are built there from a handful of read-only sample RAFs
 on the NAS:
@@ -25,6 +31,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import posixpath
 import shlex
 import subprocess
 import tempfile
@@ -33,12 +40,17 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Iterable
+from typing import Any
 
 CONTROL_ROOT = "/volume1/Photo Archive/domestic-soul-sniper"
-DEFAULT_SPIKE_ROOT = CONTROL_ROOT + "/plex-test"
+CONTROL_SPIKE_ROOT = CONTROL_ROOT + "/plex-test"
+SCRATCH_ROOT = "/volume1/Media/Scratch"
+SCRATCH_SPIKE_ROOT = SCRATCH_ROOT + "/gsd-304-plex-test"
+ALLOWED_SPIKE_ROOTS = (CONTROL_SPIKE_ROOT, SCRATCH_SPIKE_ROOT)
+DEFAULT_SPIKE_ROOT = SCRATCH_SPIKE_ROOT
 DEFAULT_PLEX_URL = "http://lewinarchives.local:32400"
 LIB_A_TITLE = "GSD-304 Test A"
 LIB_B_TITLE = "GSD-304 Test B"
@@ -136,19 +148,18 @@ class PlexSpikeError(Exception):
 
 
 def validate_spike_root(root: str) -> str:
-    """Return a normalized root, or refuse anything outside the control folder."""
+    """Return a cleaned root, or refuse anything outside the allowed test roots."""
     if not root:
         raise PlexSpikeError("spike root is empty")
-    norm = root.rstrip("/")
-    if norm in ("", "/", CONTROL_ROOT):
-        raise PlexSpikeError(f"refusing unsafe spike root: {root!r}")
-    if not norm.startswith(CONTROL_ROOT + "/"):
+    if ".." in root.split("/"):
+        raise PlexSpikeError(f"spike root must not climb with '..': {root!r}")
+    norm = posixpath.normpath(root.strip())
+    if norm in ("", "/", ".") or not any(
+        norm == allowed or norm.startswith(allowed + "/")
+        for allowed in ALLOWED_SPIKE_ROOTS
+    ):
         raise PlexSpikeError(
-            f"spike root must live under {CONTROL_ROOT!r}, got {root!r}"
-        )
-    if norm != DEFAULT_SPIKE_ROOT and not norm.startswith(DEFAULT_SPIKE_ROOT + "/"):
-        raise PlexSpikeError(
-            f"spike root must be {DEFAULT_SPIKE_ROOT!r} (or below it), got {root!r}"
+            f"spike root must live under one of {ALLOWED_SPIKE_ROOTS!r}, got {root!r}"
         )
     return norm
 
@@ -587,7 +598,8 @@ def wait_for_scan(
             try:
                 all_xml = client.raw(f"/library/sections/{key}/all")
                 count = int(ET.fromstring(all_xml).attrib.get("size", "0"))
-            except Exception:
+            except (PlexSpikeError, ET.ParseError, ValueError):
+                # A failed count read means "not settled", never zero items.
                 count = -1
             snapshot.append(
                 {
@@ -597,10 +609,7 @@ def wait_for_scan(
                     "scanned_at": sec.get("scannedAt"),
                 }
             )
-            if refreshing != "0":
-                done = False
-                stable[key] = 0
-            elif count != last_counts[key]:
+            if refreshing != "0" or count != last_counts[key]:
                 done = False
                 stable[key] = 0
             else:
@@ -650,7 +659,6 @@ def collect_evidence(
     client: PlexClient,
     *,
     spike_root: str = DEFAULT_SPIKE_ROOT,
-    sample_keys: Iterable[str] | None = None,
 ) -> dict[str, Any]:
     sections = _find_sections_by_title(client.sections(), LIB_A_TITLE) + _find_sections_by_title(
         client.sections(), LIB_B_TITLE
@@ -728,7 +736,6 @@ def _photo_rows(tree: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if node.get("tag") != "Photo":
             continue
         attrs = node.get("attrs", {})
-        parent_titles = []
         rows.append(
             {
                 "title": attrs.get("title"),

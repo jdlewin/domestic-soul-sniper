@@ -677,8 +677,8 @@ def build_parser() -> argparse.ArgumentParser:
     ps_setup.add_argument("--host", default=None, help="SSH host alias (default: config nas_host)")
     ps_setup.add_argument(
         "--root",
-        default="/volume1/Photo Archive/domestic-soul-sniper/plex-test",
-        help="Test tree root inside the NAS control folder",
+        default="/volume1/Media/Scratch/gsd-304-plex-test",
+        help="Throwaway test tree root (Media Scratch or the control folder plex-test)",
     )
     ps_setup.add_argument("--stage-dir", type=Path, default=None)
     ps_setup.add_argument("--manifest", type=Path, default=None)
@@ -691,8 +691,8 @@ def build_parser() -> argparse.ArgumentParser:
     ps_obs.add_argument("--plex-url", default=None)
     ps_obs.add_argument(
         "--root",
-        default="/volume1/Photo Archive/domestic-soul-sniper/plex-test",
-        help="Test tree root inside the NAS control folder",
+        default="/volume1/Media/Scratch/gsd-304-plex-test",
+        help="Throwaway test tree root (Media Scratch or the control folder plex-test)",
     )
     ps_obs.add_argument("--timeout", type=float, default=120.0)
     ps_obs.add_argument("--interval", type=float, default=3.0)
@@ -707,8 +707,8 @@ def build_parser() -> argparse.ArgumentParser:
     ps_clean.add_argument("--plex-url", default=None)
     ps_clean.add_argument(
         "--root",
-        default="/volume1/Photo Archive/domestic-soul-sniper/plex-test",
-        help="Test tree root inside the NAS control folder",
+        default="/volume1/Media/Scratch/gsd-304-plex-test",
+        help="Throwaway test tree root (Media Scratch or the control folder plex-test)",
     )
     ps_clean.add_argument("--report", type=Path, default=None)
     ps_clean.add_argument("--json", action="store_true", dest="as_json")

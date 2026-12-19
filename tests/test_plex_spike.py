@@ -8,12 +8,14 @@ import pytest
 
 from domestic_soul_sniper import plex_spike
 from domestic_soul_sniper.plex_spike import (
+    CONTROL_SPIKE_ROOT,
     DEFAULT_SPIKE_ROOT,
     LIB_A_TITLE,
     LIB_B_TITLE,
+    SAMPLES,
+    SCRATCH_SPIKE_ROOT,
     PlexClient,
     PlexSpikeError,
-    SAMPLES,
     format_cleanup_human,
     format_evidence_human,
     format_setup_human,
@@ -55,22 +57,53 @@ def test_tree_files_a_is_jpeg_only_and_b_adds_raw_alongside() -> None:
         tree_files("C")
 
 
+def test_validate_spike_root_accepts_both_test_roots() -> None:
+    assert DEFAULT_SPIKE_ROOT == SCRATCH_SPIKE_ROOT
+    for root in (SCRATCH_SPIKE_ROOT, CONTROL_SPIKE_ROOT):
+        assert validate_spike_root(root) == root
+        assert validate_spike_root(root + "/") == root
+        assert validate_spike_root(root + "/A") == root + "/A"
+        assert validate_spike_root(root + "//A/") == root + "/A"
+    assert validate_spike_root(SCRATCH_SPIKE_ROOT) == DEFAULT_SPIKE_ROOT
+    assert library_root_for(DEFAULT_SPIKE_ROOT, "A") == DEFAULT_SPIKE_ROOT + "/A"
+
+
 def test_validate_spike_root_only_allows_the_test_tree() -> None:
-    assert validate_spike_root(DEFAULT_SPIKE_ROOT) == DEFAULT_SPIKE_ROOT
-    assert validate_spike_root(DEFAULT_SPIKE_ROOT + "/") == DEFAULT_SPIKE_ROOT
-    assert validate_spike_root(DEFAULT_SPIKE_ROOT + "/A") == DEFAULT_SPIKE_ROOT + "/A"
     for bad in (
         "",
         "/",
         "/volume1/Photo Archive",
         "/volume1/Photo Archive/domestic-soul-sniper",
         "/volume1/Photo Archive/domestic-soul-sniper/catalog",
+        "/volume1/Media/Scratch",
+        "/volume1/Media/Scratch/something-else",
+        "/volume1/Media/Photos/gsd-304-plex-test",
         "/volume1/Family Photos/Unprocessed Photos",
         "/tmp/plex-test",
     ):
         with pytest.raises(PlexSpikeError):
             validate_spike_root(bad)
-    assert library_root_for(DEFAULT_SPIKE_ROOT, "A") == DEFAULT_SPIKE_ROOT + "/A"
+
+
+def test_validate_spike_root_refuses_dot_dot_paths() -> None:
+    for root in (SCRATCH_SPIKE_ROOT, CONTROL_SPIKE_ROOT):
+        for bad in (
+            root + "/..",
+            root + "/../..",
+            root + "/A/../..",
+            root + "/A/../../Photo Archive/domestic-soul-sniper/plex-test",
+            root + "/../../../volume1/Family Photos/Unprocessed Photos",
+            root + "/../../..",
+            root + "/A/../B",
+        ):
+            with pytest.raises(PlexSpikeError):
+                validate_spike_root(bad)
+    # A path that uses dot-dot to reach an allowed root from outside is refused too.
+    with pytest.raises(PlexSpikeError):
+        validate_spike_root(
+            "/volume1/Media/Scratch/other/../../" + SCRATCH_SPIKE_ROOT.lstrip("/")
+        )
+    assert validate_spike_root(SCRATCH_SPIKE_ROOT + "/A/") == SCRATCH_SPIKE_ROOT + "/A"
 
 
 def test_library_root_rejects_unknown_label() -> None:
@@ -82,10 +115,10 @@ def test_parse_sections_keeps_locations() -> None:
     xml = b"""<?xml version="1.0" encoding="UTF-8"?>
 <MediaContainer size="2">
   <Directory key="7" type="photo" title="GSD-304 Test A" agent="tv.plex.agents.none">
-    <Location id="11" path="/volume1/Photo Archive/domestic-soul-sniper/plex-test/A" />
+    <Location id="11" path="/volume1/Media/Scratch/gsd-304-plex-test/A" />
   </Directory>
   <Directory key="8" type="photo" title="GSD-304 Test B" refreshing="1">
-    <Location id="12" path="/volume1/Photo Archive/domestic-soul-sniper/plex-test/B" />
+    <Location id="12" path="/volume1/Media/Scratch/gsd-304-plex-test/B" />
   </Directory>
 </MediaContainer>"""
     sections = parse_sections(xml)

@@ -703,7 +703,19 @@ def build_parser() -> argparse.ArgumentParser:
         "--limit",
         type=int,
         default=None,
-        help="Hash at most N files this run (smoke tests)",
+        help=(
+            "Hash at most N files this run; with --order potential the cutoff "
+            "lands between whole size-groups, so a run may pass N slightly"
+        ),
+    )
+    dupes_hash.add_argument(
+        "--order",
+        choices=("potential", "path"),
+        default="potential",
+        help=(
+            "File order: potential = whole same-size groups, biggest possible "
+            "saving first (default); path = old alphabetical folder walk"
+        ),
     )
     dupes_hash.add_argument("--json", action="store_true", dest="as_json")
 
@@ -816,6 +828,7 @@ def _run_catalog_dupes(args: argparse.Namespace, db_path: Path) -> int:
                 args.batch_size if args.batch_size is not None else HASH_BATCH_SIZE
             ),
             limit=args.limit,
+            order=args.order,
         )
         if args.as_json:
             print(catalog_to_json(result))

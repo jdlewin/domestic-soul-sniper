@@ -2,7 +2,8 @@
 
 The strip block in web.py is transcribed from design/elyx/sessionize-strip.elyx
 because the Elyx CLI has no Intel Mac build. These tests keep the two files
-from drifting apart, and keep the .elyx file free of code components.
+from drifting apart, on names AND values, and keep the .elyx file free of code
+components.
 """
 
 import re
@@ -19,10 +20,16 @@ def _elyx_text() -> str:
     return ELY.read_text(encoding="utf-8")
 
 
-def _elyx_tokens() -> dict[str, list[str]]:
-    groups: dict[str, list[str]] = {}
-    for name, body in re.findall(r"^(\w+)\s*=\s*tokens\s*\{(.*?)^\}", _elyx_text(), re.DOTALL | re.MULTILINE):
-        groups[name] = re.findall(r"^\s*([\w-]+)\s*:", body, re.MULTILINE)
+def _elyx_tokens() -> dict[str, dict[str, str]]:
+    """Token groups with their values: {group: {name: raw value}}."""
+    groups: dict[str, dict[str, str]] = {}
+    for name, body in re.findall(
+        r"^(\w+)\s*=\s*tokens\s*\{(.*?)^\}", _elyx_text(), re.DOTALL | re.MULTILINE
+    ):
+        body = re.sub(r"//[^\n]*", "", body)
+        groups[name] = dict(
+            re.findall(r"^\s*([\w-]+)\s*:\s*([^,\n]+?)\s*,?\s*$", body, re.MULTILINE)
+        )
     return groups
 
 
@@ -30,6 +37,32 @@ def _css_tokens() -> dict[str, str]:
     block = re.search(r":root\{(.*?)\}", SESSIONIZE_PAGE, re.DOTALL)
     assert block, "SESSIONIZE_PAGE has no :root token block"
     return dict(re.findall(r"(--ds-[\w-]+)\s*:\s*([^;]+);", block.group(1)))
+
+
+def _norm_color(value: str) -> str:
+    """Compare colors by value, not spelling: hex, #rrggbbaa, rgb(a)."""
+    v = value.strip().lower()
+    m = re.fullmatch(r"#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})", v)
+    if m:
+        h = m.group(1)
+        if len(h) == 3:
+            h = "".join(c * 2 for c in h)
+        r, g, b = (int(h[i : i + 2], 16) for i in (0, 2, 4))
+        a = round(int(h[6:8], 16) / 255, 2) if len(h) == 8 else 1.0
+        return f"rgba({r},{g},{b},{a:g})"
+    m = re.fullmatch(r"rgba?\(([^)]+)\)", v)
+    if m:
+        parts = [p.strip() for p in m.group(1).split(",")]
+        r, g, b = (str(int(p)) if p.isdigit() else p for p in parts[:3])
+        a = round(float(parts[3]), 2) if len(parts) == 4 else 1.0
+        return f"rgba({r},{g},{b},{a:g})"
+    return v
+
+
+def _norm_value(group: str, value: str) -> str:
+    if group == "colors":
+        return _norm_color(value)
+    return re.sub(r"\s+", "", value.strip().lower())
 
 
 def test_elyx_design_is_layers_only():
@@ -44,12 +77,20 @@ def test_elyx_tokens_match_web_py_custom_properties():
     assert set(elyx) == set(VAR_PREFIXES), f"unexpected token groups: {sorted(elyx)}"
     css = _css_tokens()
     expected = {
-        f"--ds-{VAR_PREFIXES[group]}-{token}" for group, tokens in elyx.items() for token in tokens
+        f"--ds-{VAR_PREFIXES[group]}-{token}": _norm_value(group, value)
+        for group, tokens in elyx.items()
+        for token, value in tokens.items()
     }
-    assert set(css) == expected, (
-        f"design/web.py token drift: missing={sorted(expected - set(css))} "
-        f"extra={sorted(set(css) - expected)}"
-    )
+    actual = {}
+    for name, value in css.items():
+        group = next((g for g, p in VAR_PREFIXES.items() if name.startswith(f"--ds-{p}-")), None)
+        actual[name] = _norm_value(group, value) if group else value.strip().lower()
+    missing = sorted(set(expected) - set(actual))
+    extra = sorted(set(actual) - set(expected))
+    wrong = {k: (expected[k], actual[k]) for k in sorted(set(expected) & set(actual)) if expected[k] != actual[k]}
+    assert not missing, f"design tokens missing from web.py: {missing}"
+    assert not extra, f"web.py tokens not in the design: {extra}"
+    assert not wrong, f"token value drift (design, web.py): {wrong}"
 
 
 def test_every_strip_token_is_used_in_web_py():
@@ -64,6 +105,8 @@ def test_strip_rules_use_the_tokens_not_raw_values():
     want = {
         ".frame{": ("--ds-length-cell-width", "--ds-length-cell-height", "--ds-color-cell-bg"),
         ".gap{": ("--ds-length-gap-width", "--ds-length-cell-height"),
+        ".gap:hover{": ("--ds-color-gap-hover-bg",),
+        ".gap.drop": ("--ds-color-gap-drop-bg",),
         ".marker{": ("--ds-length-marker-width", "--ds-color-marker-cut"),
         ".range-row input{": ("--ds-length-name-box-width", "--ds-color-field-bg"),
     }
@@ -73,3 +116,22 @@ def test_strip_rules_use_the_tokens_not_raw_values():
         for token in tokens:
             assert f"var({token})" in rule, f"{selector} does not use {token}"
         assert not re.search(r"#[0-9a-fA-F]{3,8}\b", rule), f"raw color in {selector}"
+
+
+def test_badge_and_caption_geometry_match_the_design():
+    text = _elyx_text()
+    # Every badge in the design sits at left 4px, top 2px.
+    badges = re.findall(r"badge\d+ = frame \{(.*?)\n\s*\}", text, re.DOTALL)
+    assert badges, "no badge layer in the design"
+    for body in badges:
+        assert re.search(r"left:\s*4px", body), "design badge left is not 4px"
+        assert re.search(r"top:\s*2px", body), "design badge top is not 2px"
+    fno_rule = next(line for line in SESSIONIZE_PAGE.splitlines() if line.startswith(".frame .fno{"))
+    assert "top:2px;left:4px" in fno_rule, f"web.py badge position drifted: {fno_rule}"
+    # Every caption in the design centers its text.
+    captions = re.findall(r"caption\d+ = frame \{(.*?)\n\s*\}", text, re.DOTALL)
+    assert captions, "no caption layer in the design"
+    for body in captions:
+        assert re.search(r"align-items:\s*\.center", body), "design caption is not centered"
+    fdt_rule = next(line for line in SESSIONIZE_PAGE.splitlines() if line.startswith(".frame .fdt{"))
+    assert "text-align:center" in fdt_rule, f"web.py caption alignment drifted: {fdt_rule}"

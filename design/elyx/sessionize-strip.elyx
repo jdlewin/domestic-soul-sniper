@@ -25,7 +25,12 @@ colors = tokens {
   divider-row: #1C1C1C,
   marker-cut: #FFCC80,
   accent-selected: #42A5F5,
-  accent-anchor: #FFF1A8
+  accent-anchor: #FFF1A8,
+  // Interaction states (gap hover, gap drop while dragging a split).
+  // Not drawn in the static sample below, but kept here so page and design
+  // share one value for them.
+  gap-hover-bg: #1C1C1C,
+  gap-drop-bg: #2E4B2E
 }
 
 lengths = tokens {

@@ -8,10 +8,14 @@ on:
   pull_request:
     paths:
       - "design/elyx/**"
+      - "src/domestic_soul_sniper/web.py"
+      - "tests/test_sessionize_design_tokens.py"
       - ".github/workflows/elyx.yml"
   push:
     paths:
       - "design/elyx/**"
+      - "src/domestic_soul_sniper/web.py"
+      - "tests/test_sessionize_design_tokens.py"
       - ".github/workflows/elyx.yml"
   workflow_dispatch:
 

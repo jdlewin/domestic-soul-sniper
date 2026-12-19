@@ -49,7 +49,13 @@ and uploads them as the `elyx-sessionize-strip` artifact.
 Token groups `colors` and `lengths` in the `.elyx` file become the
 `--ds-color-*` and `--ds-length-*` custom properties in the page's `:root`
 block, matching `elyx css --prefix ds`. `tests/test_sessionize_design_tokens.py`
-fails if the two token sets drift apart.
+fails if the two token sets drift apart — names AND values (colors are compared
+after normalizing hex / rgba spelling), and it also checks the badge offset
+(left 4px, top 2px) and centered caption text on both sides.
+
+`gap-hover-bg` and `gap-drop-bg` are interaction states (gap hover, gap drop
+while dragging a split). They are tokens rather than drawn layers in the static
+sample, so the page and the design still share one value for them.
 
 The strip CSS in web.py was transcribed by hand, because the CLI cannot run on
 this Mac. When the Action's exported stylesheet lands, diff it against that

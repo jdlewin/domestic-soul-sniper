@@ -1091,7 +1091,7 @@ button:disabled{opacity:.4;cursor:wait}
    CI job (.github/workflows/elyx.yml) exports the canonical CSS with
    --prefix ds and the same token names, ready to diff against this block. */
 :root{
---ds-color-page-bg:#111111;--ds-color-strip-bg:#080808;--ds-color-cell-bg:#000000;--ds-color-thumb-bg:#151515;--ds-color-badge-bg:rgba(0,0,0,.7);--ds-color-text-primary:#eeeeee;--ds-color-text-muted:#aaaaaa;--ds-color-text-dim:#888888;--ds-color-text-faint:#666666;--ds-color-field-bg:#222222;--ds-color-field-border:#444444;--ds-color-divider-strip:#252525;--ds-color-divider-row:#1c1c1c;--ds-color-marker-cut:#ffcc80;--ds-color-accent-selected:#42a5f5;--ds-color-accent-anchor:#fff1a8;--ds-length-cell-width:118px;--ds-length-cell-height:96px;--ds-length-thumb-height:76px;--ds-length-gap-width:16px;--ds-length-marker-inset:6px;--ds-length-marker-width:5px;--ds-length-rank-width:110px;--ds-length-name-box-width:200px;
+--ds-color-page-bg:#111111;--ds-color-strip-bg:#080808;--ds-color-cell-bg:#000000;--ds-color-thumb-bg:#151515;--ds-color-badge-bg:rgba(0,0,0,.7);--ds-color-text-primary:#eeeeee;--ds-color-text-muted:#aaaaaa;--ds-color-text-dim:#888888;--ds-color-text-faint:#666666;--ds-color-field-bg:#222222;--ds-color-field-border:#444444;--ds-color-divider-strip:#252525;--ds-color-divider-row:#1c1c1c;--ds-color-marker-cut:#ffcc80;--ds-color-accent-selected:#42a5f5;--ds-color-accent-anchor:#fff1a8;--ds-color-gap-hover-bg:#1c1c1c;--ds-color-gap-drop-bg:#2e4b2e;--ds-length-cell-width:118px;--ds-length-cell-height:96px;--ds-length-thumb-height:76px;--ds-length-gap-width:16px;--ds-length-marker-inset:6px;--ds-length-marker-width:5px;--ds-length-rank-width:110px;--ds-length-name-box-width:200px;
 }
 #strip-wrap{padding:12px 16px;background:var(--ds-color-strip-bg);border-bottom:1px solid var(--ds-color-divider-strip)}
 #strip{display:flex;flex-wrap:wrap;align-items:flex-start}
@@ -1100,12 +1100,12 @@ button:disabled{opacity:.4;cursor:wait}
 .frame.anchor{border-color:var(--ds-color-accent-anchor)}
 .frame canvas,.frame img,.frame .noimg{width:100%;height:var(--ds-length-thumb-height);display:block;background:var(--ds-color-thumb-bg);object-fit:cover}
 .frame .noimg{color:var(--ds-color-text-faint);font:10px/1.2 ui-monospace,monospace;object-fit:initial}
-.frame .fno{position:absolute;top:4px;left:6px;font:600 10px/1.2 ui-monospace,monospace;color:var(--ds-color-text-primary);background:var(--ds-color-badge-bg);padding:0 3px}
-.frame .fdt{width:100%;box-sizing:border-box;padding:2px 4px;font:10px/1.2 ui-monospace,monospace;color:var(--ds-color-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.frame .fno{position:absolute;top:2px;left:4px;font:600 10px/1.2 ui-monospace,monospace;color:var(--ds-color-text-primary);background:var(--ds-color-badge-bg);padding:0 3px}
+.frame .fdt{width:100%;box-sizing:border-box;padding:2px 4px;text-align:center;font:10px/1.2 ui-monospace,monospace;color:var(--ds-color-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .gap{width:var(--ds-length-gap-width);height:var(--ds-length-cell-height);position:relative;cursor:copy;flex:0 0 var(--ds-length-gap-width)}
-.gap:hover{background:#1c1c1c}
+.gap:hover{background:var(--ds-color-gap-hover-bg)}
 .marker{position:absolute;top:0;bottom:0;left:var(--ds-length-marker-inset);width:var(--ds-length-marker-width);background:var(--ds-color-marker-cut);border-radius:2px;cursor:grab}
-.gap.drop .marker,.gap.drop{background:#2e4b2e}
+.gap.drop .marker,.gap.drop{background:var(--ds-color-gap-drop-bg)}
 #ranges{padding:12px 16px;background:var(--ds-color-page-bg)}
 .range-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid var(--ds-color-divider-row);font:12px/1.2 ui-monospace,monospace}
 .range-row .ranks{color:var(--ds-color-text-dim);flex:0 0 var(--ds-length-rank-width);width:var(--ds-length-rank-width)}

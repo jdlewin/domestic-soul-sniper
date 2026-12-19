@@ -31,11 +31,22 @@ container runtime or Linux host was reachable from this session either, so the
 GitHub Actions job is the machine that checks, exports and renders. It needs no
 Elyx account and no Pro plan.
 
+## Round 2 fixes (Whistler review)
+
+- Drift test now compares token values, not just names (normalized hex/rgba),
+  plus badge offset and caption centering on both sides.
+- Page matched to design: `.frame .fno` moved to top 2px / left 4px; `.frame
+  .fdt` text centered.
+- Gap hover and gap drop colors promoted to tokens (`gap-hover-bg`,
+  `gap-drop-bg`) instead of raw hex in `web.py`.
+- Workflow paths widened to include `src/domestic_soul_sniper/web.py` and the
+  token test, so a page-only change still runs the Elyx checks.
+
 ## What is verified here, and what is not
 
 Verified on this Mac:
 
-- `pytest -q`: 242 passed (238 before, plus 4 new design/token guards).
+- `pytest -q`: 243 passed (238 before the spike, plus 5 design/token guards).
 - `ruff check src tests`: 42 findings, all pre-existing (same count on `HEAD`).
 - The `.elyx` file is structurally sound: braces balance, 97 declarations, no
   duplicate names, every `children` entry declared in its scope, every token

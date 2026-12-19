@@ -441,7 +441,9 @@ def _nas_stand_in(monkeypatch: pytest.MonkeyPatch, nas: Path, host: str = "nas-t
             return nas / raw[len(REMOTE_ROOT) :].lstrip("/")
         return Path(raw)
 
-    def fake_ssh(host_: str, command: str, *, check: bool = True, input_text=None):
+    def fake_ssh(
+        host_: str, command: str, *, check: bool = True, input_text=None, timeout=None
+    ):
         calls.append(["ssh", host_, command])
         parts = shlex.split(command)
         if parts[:2] == ["python3", "-"]:

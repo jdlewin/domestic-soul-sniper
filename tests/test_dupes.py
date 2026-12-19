@@ -31,6 +31,7 @@ from domestic_soul_sniper.dupes import (
     push_report,
     twin_stem,
 )
+from domestic_soul_sniper.sync import HASH_SSH_TIMEOUT
 
 SOURCE = "Family Photos"
 NAS_ROOT = "/volume1/Family Photos/Unprocessed Photos"
@@ -397,7 +398,7 @@ def test_hash_batches_round_trips(
     seen: list[list[str]] = []
     real_hash_target = sync.hash_target
 
-    def counting_hash(target, remote_dir, rels, *, python="python3"):
+    def counting_hash(target, remote_dir, rels, *, python="python3", timeout=None):
         seen.append(list(rels))
         return real_hash_target(target, remote_dir, rels, python=python)
 
@@ -685,8 +686,10 @@ def _ssh_stand_in(
             return nas_root / raw[len(NAS_ROOT) :].lstrip("/")
         return Path(raw)
 
-    def fake_ssh(host_: str, command: str, *, check: bool = True, input_text=None):
-        calls.append(["ssh", host_, command])
+    def fake_ssh(
+        host_: str, command: str, *, check: bool = True, input_text=None, timeout=None
+    ):
+        calls.append(["ssh", host_, command, str(timeout)])
         parts = shlex.split(command)
         if parts[:2] == ["mkdir", "-p"]:
             return subprocess.CompletedProcess(command, 0, "", "")
@@ -758,10 +761,70 @@ def test_hash_over_ssh_uses_shipped_nas_sync_script_and_quoted_root(
     assert len(hash_calls) == 4
     # The share root with a space stays one quoted argument (plus the folder).
     assert shlex.split(hash_calls[0])[2] == f"{NAS_ROOT}/2016/2016-12"
+    # Hash requests get the longer SSH limit; listing keeps the plain limit.
+    hash_timeouts = {c[3] for c in calls if c[0] == "ssh" and "--hash" in c[2]}
+    assert hash_timeouts == {str(HASH_SSH_TIMEOUT)}
+    assert HASH_SSH_TIMEOUT == 1800
 
     report = duplicate_report(db)
     assert report["totals"]["exact_groups"] == 1
     assert report["totals"]["reclaimable_bytes"] == 100
+
+
+def test_hash_timeout_is_passed_through_and_must_be_positive(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    db, root = _seed_synthetic(tmp_path)
+    seen: list[float | None] = []
+    real_hash_target = sync.hash_target
+
+    def capture(target, remote_dir, rels, *, python="python3", timeout=None):
+        seen.append(timeout)
+        return real_hash_target(target, remote_dir, rels, python=python)
+
+    monkeypatch.setattr(dupes, "hash_target", capture)
+
+    hash_candidates(db, local_root=str(root), python="python3", hash_timeout=4200)
+
+    assert seen and set(seen) == {4200}
+    with pytest.raises(DupesError, match="hash timeout"):
+        hash_candidates(db, local_root=str(root), python="python3", hash_timeout=0)
+
+
+def test_cli_dupes_hash_accepts_hash_timeout(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    db, _ = _seed_synthetic(tmp_path)
+    seen: dict[str, object] = {}
+
+    def fake_hash_candidates(path, **kwargs):
+        seen.update(kwargs)
+        return {}
+
+    monkeypatch.setattr(cli, "hash_candidates", fake_hash_candidates)
+
+    assert (
+        cli.main(
+            [
+                "catalog",
+                "dupes",
+                "hash",
+                "--db",
+                str(db),
+                "--json",
+                "--hash-timeout",
+                "2400",
+            ]
+        )
+        == 0
+    )
+    assert seen["hash_timeout"] == 2400
+    capsys.readouterr()
+
+    assert cli.main(["catalog", "dupes", "hash", "--db", str(db), "--json"]) == 0
+    assert seen["hash_timeout"] == HASH_SSH_TIMEOUT
 
 
 def test_report_push_over_ssh_writes_control_folder(

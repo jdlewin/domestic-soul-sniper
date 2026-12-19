@@ -333,7 +333,9 @@ def test_remote_push_and_pull_use_ssh_rsync(
         assert raw.startswith(remote_root), raw
         return nas / raw[len(remote_root):].lstrip("/")
 
-    def fake_ssh(h: str, cmd: str, *, check: bool = True) -> subprocess.CompletedProcess[str]:
+    def fake_ssh(
+        h: str, cmd: str, *, check: bool = True, timeout=None
+    ) -> subprocess.CompletedProcess[str]:
         calls.append(("ssh", h, cmd))
         parts = shlex.split(cmd)
         if parts[0] == "test":

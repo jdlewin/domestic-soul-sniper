@@ -621,12 +621,18 @@ def restore_snapshot(
     }
 
 
+#: Default wall-clock limit for one SSH command, in seconds.  Callers that
+#: read big files (the dupes hash pass) pass a longer limit.
+SSH_RUN_TIMEOUT = 300
+
+
 def _ssh_run(
     host: str,
     remote_command: str,
     *,
     check: bool = True,
     input_text: str | None = None,
+    timeout: float = SSH_RUN_TIMEOUT,
 ) -> subprocess.CompletedProcess[str]:
     cmd = ["ssh", *_SSH_OPTIONS, host, remote_command]
     try:
@@ -637,7 +643,7 @@ def _ssh_run(
             text=True,
             encoding="utf-8",
             errors="replace",
-            timeout=300,
+            timeout=timeout,
             check=False,
         )
     except (OSError, subprocess.SubprocessError) as exc:

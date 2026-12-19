@@ -35,6 +35,7 @@ from .catalog import to_json as catalog_to_json
 from .config import UserConfig, load_config, require_config, run_setup
 from .dupes import (
     HASH_BATCH_SIZE,
+    HASH_SSH_TIMEOUT,
     duplicate_report,
     find_candidates,
     format_candidates_human,
@@ -717,6 +718,15 @@ def build_parser() -> argparse.ArgumentParser:
             "saving first (default); path = old alphabetical folder walk"
         ),
     )
+    dupes_hash.add_argument(
+        "--hash-timeout",
+        type=float,
+        default=None,
+        help=(
+            "Seconds one hash request may take over SSH (default: 1800; raise "
+            "it for folders holding several multi-GB files)"
+        ),
+    )
     dupes_hash.add_argument("--json", action="store_true", dest="as_json")
 
     dupes_rep = dupes_sub.add_parser(
@@ -829,6 +839,11 @@ def _run_catalog_dupes(args: argparse.Namespace, db_path: Path) -> int:
             ),
             limit=args.limit,
             order=args.order,
+            hash_timeout=(
+                args.hash_timeout
+                if args.hash_timeout is not None
+                else HASH_SSH_TIMEOUT
+            ),
         )
         if args.as_json:
             print(catalog_to_json(result))

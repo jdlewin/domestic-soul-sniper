@@ -239,8 +239,19 @@ def list_target(
     return out
 
 
+#: Seconds one remote ``--hash`` request may take.  The old 300s SSH limit
+#: cut a folder holding two 12 GB videos off at five minutes and dropped the
+#: fingerprints the NAS had already computed.  Callers can raise it per run.
+HASH_SSH_TIMEOUT = 1800
+
+
 def hash_target(
-    target: Target, remote_dir: str, rels: list[str], *, python: str = "python3"
+    target: Target,
+    remote_dir: str,
+    rels: list[str],
+    *,
+    python: str = "python3",
+    timeout: float = HASH_SSH_TIMEOUT,
 ) -> dict[str, str]:
     """sha256 for the given relative paths on the other side (one round trip)."""
     if not rels:
@@ -256,7 +267,9 @@ def hash_target(
     assert target.host is not None
     quoted = " ".join(shlex.quote(rel) for rel in rels)
     command = f"{shlex.quote(python)} - {shlex.quote(remote_dir)} --hash {quoted}"
-    proc = _ssh_run(target.host, command, check=False, input_text=_nas_script())
+    proc = _ssh_run(
+        target.host, command, check=False, input_text=_nas_script(), timeout=timeout
+    )
     if proc.returncode != 0:
         detail = (proc.stderr or proc.stdout or "").strip().splitlines()
         reason = detail[-1] if detail else f"exit {proc.returncode}"

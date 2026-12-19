@@ -51,7 +51,13 @@ from .config import UserConfig, load_config
 from .paths import DEFAULT_DUPES_REMOTE_ROOT
 from .remote_scan import resolve_host, resolve_python
 from .snapshot import SnapshotError, _rsync, _ssh_run
-from .sync import SyncError, Target, hash_target, list_target
+from .sync import (
+    HASH_SSH_TIMEOUT,
+    SyncError,
+    Target,
+    hash_target,
+    list_target,
+)
 
 #: Files per remote ``--hash`` round trip.  Small enough that the remote
 #: command line stays short, big enough that a folder is not chatty.
@@ -324,6 +330,7 @@ def hash_candidates(
     batch_size: int = HASH_BATCH_SIZE,
     limit: int | None = None,
     order: str = "potential",
+    hash_timeout: float = HASH_SSH_TIMEOUT,
 ) -> dict[str, Any]:
     """Stream-hash candidate files and store sha256 + hashed_at in the catalog.
 
@@ -344,6 +351,8 @@ def hash_candidates(
         raise DupesError(
             f"unknown order {order!r}; choose from {', '.join(HASH_ORDER_MODES)}"
         )
+    if hash_timeout <= 0:
+        raise DupesError("hash timeout must be greater than zero seconds")
     month_param = normalize_month(month)
     db_path = Path(path).expanduser() if path is not None else default_catalog_path()
     _, version, _ = _inspect(db_path)
@@ -509,7 +518,11 @@ def hash_candidates(
                     names = [name for name, _ in batch]
                     try:
                         digests = hash_target(
-                            target, remote_dir, names, python=python_bin
+                            target,
+                            remote_dir,
+                            names,
+                            python=python_bin,
+                            timeout=hash_timeout,
                         )
                     except SyncError as exc:
                         raise DupesError(str(exc)) from exc

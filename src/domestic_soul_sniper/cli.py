@@ -309,6 +309,60 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sframes.add_argument("--json", action="store_true", dest="as_json")
 
+    watch = sub.add_parser(
+        "watch-cards",
+        help="Open the sessionizer when a card is inserted (GSD-310)",
+    )
+    watch.add_argument(
+        "path",
+        nargs="?",
+        type=Path,
+        default=None,
+        help="Mounted card folder to check (omit with --watch)",
+    )
+    watch.add_argument(
+        "--watch",
+        action="store_true",
+        help="Poll mount roots (/Volumes, /run/media/<user>) for new cards",
+    )
+    watch.add_argument(
+        "--port",
+        type=int,
+        default=8000,
+        help="photo web port (default: 8000)",
+    )
+    watch.add_argument(
+        "--state-dir",
+        type=Path,
+        default=None,
+        help="Watcher state folder (default: ~/.local/share/domestic-soul-sniper/cards)",
+    )
+    watch.add_argument(
+        "--no-open",
+        action="store_true",
+        help="Do not open a browser; print the URL or one-line command",
+    )
+    watch.add_argument(
+        "--poll-seconds",
+        type=float,
+        default=2.0,
+        help="Poll interval for --watch (default: 2)",
+    )
+    watch.add_argument(
+        "--root",
+        action="append",
+        type=Path,
+        default=None,
+        help="Mount root to watch with --watch (repeatable)",
+    )
+    watch.add_argument(
+        "--max-polls",
+        type=int,
+        default=None,
+        help="Stop --watch after N polls (testing)",
+    )
+    watch.add_argument("--json", action="store_true", dest="as_json")
+
     catalog = sub.add_parser("catalog", help="Cross-library photo catalog (SQLite)")
     catalog_sub = catalog.add_subparsers(dest="catalog_command", required=True)
 
@@ -1190,6 +1244,40 @@ def main(argv: list[str] | None = None) -> int:
                 print(sessionize.to_json(payload))
             else:
                 print(sessionize.format_frames_human(payload))
+            return 0
+
+        if args.command == "watch-cards":
+            from . import watch_cards as watch_mod
+
+            if args.watch:
+                def _emit(res: dict) -> None:
+                    if args.as_json:
+                        print(json.dumps(res, indent=2))
+                    elif res.get("message"):
+                        print(res["message"], flush=True)
+
+                watch_mod.watch_roots(
+                    roots=args.root,
+                    port=int(args.port),
+                    state_dir=args.state_dir,
+                    poll_seconds=args.poll_seconds,
+                    open_browser=not bool(args.no_open),
+                    max_polls=args.max_polls,
+                    on_event=_emit,
+                )
+                return 0
+            if args.path is None:
+                parser.error("watch-cards needs a mount path or --watch")
+            result = watch_mod.watch_cards(
+                args.path,
+                port=int(args.port),
+                state_dir=args.state_dir,
+                open_browser=not bool(args.no_open),
+            )
+            if args.as_json:
+                print(json.dumps(result, indent=2))
+            elif result.get("message"):
+                print(result["message"])
             return 0
 
         try:

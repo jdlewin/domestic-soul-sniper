@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from .backup import backup_locations, backup_state
 from .session import Session
 from .sync import sync_state
 
@@ -51,6 +52,9 @@ def build_status(session: Session) -> dict[str, Any]:
         },
         "selects_active": selects is not None,
         "sync": sync_state(session),
+        "raw_backed_up": bool((session.raw_backup or {}).get("verified")),
+        "raw_locations": backup_locations(session),
+        "raw_backup": backup_state(session),
     }
 
 
@@ -74,6 +78,17 @@ def format_human(status: dict[str, Any]) -> str:
         lines.append(f"keywords: {', '.join(status['keywords'])}")
     if status.get("selects_active"):
         lines.append(f"selects:  active ({status['counts'].get('selects')} entries)")
+    backup = status.get("raw_backup") or {}
+    if status.get("raw_backed_up"):
+        lines.append(
+            f"raw backup: verified {backup.get('backed_up_at') or '—'} -> "
+            f"{backup.get('nas') or '—'}"
+        )
+    elif backup.get("status") in ("pending", "failed"):
+        lines.append(
+            f"raw backup: {backup.get('status')} ({backup.get('error') or '—'}) — "
+            "run 'photo sync push' to finish"
+        )
     return "\n".join(lines)
 
 

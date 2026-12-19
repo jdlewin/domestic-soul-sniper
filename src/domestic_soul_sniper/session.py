@@ -37,6 +37,8 @@ class Session:
     camera: str = "X-E3"
     stock: str = "acros"
     source: str = ""
+    source_mode: str = "copied"  # "copied" (new shoot) or "referenced" (backlog, in place)
+    source_paths: dict[str, str] = field(default_factory=dict)  # stem -> absolute original
     keywords: list[str] = field(default_factory=list)
     gps: str | None = None  # "lat,lon" or None
     strip_gps: bool = False
@@ -53,6 +55,7 @@ class Session:
     counts: dict[str, int] = field(default_factory=dict)
     checksums: dict[str, str] = field(default_factory=dict)  # basename -> sha256
     sync: dict[str, Any] = field(default_factory=dict)  # NAS sync state + per-file manifest (GSD-303)
+    raw_backup: dict[str, Any] = field(default_factory=dict)  # NAS RAW backup provenance (GSD-311)
     created_at: str = field(default_factory=lambda: datetime.now().isoformat(timespec="seconds"))
 
     def root(self) -> Path:
@@ -96,6 +99,12 @@ class Session:
             d.mkdir(parents=True, exist_ok=True)
 
     def list_raws(self) -> list[Path]:
+        if self.source_mode == "referenced":
+            # Backlog session: frames stay where they are (read-only originals).
+            paths = [Path(p) for p in self.source_paths.values()]
+            return sorted(
+                (p for p in paths if p.is_file()), key=lambda p: p.name.lower()
+            )
         files = sorted(self.raw_dir().glob("*.RAF")) + sorted(self.raw_dir().glob("*.raf"))
         # de-dupe case
         seen: set[str] = set()
@@ -186,6 +195,53 @@ class Session:
             )
         ]
 
+    def frame_locations(self) -> dict[str, dict[str, Any]]:
+        """Per-frame RAW location, the FrameRef input (GSD-311).
+
+        The local copy is preferred while it is present.  After an eviction the
+        verified NAS copy is the accepted location, so frame resolution keeps
+        working with the local ``raw/`` folder gone.
+        """
+        block = self.raw_backup or {}
+        nas_dir = block.get("nas")
+        verified = bool(block.get("verified"))
+        out: dict[str, dict[str, Any]] = {}
+        for raw in self.list_raws():
+            out[raw.stem] = {
+                "local": str(raw),
+                "nas": f"{nas_dir}/{raw.name}" if nas_dir else None,
+                "prefer": "local",
+            }
+        if verified and nas_dir:
+            for name in self.checksums:
+                stem = Path(name).stem
+                if stem not in out:
+                    out[stem] = {
+                        "local": None,
+                        "nas": f"{nas_dir}/{name}",
+                        "prefer": "nas",
+                    }
+        return out
+
+    def frame_raw_source(self, stem_or_name: str) -> dict[str, Any] | None:
+        """One frame's RAW location: local copy first, verified NAS copy after."""
+        name = Path(stem_or_name).name
+        stem = Path(name).stem
+        locs = self.frame_locations()
+        if stem in locs:
+            return locs[stem]
+        for key, entry in locs.items():
+            nas = entry.get("nas")
+            if nas and Path(nas).name == f"{stem}{self.raw_suffix(name)}":
+                return entry
+            if key.endswith(stem) or stem.endswith(key):
+                return entry
+        return None
+
+    @staticmethod
+    def raw_suffix(name: str) -> str:
+        return Path(name).suffix or ".RAF"
+
     def to_dict(self) -> dict[str, Any]:
         d = asdict(self)
         return d
@@ -200,6 +256,11 @@ class Session:
             meta_applied=bool(stages_data.get("meta_applied")),
             exported=bool(stages_data.get("exported")),
         )
+        source_mode = str(data.get("source_mode") or "copied")
+        if source_mode not in ("copied", "referenced"):
+            raise ValueError(
+                f"unknown source_mode {source_mode!r}; want 'copied' or 'referenced'"
+            )
         return cls(
             name=str(data["name"]),
             date=str(data["date"]),
@@ -207,6 +268,10 @@ class Session:
             camera=str(data.get("camera") or "X-E3"),
             stock=str(data.get("stock") or "acros"),
             source=str(data.get("source") or ""),
+            source_mode=source_mode,
+            source_paths={
+                str(k): str(v) for k, v in (data.get("source_paths") or {}).items()
+            },
             keywords=list(data.get("keywords") or []),
             gps=data.get("gps"),
             strip_gps=bool(data.get("strip_gps") or False),
@@ -230,6 +295,7 @@ class Session:
             counts=dict(data.get("counts") or {}),
             checksums=dict(data.get("checksums") or {}),
             sync=dict(data.get("sync") or {}),
+            raw_backup=dict(data.get("raw_backup") or {}),
             created_at=str(data.get("created_at") or datetime.now().isoformat(timespec="seconds")),
         )
 

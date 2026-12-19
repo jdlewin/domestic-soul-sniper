@@ -47,6 +47,7 @@ def test_import_worker_uses_daily_inbox_and_defers_proofs(
         archive_root=str(tmp_path / "archive"),
         default_stock="acros",
         tools={},
+        raw_backup_enabled=False,
     )
 
     web._do_import_job(cfg, str(source), str(source), None, None, None)
@@ -88,6 +89,7 @@ def test_daily_inbox_reimport_preserves_existing_work(
         archive_root=str(tmp_path / "archive"),
         default_stock="acros",
         tools={"exiftool": "fake-exiftool"},
+        raw_backup_enabled=False,
     )
 
     first = import_card.import_photos(

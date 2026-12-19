@@ -38,6 +38,14 @@ class UserConfig:
     snapshot_remote_root: str = DEFAULT_SNAPSHOT_REMOTE_ROOT
     sync_remote_root: str = DEFAULT_SYNC_REMOTE_ROOT
     dupes_remote_root: str = DEFAULT_DUPES_REMOTE_ROOT
+    # Canonical NAS tree for import-time RAW backups (GSD-311):
+    # <nas_archive_root>/YYYY/YYYY-MM-DD-slug/raw/.  Empty -> sync_remote_root.
+    nas_archive_root: str = ""
+    # Local stand-in folder for that tree (tests / offline rehearsal).  When
+    # set, backups and eviction checks use it instead of SSH to nas_host.
+    nas_archive_local_root: str = ""
+    # Push imported RAW copies to the NAS at the end of import (two-copy rule).
+    raw_backup_enabled: bool = True
 
     def archive_path(self) -> Path:
         return Path(self.archive_root).expanduser().resolve()
@@ -45,6 +53,19 @@ class UserConfig:
 
 def _which(name: str) -> str | None:
     return shutil.which(name)
+
+
+def _as_bool(value: Any, default: bool) -> bool:
+    if value is None:
+        return default
+    if isinstance(value, bool):
+        return value
+    text = str(value).strip().lower()
+    if text in ("1", "true", "yes", "on"):
+        return True
+    if text in ("0", "false", "no", "off"):
+        return False
+    return default
 
 
 def detect_tools() -> dict[str, str]:
@@ -80,6 +101,9 @@ def load_config(path: Path = CONFIG_PATH) -> UserConfig | None:
         dupes_remote_root=str(
             data.get("dupes_remote_root") or DEFAULT_DUPES_REMOTE_ROOT
         ),
+        nas_archive_root=str(data.get("nas_archive_root") or ""),
+        nas_archive_local_root=str(data.get("nas_archive_local_root") or ""),
+        raw_backup_enabled=_as_bool(data.get("raw_backup_enabled"), True),
     )
 
 
@@ -139,6 +163,9 @@ def run_setup(force: bool = False) -> UserConfig:
         snapshot_remote_root=base.snapshot_remote_root,
         sync_remote_root=base.sync_remote_root,
         dupes_remote_root=base.dupes_remote_root,
+        nas_archive_root=base.nas_archive_root,
+        nas_archive_local_root=base.nas_archive_local_root,
+        raw_backup_enabled=base.raw_backup_enabled,
     )
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     cfg.archive_path().mkdir(parents=True, exist_ok=True)

@@ -39,6 +39,7 @@ def _cfg(archive_root: Path) -> UserConfig:
         archive_root=str(archive_root),
         default_stock="acros",
         tools={"exiftool": "fake-exiftool"},
+        raw_backup_enabled=False,
     )
 
 

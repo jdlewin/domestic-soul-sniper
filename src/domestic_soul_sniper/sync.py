@@ -80,6 +80,8 @@ TRAVELLING_SESSION_KEYS = (
     "camera",
     "stock",
     "source",
+    "source_mode",
+    "source_paths",
     "keywords",
     "gps",
     "strip_gps",
@@ -95,6 +97,7 @@ TRAVELLING_SESSION_KEYS = (
     "stages",
     "counts",
     "checksums",
+    "raw_backup",
     "created_at",
 )
 
@@ -377,6 +380,19 @@ def _set_base(
     }
 
 
+def _backup_summary(result: dict[str, Any]) -> dict[str, Any]:
+    """Small shape of an import-time RAW backup result for sync output (GSD-311)."""
+    return {
+        "status": result.get("status"),
+        "pending": result.get("status") == "pending",
+        "ok": bool(result.get("ok")),
+        "pushed": len(result.get("pushed") or []),
+        "skipped": int(result.get("skipped") or 0),
+        "verified": int(result.get("verified") or 0),
+        "error": result.get("error"),
+    }
+
+
 def _append_log(session: Session, result: dict[str, Any]) -> None:
     lines = [f"[{_now_iso()}] sync {result['mode']} host={result['remote_path']}"]
     for act in result["actions"]:
@@ -416,6 +432,11 @@ def sync_session(
     """Plan and run one sync of ``session``.  Returns a result dict."""
     if mode not in (PUSH, PULL):
         raise SyncError(f"unknown sync mode {mode!r} (use push or pull)")
+    if session.source_mode == "referenced":
+        raise SyncError(
+            "referenced session: its frames are the originals on this machine, "
+            "so there is nothing to sync; make a copied session to move it"
+        )
 
     cfg = cfg or load_config() or UserConfig()
     if root is not None:
@@ -430,6 +451,31 @@ def sync_session(
     local_root = session.root()
     pull_root = Path(cache).expanduser().resolve() if cache else local_root
     remote_dir = target.session_dir(session)
+
+    # GSD-311: an import-time RAW backup that could not reach the NAS left
+    # itself marked pending (or failed).  A push finishes it here with the
+    # same rsync + sha256 verification; a pending backup is never dropped.
+    pending_backup = mode == PUSH and (session.raw_backup or {}).get("status") in (
+        "pending",
+        "failed",
+    )
+    backup_result: dict[str, Any] | None = None
+    if pending_backup and not dry_run:
+        from .backup import complete_pending_backup
+
+        backup_result = complete_pending_backup(session, target=target, python=python)
+    backup_summary: dict[str, Any] | None = None
+    if backup_result is not None:
+        backup_summary = _backup_summary(backup_result)
+    elif pending_backup:
+        backup_summary = {
+            "status": (session.raw_backup or {}).get("status"),
+            "pending": True,
+            "dry_run": dry_run,
+            "pushed": 0,
+            "verified": 0,
+            "error": (session.raw_backup or {}).get("error"),
+        }
 
     manifest: dict[str, dict[str, Any]] = {
         str(k): dict(v)
@@ -642,6 +688,7 @@ def sync_session(
         "errors": [],
         "verified": 0,
         "ok": not conflicts,
+        "raw_backup": backup_summary,
     }
     if dry_run:
         result["pushed"] = list(to_push)
@@ -661,6 +708,13 @@ def sync_session(
     pulled: list[str] = []
     errors: list[dict[str, str]] = []
     verified = 0
+    if backup_result is not None and backup_result.get("status") == "failed":
+        errors.append(
+            {
+                "path": "raw/",
+                "detail": str(backup_result.get("error") or "raw backup failed"),
+            }
+        )
 
     # ---------- push ----------
     if to_push:
@@ -877,6 +931,15 @@ def format_sync_human(result: dict[str, Any]) -> str:
             "conflicts (left untouched, both sides changed since the last sync): "
             + ", ".join(result["conflicts"])
         )
+    backup = result.get("raw_backup")
+    if backup:
+        text = f"raw backup: {backup.get('status')} (pushed={backup.get('pushed', 0)}"
+        if backup.get("verified"):
+            text += f" verified={backup['verified']}"
+        text += ")"
+        if backup.get("error"):
+            text += f" — {backup['error']}"
+        lines.append(text)
     if result.get("dry_run"):
         lines.append("dry run: nothing was written")
     return "\n".join(lines)

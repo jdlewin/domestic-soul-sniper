@@ -176,6 +176,7 @@ input{background:#222;color:#eee;border:1px solid #444;border-radius:6px;padding
 <button id="b-sidebar-toggle" aria-label="collapse shoots sidebar">☰ shoots</button>
 <a href="/today" title="On This Day: everything captured on today's month-day across years" style="color:#9ccc9c;font-size:13px">on this day</a>
 <a href="/strip" title="neighbor-day date triangulation strip" style="color:#9ccc9c;font-size:13px">date strip</a>
+<a href="/sessionize" title="split a folder into named sessions" style="color:#9ccc9c;font-size:13px">sessionize</a>
 <nav id="mode-nav" aria-label="workflow mode">
 <button class="mode-tab active" data-mode="proofs">proofs</button>
 <button class="mode-tab" data-mode="grading">grading</button>
@@ -1051,6 +1052,216 @@ load(initial||mdFromInput(picker.value));
 """
 
 
+SESSIONIZE_PAGE = """<!doctype html>
+<html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sessionize</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#111;color:#eee;margin:0}
+header{padding:10px 16px;background:#1a1a1a;display:flex;gap:12px;align-items:center;border-bottom:1px solid #333;flex-wrap:wrap}
+a{color:#9ccc9c}
+select,button,input{background:#222;color:#eee;border:1px solid #444;border-radius:6px;padding:6px 10px;font-size:14px}
+button{cursor:pointer}button:hover{background:#333}
+button.primary{color:#b9e4b9;border-color:#4f8b4f;background:#183018;font-weight:700}
+button:disabled{opacity:.4;cursor:wait}
+#status{color:#aaa;font-size:12px}
+#selinfo{color:#90caf9;font-size:12px}
+#strip-wrap{padding:12px 16px;background:#080808;border-bottom:1px solid #252525}
+#strip{display:flex;flex-wrap:wrap;align-items:stretch}
+.frame{width:118px;border:2px solid transparent;background:#000;cursor:pointer;position:relative}
+.frame.selected{border-color:#42a5f5}
+.frame.anchor{border-color:#fff1a8}
+.frame canvas,.frame .noimg{width:114px;height:76px;display:block;background:#151515}
+.frame .noimg{color:#666;font:10px ui-monospace,monospace;display:flex;align-items:center;justify-content:center}
+.frame .fno{position:absolute;top:2px;left:4px;font:600 10px ui-monospace,monospace;background:rgba(0,0,0,.7);padding:0 3px}
+.frame .fdt{font:10px ui-monospace,monospace;color:#aaa;padding:2px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gap{width:16px;position:relative;cursor:copy;flex:0 0 16px}
+.gap:hover{background:#1c1c1c}
+.marker{position:absolute;top:0;bottom:0;left:6px;width:5px;background:#ffcc80;border-radius:2px;cursor:grab}
+.gap.drop .marker,.gap.drop{background:#2e4b2e}
+#ranges{padding:12px 16px}
+.range-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid #1c1c1c;font:12px ui-monospace,monospace}
+.range-row .ranks{color:#888;min-width:110px}
+.range-row .rmeta{color:#aaa}
+.range-row input{font:13px system-ui,sans-serif;min-width:180px}
+#job{color:#ffcc80;font-size:12px}
+#help{font:11px ui-monospace,monospace;color:#777;padding:0 16px 12px}
+</style></head><body>
+<header>
+<strong>sessionize</strong>
+<a href="/">cull UI</a>
+<a href="/today">on this day</a>
+<a href="/strip">date strip</a>
+<label>folder <input id="parent" size="52" placeholder="parent folder with RAFs"></label>
+<button id="b-load">load</button>
+<label>mode <select id="mode">
+<option value="copied">copied (new shoot: copy + verify)</option>
+<option value="referenced">referenced (backlog: keep files in place)</option>
+</select></label>
+<button id="b-confirm" class="primary" disabled>confirm — create sessions</button>
+<span id="status"></span>
+<span id="job"></span>
+</header>
+<header style="background:#141414;font-size:12px">
+<span id="selinfo">click a photo, shift-click to select a range</span>
+<button id="b-split-before">split before selection</button>
+<button id="b-split-after">split after selection</button>
+<button id="b-remove-marker">remove marker at selection start</button>
+</header>
+<div id="strip-wrap"><div id="strip"></div></div>
+<div id="ranges"></div>
+<div id="help">Click a photo to anchor, shift-click to select a range. Click a gap to add a split marker; click the orange marker or drag it to another gap. Rename each range below, then confirm.</div>
+<script>
+let PARENT='', FRAMES=[], CUTS=new Set([0]), NAMES={}, ANCHOR=null, SEL_START=0, SEL_END=0;
+let MODE='copied', JOBKEY=null, POLL=null, DRAG_CUT=null;
+const DEFAULT_NAMES=['alpha','bravo','charlie','delta','echo','foxtrot','golf','hotel','india','juliet','kilo','lima','mike','november','oscar','papa'];
+function esc(v){return String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));}
+async function api(u,o){const r=await fetch(u,o);if(!r.ok)throw new Error(await r.text());return r.json();}
+function setStatus(t){document.getElementById('status').textContent=t;}
+function setJob(t){document.getElementById('job').textContent=t;}
+function defaultName(i){return i<DEFAULT_NAMES.length?DEFAULT_NAMES[i]:'range-'+(i+1);}
+function cutList(){return [...CUTS].filter(c=>c>0&&c<FRAMES.length).concat([0]).sort((a,b)=>a-b);}
+function ranges(){
+  const cuts=cutList();const out=[];
+  for(let i=0;i<cuts.length;i++){
+    const start=cuts[i], end=(i+1<cuts.length?cuts[i+1]:FRAMES.length)-1;
+    if(end<start)continue;
+    out.push({start,end});
+  }
+  return out;
+}
+function ensureNames(){
+  const starts=new Set(ranges().map(r=>r.start));
+  const next={};
+  let n=0;
+  for(const s of [...starts].sort((a,b)=>a-b)){
+    next[s]=NAMES[s]||defaultName(n);n++;
+  }
+  NAMES=next;
+}
+function thumbUrl(f){return '/api/sessionize/thumb?path='+encodeURIComponent(PARENT)+'&rel='+encodeURIComponent(f.relative_path);}
+function renderStrip(){
+  const box=document.getElementById('strip');
+  const cells=[];
+  FRAMES.forEach((f,i)=>{
+    const sel=(i>=SEL_START&&i<=SEL_END&&ANCHOR!==null)?' selected':'';
+    const anc=(ANCHOR===i)?' anchor':'';
+    cells.push(`<div class="frame${sel}${anc}" data-n="${i}" title="${esc(f.relative_path)} · ${esc(f.dt)}">
+      <span class="fno">${i+1}</span>
+      <img src="${thumbUrl(f)}" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'noimg',textContent:'no preview'}))">
+      <div class="fdt">${esc(f.dt.replace('T',' '))}</div>
+    </div>`);
+    if(i<FRAMES.length-1){
+      const cut=CUTS.has(i+1);
+      cells.push(`<div class="gap${cut?' cut':''}" data-gap="${i+1}">${cut?'<span class="marker" draggable="true" title="drag or click to remove this split"></span>':''}</div>`);
+    }
+  });
+  box.innerHTML=cells.join('');
+  box.querySelectorAll('.frame').forEach(el=>{
+    el.onclick=e=>{
+      const n=+el.dataset.n;
+      if(e.shiftKey&&ANCHOR!==null){SEL_START=Math.min(ANCHOR,n);SEL_END=Math.max(ANCHOR,n);}
+      else{ANCHOR=n;SEL_START=n;SEL_END=n;}
+      render();
+    };
+  });
+  box.querySelectorAll('.gap').forEach(el=>{
+    const gap=+el.dataset.gap;
+    el.onclick=e=>{
+      if(e.target.classList.contains('marker'))return;
+      if(CUTS.has(gap))CUTS.delete(gap);else CUTS.add(gap);
+      ensureNames();render();
+    };
+    el.ondragover=e=>{e.preventDefault();el.classList.add('drop');};
+    el.ondragleave=()=>el.classList.remove('drop');
+    el.ondrop=e=>{
+      e.preventDefault();el.classList.remove('drop');
+      if(DRAG_CUT!==null&&DRAG_CUT!==gap){CUTS.delete(DRAG_CUT);CUTS.add(gap);ensureNames();render();}
+      DRAG_CUT=null;
+    };
+    const marker=el.querySelector('.marker');
+    if(marker){
+      marker.ondragstart=e=>{DRAG_CUT=gap;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',String(gap));};
+      marker.onclick=e=>{e.stopPropagation();CUTS.delete(gap);ensureNames();render();};
+    }
+  });
+}
+function renderRanges(){
+  const box=document.getElementById('ranges');
+  const rs=ranges();
+  box.innerHTML=rs.map((r,idx)=>{
+    const first=FRAMES[r.start], last=FRAMES[r.end];
+    const span=first.dt.slice(0,10)===last.dt.slice(0,10)
+      ? first.dt.replace('T',' ')+' → '+last.dt.slice(11,16)
+      : first.dt.replace('T',' ')+' → '+last.dt.replace('T',' ');
+    return `<div class="range-row">
+      <span class="ranks">#${idx+1} frames ${r.start+1}–${r.end+1}</span>
+      <input class="range-name" data-start="${r.start}" value="${esc(NAMES[r.start]||'')}" aria-label="name for range ${idx+1}">
+      <span class="rmeta">${r.end-r.start+1} photos · ${esc(span)}</span>
+    </div>`;
+  }).join('')||'<div class="rmeta" style="color:#777">load a folder to see proposed ranges</div>';
+  box.querySelectorAll('.range-name').forEach(inp=>{
+    inp.oninput=()=>{NAMES[+inp.dataset.start]=inp.value;};
+  });
+}
+function render(){
+  ensureNames();renderStrip();renderRanges();
+  const n=FRAMES.length;
+  document.getElementById('b-confirm').disabled=!n;
+  document.getElementById('status').textContent=n?`${n} photos · ${ranges().length} ranges`:'';
+  document.getElementById('selinfo').textContent=ANCHOR===null?'click a photo, shift-click to select a range':
+    (SEL_START===SEL_END?`selected photo ${SEL_START+1}`:`selected photos ${SEL_START+1}–${SEL_END+1}`);
+}
+async function load(){
+  const path=document.getElementById('parent').value.trim();
+  if(!path){setStatus('enter a parent folder');return;}
+  setStatus('reading…');
+  try{
+    const d=await api('/api/sessionize?path='+encodeURIComponent(path));
+    PARENT=d.path;FRAMES=d.frames;ANCHOR=null;SEL_START=0;SEL_END=0;
+    CUTS=new Set([0,FRAMES.length]);NAMES={};
+    (d.proposed||[]).forEach(p=>{CUTS.add(p.start);NAMES[p.start]=p.name;});
+    render();
+  }catch(e){setStatus('load failed: '+e.message);}
+}
+document.getElementById('b-load').onclick=load;
+document.getElementById('b-split-before').onclick=()=>{if(ANCHOR===null||SEL_START===0)return;CUTS.add(SEL_START);ensureNames();render();};
+document.getElementById('b-split-after').onclick=()=>{if(ANCHOR===null||SEL_END+1>=FRAMES.length)return;CUTS.add(SEL_END+1);ensureNames();render();};
+document.getElementById('b-remove-marker').onclick=()=>{if(ANCHOR===null||SEL_START===0)return;CUTS.delete(SEL_START);ensureNames();render();};
+document.getElementById('b-confirm').onclick=async()=>{
+  const rs=ranges().map(r=>({start:r.start,end:r.end,name:(NAMES[r.start]||'').trim()}));
+  const missing=rs.filter(r=>!r.name);
+  if(missing.length){setJob('every range needs a name');return;}
+  const mode=document.getElementById('mode').value;
+  document.getElementById('b-confirm').disabled=true;
+  try{
+    const d=await api('/api/sessionize',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({path:PARENT,mode,ranges:rs})});
+    JOBKEY=d.job;setJob('creating '+rs.length+' sessions…');poll();
+  }catch(e){setJob('failed: '+e.message);document.getElementById('b-confirm').disabled=false;}
+};
+async function poll(){
+  if(POLL)clearTimeout(POLL);
+  try{
+    const j=await api('/api/job?path='+encodeURIComponent(JOBKEY));
+    if(j.state==='running'){
+      const pct=(Number.isFinite(j.total)&&j.total)?` ${j.progress||0}/${j.total}`:'';
+      setJob((j.log||'working')+pct);POLL=setTimeout(poll,500);return;
+    }
+    if(j.state==='error'){setJob('failed: '+(j.error||'unknown'));document.getElementById('b-confirm').disabled=false;return;}
+    if(j.state==='done'){
+      const made=(j.sessions||[]).map(s=>s.name+' ('+s.count+')').join(', ');
+      setJob('created: '+made);document.getElementById('b-confirm').disabled=false;return;
+    }
+    POLL=setTimeout(poll,500);
+  }catch(e){setJob('poll failed: '+e.message);document.getElementById('b-confirm').disabled=false;}
+}
+const qp=new URLSearchParams(location.search);
+if(qp.get('path')){document.getElementById('parent').value=qp.get('path');load();}
+</script></body></html>
+"""
+
+
 def _sessions(cfg: UserConfig) -> list[dict]:
     root = cfg.archive_path()
     out = []
@@ -1393,6 +1604,7 @@ def _allowed_source(path: Path) -> Path:
         Path("/run/media"),
         Path("/mnt"),
         Path("/tmp"),
+        Path("/Volumes"),
     ]
     if not p.is_dir():
         raise NotADirectoryError(f"import source is not a directory: {p}")
@@ -1403,7 +1615,7 @@ def _allowed_source(path: Path) -> Path:
         except ValueError:
             continue
     raise PermissionError(
-        f"source outside allowed roots (~/Pictures, /run/media, /mnt, /tmp): {p}"
+        f"source outside allowed roots (~/Pictures, /run/media, /mnt, /tmp, /Volumes): {p}"
     )
 
 
@@ -1493,6 +1705,61 @@ def _do_import_job(
             _jobs[job_key] = {
                 "state": "error",
                 "op": "import",
+                "log": "",
+                "progress": 0, "total": 1,
+                "error": str(e),
+                "updated": time.time(),
+            }
+
+
+def _do_sessionize_job(
+    cfg: UserConfig,
+    job_key: str,
+    parent: str,
+    mode: str,
+    ranges: object,
+) -> None:
+    """Background worker: create every confirmed range as a session."""
+    from . import sessionize
+
+    t0 = time.time()
+    try:
+        def _prog(done: int, total: int, message: str) -> None:
+            with _jobs_lock:
+                _jobs[job_key] = {
+                    "state": "running", "op": "sessionize",
+                    "log": message, "progress": done, "total": total,
+                    "error": "", "updated": time.time(),
+                }
+
+        sessions = sessionize.create_sessions(
+            cfg, Path(parent), ranges if isinstance(ranges, list) else [],
+            mode=mode, progress=_prog,
+        )
+        dt = time.time() - t0
+        with _jobs_lock:
+            _jobs[job_key] = {
+                "state": "done",
+                "op": "sessionize",
+                "log": f"{len(sessions)} sessions created ({dt:.0f}s)",
+                "sessions": [
+                    {
+                        "name": s.name,
+                        "path": s.path,
+                        "date": s.date,
+                        "count": int(s.counts.get("raw", 0)),
+                        "source_mode": s.source_mode,
+                    }
+                    for s in sessions
+                ],
+                "progress": len(sessions), "total": len(sessions),
+                "error": "", "updated": time.time(),
+            }
+    except Exception as e:  # noqa: BLE001 — surfaced to UI poll
+        with _jobs_lock:
+            _jobs[job_key] = {
+                "state": "error",
+                "op": "sessionize",
                 "log": "",
                 "progress": 0, "total": 1,
                 "error": str(e),
@@ -1595,6 +1862,39 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
                 self._send(TODAY_PAGE.encode(), "text/html; charset=utf-8")
             elif u.path == "/strip":
                 self._send(STRIP_PAGE.encode(), "text/html; charset=utf-8")
+            elif u.path == "/sessionize":
+                self._send(SESSIONIZE_PAGE.encode(), "text/html; charset=utf-8")
+            elif u.path == "/api/sessionize":
+                try:
+                    from . import sessionize
+
+                    parent = _allowed_source(Path(q.get("path", [""])[0]))
+                    frames = sessionize.list_frames(cfg, parent)
+                    payload = {
+                        "path": str(parent),
+                        "count": len(frames),
+                        "frames": frames,
+                        "proposed": sessionize.proposed_ranges(frames),
+                        "modes": list(sessionize.SOURCE_MODES),
+                        "gap_hours": sessionize.DEFAULT_GAP_HOURS,
+                    }
+                except (OSError, RuntimeError, ValueError) as e:
+                    self.send_error(400, str(e))
+                    return
+                self._send(json.dumps(payload).encode())
+            elif u.path == "/api/sessionize/thumb":
+                try:
+                    from . import sessionize
+
+                    parent = _allowed_source(Path(q.get("path", [""])[0]))
+                    rel = q.get("rel", [""])[0]
+                    thumb = sessionize.thumb_for(cfg, parent, rel) if rel else None
+                except (OSError, RuntimeError, ValueError):
+                    thumb = None
+                if thumb is None or not thumb.is_file():
+                    self.send_error(404, "no preview for that frame")
+                    return
+                self._send(thumb.read_bytes(), "image/jpeg")
             elif u.path == "/api/cards":
                 self._send(json.dumps(_detect_cards()).encode())
             elif u.path == "/api/months":
@@ -1781,6 +2081,34 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
                 data = json.loads(self.rfile.read(n) or b"{}")
             except ValueError:
                 self.send_error(400, "bad json")
+                return
+            if u.path == "/api/sessionize":
+                try:
+                    parent = _allowed_source(Path(str(data.get("path", ""))))
+                except (OSError, ValueError) as e:
+                    self.send_error(400, str(e))
+                    return
+                mode = str(data.get("mode") or "copied")
+                ranges = data.get("ranges")
+                job_key = f"sessionize:{parent}"
+                with _jobs_lock:
+                    cur = _jobs.get(job_key, {}).get("state", "idle")
+                    if cur == "running":
+                        self.send_error(409, "sessionize already running")
+                        return
+                    _jobs[job_key] = {
+                        "state": "running", "op": "sessionize",
+                        "log": "reading folder metadata", "error": "",
+                        "progress": 0, "total": len(ranges) if isinstance(ranges, list) else 0,
+                        "updated": time.time(),
+                    }
+                t = threading.Thread(
+                    target=_do_sessionize_job,
+                    args=(cfg, job_key, str(parent), mode, ranges),
+                    daemon=True,
+                )
+                t.start()
+                self._send(json.dumps({"ok": True, "job": job_key}).encode())
                 return
             if u.path == "/api/scan":
                 try:

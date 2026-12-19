@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
 import threading
 import urllib.error
 import urllib.parse
@@ -585,3 +586,63 @@ def test_http_sessionize_frames_endpoints(
         srv.server_close()
 
     assert _snapshot_tree(card) == before
+
+
+def test_failed_preview_move_warns_and_keeps_going(
+    stub_exiftool, stub_previews, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One failed move must only warn; the other frames still get previews."""
+    card = tmp_path / "card"
+    _make_card(card)
+    real_move = shutil.move
+    blown = {"done": False}
+
+    def flaky_move(src, dst):
+        if not blown["done"]:
+            blown["done"] = True
+            raise OSError("disk full")
+        return real_move(src, dst)
+
+    monkeypatch.setattr(sessionize.shutil, "move", flaky_move)
+    payload = sessionize.sessionize_frames(
+        _cfg(tmp_path), card, work_dir=tmp_path / "work"
+    )
+    assert blown["done"]
+    assert any("disk full" in w for w in payload["warnings"])
+    assert payload["counts"]["no_preview"] >= 1
+    assert payload["counts"]["previews"] >= 1
+
+
+def test_two_runs_for_one_folder_use_separate_stage_folders(
+    stub_exiftool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two requests for one folder must not share a staging folder."""
+    card = tmp_path / "card"
+    _make_card(card)
+    stage_dirs: list[Path] = []
+
+    def _extract(inputs, output_dir, exiftool=None, tag="PreviewImage"):
+        stage_dirs.append(Path(output_dir))
+        Path(output_dir).mkdir(parents=True, exist_ok=True)
+        produced: list[Path] = []
+        for src in inputs:
+            stem = Path(src).stem
+            dims = PREVIEWS.get((stem, tag))
+            if dims is None:
+                continue
+            dest = Path(output_dir) / f"{stem}.jpg"
+            dest.write_bytes(_jpeg(*dims))
+            produced.append(dest)
+        return produced, []
+
+    monkeypatch.setattr(proof, "extract_previews", _extract)
+    work = tmp_path / "work"
+    sessionize.sessionize_frames(_cfg(tmp_path), card, work_dir=work)
+    first = len(stage_dirs)
+    sessionize.sessionize_frames(_cfg(tmp_path), card, work_dir=work)
+    run_one, run_two = stage_dirs[:first], stage_dirs[first:]
+    assert run_one and run_two
+    assert set(run_one).isdisjoint(run_two)
+    # nothing stale left behind in the preview folder
+    leftovers = [p for p in (work / "previews").iterdir() if p.name.startswith("_stage")]
+    assert leftovers == []

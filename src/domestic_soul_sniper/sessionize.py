@@ -38,6 +38,7 @@ import hashlib
 import json
 import re
 import shutil
+import tempfile
 from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -87,13 +88,6 @@ FILENAME_DT_RE = re.compile(
 def _find_tool(cfg: UserConfig, name: str) -> str | None:
     """Configured tool path, else a PATH lookup. None when it is not there."""
     return cfg.tools.get(name) or shutil.which(name)
-
-
-def _exiftool_for(cfg: UserConfig) -> str:
-    exiftool = _find_tool(cfg, "exiftool")
-    if not exiftool:
-        raise RuntimeError("exiftool is required for sessionize")
-    return exiftool
 
 
 def _batch_meta(cfg: UserConfig, paths: list[Path]) -> dict[str, dict]:
@@ -318,6 +312,9 @@ def extract_frame_previews(
     """
     warn = warnings if warnings is not None else []
     preview_dir.mkdir(parents=True, exist_ok=True)
+    # One staging folder per run, so two web requests for the same source
+    # folder never share a staging folder and clash. Removed at the end.
+    run_stage = Path(tempfile.mkdtemp(prefix="_stage-", dir=preview_dir))
     exiftool = _find_tool(cfg, "exiftool")
     raw_frames = [f for f in frames if f["frame_class"] == "raw"]
     jpg_frames = [f for f in frames if f["frame_class"] != "raw"]
@@ -328,8 +325,10 @@ def extract_frame_previews(
 
     for f in jpg_frames:
         target = preview_dir / f"{f['index']:04d}_{f['stem']}.jpg"
+        tmp = run_stage / f"{f['index']:04d}_{f['stem']}.jpg"
         try:
-            shutil.copyfile(f["source_path"], target)
+            shutil.copyfile(f["source_path"], tmp)
+            tmp.replace(target)
         except OSError as e:
             warn.append(f"no preview for {f['name']}: {e}")
             f["preview"] = None
@@ -348,7 +347,7 @@ def extract_frame_previews(
     staged: dict[Path, tuple[Path, str]] = {}
     if raw_frames and exiftool:
         paths = [Path(f["source_path"]) for f in raw_frames]
-        stage = preview_dir / "_stage"
+        stage = run_stage
         for p, hit in _extract_with_tag(
             paths, stage / "previewimage", exiftool, "PreviewImage"
         ).items():
@@ -369,7 +368,7 @@ def extract_frame_previews(
         if rt_cli:
             from .engines import rawtherapee as rt
 
-            rt_out = preview_dir / "_stage" / "rt"
+            rt_out = run_stage / "rt"
             shutil.rmtree(rt_out, ignore_errors=True)
             rt_out.mkdir(parents=True, exist_ok=True)
             produced_rt: list[Path] = []
@@ -399,18 +398,24 @@ def extract_frame_previews(
         else:
             hit, method = got
             target = preview_dir / f"{f['index']:04d}_{f['stem']}.jpg"
-            shutil.move(str(hit), str(target))
-            dims = proof.jpeg_dimensions(target) or (None, None)
-            f["preview"] = {
-                "path": str(target),
-                "width": dims[0],
-                "height": dims[1],
-                "method": method,
-            }
+            try:
+                shutil.move(str(hit), str(target))
+            except OSError as e:
+                # One failed move warns and the run keeps going.
+                f["preview"] = None
+                warn.append(f"no preview for {f['name']} ({f['relative_path']}): {e}")
+            else:
+                dims = proof.jpeg_dimensions(target) or (None, None)
+                f["preview"] = {
+                    "path": str(target),
+                    "width": dims[0],
+                    "height": dims[1],
+                    "method": method,
+                }
         done += 1
         if progress:
             progress(done, total, "extracting previews")
-    shutil.rmtree(preview_dir / "_stage", ignore_errors=True)
+    shutil.rmtree(run_stage, ignore_errors=True)
     return frames
 
 

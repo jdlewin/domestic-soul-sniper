@@ -1,0 +1,259 @@
+{
+  "spike_root": "/volume1/Photo Archive/domestic-soul-sniper/plex-test",
+  "captured_at": "2026-12-19T04:16:48Z",
+  "sections": [
+    {
+      "title": "GSD-304 Test A",
+      "section": {
+        "allowSync": "1",
+        "art": "/:/resources/photo-fanart.jpg",
+        "composite": "/library/sections/9/composite/1797653802",
+        "filters": "1",
+        "refreshing": "0",
+        "thumb": "/:/resources/photo.png",
+        "key": "9",
+        "type": "photo",
+        "title": "GSD-304 Test A",
+        "agent": "tv.plex.agents.none",
+        "scanner": "Plex Photo Scanner",
+        "language": "en-US",
+        "uuid": "02b5a8d4-547f-42e5-bdff-f6db8c7953d6",
+        "updatedAt": "1797653794",
+        "createdAt": "1797653794",
+        "scannedAt": "1797653802",
+        "content": "1",
+        "directory": "1",
+        "contentChangedAt": "547669215010",
+        "hidden": "0",
+        "locations": [
+          "/volume1/Photo Archive/domestic-soul-sniper/plex-test/A"
+        ]
+      },
+      "endpoints": {
+        "all": {
+          "path": "/library/sections/9/all",
+          "status": 200,
+          "root_attrs": {
+            "size": "0",
+            "allowSync": "1",
+            "art": "/:/resources/photo-fanart.jpg",
+            "content": "secondary",
+            "identifier": "com.plexapp.plugins.library",
+            "librarySectionID": "9",
+            "librarySectionTitle": "GSD-304 Test A",
+            "librarySectionUUID": "02b5a8d4-547f-42e5-bdff-f6db8c7953d6",
+            "mediaTagPrefix": "/system/bundle/media/flags/",
+            "mediaTagVersion": "1742290172",
+            "nocache": "1",
+            "thumb": "/:/resources/photo.png",
+            "title1": "GSD-304 Test A",
+            "title2": "All Photos",
+            "viewGroup": "photo"
+          },
+          "raw_xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<MediaContainer size=\"0\" allowSync=\"1\" art=\"/:/resources/photo-fanart.jpg\" content=\"secondary\" identifier=\"com.plexapp.plugins.library\" librarySectionID=\"9\" librarySectionTitle=\"GSD-304 Test A\" librarySectionUUID=\"02b5a8d4-547f-42e5-bdff-f6db8c7953d6\" mediaTagPrefix=\"/system/bundle/media/flags/\" mediaTagVersion=\"1742290172\" nocache=\"1\" thumb=\"/:/resources/photo.png\" title1=\"GSD-304 Test A\" title2=\"All Photos\" viewGroup=\"photo\">\n</MediaContainer>\n"
+        },
+        "folders": {
+          "path": "/library/sections/9/folders",
+          "status": 404,
+          "error": "Plex GET /library/sections/9/folders failed: HTTP 404 <html><head><title>Not Found</title></head><body><h1>404 Not Found</h1></body></html>"
+        }
+      },
+      "tree": []
+    },
+    {
+      "title": "GSD-304 Test B",
+      "section": {
+        "allowSync": "1",
+        "art": "/:/resources/photo-fanart.jpg",
+        "composite": "/library/sections/10/composite/1797653802",
+        "filters": "1",
+        "refreshing": "0",
+        "thumb": "/:/resources/photo.png",
+        "key": "10",
+        "type": "photo",
+        "title": "GSD-304 Test B",
+        "agent": "tv.plex.agents.none",
+        "scanner": "Plex Photo Scanner",
+        "language": "en-US",
+        "uuid": "13713395-4db2-4de8-b824-45884571e06c",
+        "updatedAt": "1797653794",
+        "createdAt": "1797653794",
+        "scannedAt": "1797653802",
+        "content": "1",
+        "directory": "1",
+        "contentChangedAt": "547632699826",
+        "hidden": "0",
+        "locations": [
+          "/volume1/Photo Archive/domestic-soul-sniper/plex-test/B"
+        ]
+      },
+      "endpoints": {
+        "all": {
+          "path": "/library/sections/10/all",
+          "status": 200,
+          "root_attrs": {
+            "size": "0",
+            "allowSync": "1",
+            "art": "/:/resources/photo-fanart.jpg",
+            "content": "secondary",
+            "identifier": "com.plexapp.plugins.library",
+            "librarySectionID": "10",
+            "librarySectionTitle": "GSD-304 Test B",
+            "librarySectionUUID": "13713395-4db2-4de8-b824-45884571e06c",
+            "mediaTagPrefix": "/system/bundle/media/flags/",
+            "mediaTagVersion": "1742290172",
+            "nocache": "1",
+            "thumb": "/:/resources/photo.png",
+            "title1": "GSD-304 Test B",
+            "title2": "All Photos",
+            "viewGroup": "photo"
+          },
+          "raw_xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<MediaContainer size=\"0\" allowSync=\"1\" art=\"/:/resources/photo-fanart.jpg\" content=\"secondary\" identifier=\"com.plexapp.plugins.library\" librarySectionID=\"10\" librarySectionTitle=\"GSD-304 Test B\" librarySectionUUID=\"13713395-4db2-4de8-b824-45884571e06c\" mediaTagPrefix=\"/system/bundle/media/flags/\" mediaTagVersion=\"1742290172\" nocache=\"1\" thumb=\"/:/resources/photo.png\" title1=\"GSD-304 Test B\" title2=\"All Photos\" viewGroup=\"photo\">\n</MediaContainer>\n"
+        },
+        "folders": {
+          "path": "/library/sections/10/folders",
+          "status": 404,
+          "error": "Plex GET /library/sections/10/folders failed: HTTP 404 <html><head><title>Not Found</title></head><body><h1>404 Not Found</h1></body></html>"
+        }
+      },
+      "tree": []
+    }
+  ],
+  "summary": {
+    "sections": {
+      "GSD-304 Test A": {
+        "section_key": "9",
+        "location": [
+          "/volume1/Photo Archive/domestic-soul-sniper/plex-test/A"
+        ],
+        "photos": 0,
+        "albums": [],
+        "raw_items": [],
+        "duplicate_files": {},
+        "photo_rows": []
+      },
+      "GSD-304 Test B": {
+        "section_key": "10",
+        "location": [
+          "/volume1/Photo Archive/domestic-soul-sniper/plex-test/B"
+        ],
+        "photos": 0,
+        "albums": [],
+        "raw_items": [],
+        "duplicate_files": {},
+        "photo_rows": []
+      }
+    }
+  },
+  "scan_history": [
+    {
+      "at": 3147693.124,
+      "sections": [
+        {
+          "key": "9",
+          "refreshing": "1",
+          "count": 0,
+          "scanned_at": "1797653797"
+        },
+        {
+          "key": "10",
+          "refreshing": "0",
+          "count": 0,
+          "scanned_at": "1797653797"
+        }
+      ]
+    },
+    {
+      "at": 3147696.312,
+      "sections": [
+        {
+          "key": "9",
+          "refreshing": "0",
+          "count": 0,
+          "scanned_at": "1797653802"
+        },
+        {
+          "key": "10",
+          "refreshing": "0",
+          "count": 0,
+          "scanned_at": "1797653802"
+        }
+      ]
+    },
+    {
+      "at": 3147699.346,
+      "sections": [
+        {
+          "key": "9",
+          "refreshing": "0",
+          "count": 0,
+          "scanned_at": "1797653802"
+        },
+        {
+          "key": "10",
+          "refreshing": "0",
+          "count": 0,
+          "scanned_at": "1797653802"
+        }
+      ]
+    }
+  ],
+  "created_sections": [
+    {
+      "title": "GSD-304 Test A",
+      "key": "9",
+      "location": "/volume1/Photo Archive/domestic-soul-sniper/plex-test/A"
+    },
+    {
+      "title": "GSD-304 Test B",
+      "key": "10",
+      "location": "/volume1/Photo Archive/domestic-soul-sniper/plex-test/B"
+    }
+  ],
+  "host": "lewinarchives",
+  "permission_probe": {
+    "host": "lewinarchives",
+    "path": [
+      {
+        "path": "/volume1",
+        "stat": "755 root root",
+        "acl_lines": [],
+        "has_plex_media_server": false,
+        "has_plex": false
+      },
+      {
+        "path": "/volume1/Photo Archive",
+        "stat": "555 root root",
+        "acl_lines": [
+          "Owner: [root(user)] "
+        ],
+        "has_plex_media_server": false,
+        "has_plex": false
+      },
+      {
+        "path": "/volume1/Photo Archive/domestic-soul-sniper",
+        "stat": "777 jd users",
+        "acl_lines": [
+          "Owner: [jd(user)] "
+        ],
+        "has_plex_media_server": false,
+        "has_plex": false
+      },
+      {
+        "path": "/volume1/Photo Archive/domestic-soul-sniper/plex-test",
+        "stat": "777 larry users",
+        "acl_lines": [
+          "Owner: [larry(user)] ",
+          "\t [0] user:PlexMediaServer:allow:r-x---a-R-c--:fd-- (level:0)",
+          "\t [1] user:plex:allow:r-x---a-R-c--:fd-- (level:0)"
+        ],
+        "has_plex_media_server": true,
+        "has_plex": true
+      }
+    ]
+  },
+  "blocked": {
+    "reason": "Plex indexed 0 photos in both test libraries",
+    "likely_cause": "Plex service users lack read permission on the control folder or its parent share"
+  }
+}

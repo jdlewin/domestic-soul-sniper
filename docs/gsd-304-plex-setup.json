@@ -1,0 +1,492 @@
+{
+  "host": "lewinarchives",
+  "spike_root": "/volume1/Photo Archive/domestic-soul-sniper/plex-test",
+  "trees": {
+    "A": "/volume1/Photo Archive/domestic-soul-sniper/plex-test/A",
+    "B": "/volume1/Photo Archive/domestic-soul-sniper/plex-test/B"
+  },
+  "samples": [
+    {
+      "key": "dscf4614",
+      "source_raf": "/volume1/Family Photos/Unprocessed Photos/2020/03/DSCF4614.RAF",
+      "folder": "2020/2020-03-26-downtown-walk",
+      "stem": "20200326_133338_X-E3_DSCF4614",
+      "variant": "normal",
+      "jpeg_name": "20200326_133338_X-E3_DSCF4614_print.jpg",
+      "raw_name": "20200326_133338_X-E3_DSCF4614.RAF",
+      "jpeg_exif": {
+        "SourceFile": "/var/folders/f3/801mrzk91jg096ng0zzzmxkm0000gp/T/gsd304-plex-biu8vjbh/dscf4614.jpg",
+        "Model": "X-E3",
+        "DateTimeOriginal": "2020:03:26 13:33:38",
+        "CreateDate": "2020:03:26 13:33:38",
+        "ModifyDate": "2020:03:26 13:33:38",
+        "FileName": "dscf4614.jpg"
+      },
+      "raw_exif": {
+        "SourceFile": "/var/folders/f3/801mrzk91jg096ng0zzzmxkm0000gp/T/gsd304-plex-biu8vjbh/dscf4614.RAF",
+        "Model": "X-E3",
+        "DateTimeOriginal": "2020:03:26 13:33:38",
+        "CreateDate": "2020:03:26 13:33:38",
+        "ModifyDate": "2020:03:26 13:33:38",
+        "FileName": "dscf4614.RAF"
+      },
+      "jpeg_sha256": "d40598233bbeb904272adbbb4be84bdc9968e17974ccd4fbdd2c1d31f4b9d7e3",
+      "raw_sha256": "72350fce9895b0d437af892861e4bbba263d300ed8bd44aa5ab2e32818c26f1a"
+    },
+    {
+      "key": "dscf4618",
+      "source_raf": "/volume1/Family Photos/Unprocessed Photos/2020/03/DSCF4618.RAF",
+      "folder": "2020/2020-03-26-downtown-walk",
+      "stem": "20200326_133528_X-E3_DSCF4618",
+      "variant": "normal",
+      "jpeg_name": "20200326_133528_X-E3_DSCF4618_print.jpg",
+      "raw_name": "20200326_133528_X-E3_DSCF4618.RAF",
+      "jpeg_exif": {
+        "SourceFile": "/var/folders/f3/801mrzk91jg096ng0zzzmxkm0000gp/T/gsd304-plex-biu8vjbh/dscf4618.jpg",
+        "Model": "X-E3",
+        "DateTimeOriginal": "2020:03:26 13:35:28",
+        "CreateDate": "2020:03:26 13:35:28",
+        "ModifyDate": "2020:03:26 13:35:28",
+        "FileName": "dscf4618.jpg"
+      },
+      "raw_exif": {
+        "SourceFile": "/var/folders/f3/801mrzk91jg096ng0zzzmxkm0000gp/T/gsd304-plex-biu8vjbh/dscf4618.RAF",
+        "Model": "X-E3",
+        "DateTimeOriginal": "2020:03:26 13:35:28",
+        "CreateDate": "2020:03:26 13:35:28",
+        "ModifyDate": "2020:03:26 13:35:28",
+        "FileName": "dscf4618.RAF"
+      },
+      "jpeg_sha256": "2b84f0cbc436fef923d9e96afdb1ad390ed8de7830256448feafc4ae264f100d",
+      "raw_sha256": "9a7951ecde6ccbec926cf228bccdf5285796a46e783d6f3bd636e9bdc0199bf4"
+    },
+    {
+      "key": "dscf4025",
+      "source_raf": "/volume1/Family Photos/Unprocessed Photos/2021/April/DSCF4025.RAF",
+      "folder": "2021/2021-04-10-river",
+      "stem": "20210410_162601_X-E3_DSCF4025",
+      "variant": "normal",
+      "jpeg_name": "20210410_162601_X-E3_DSCF4025_print.jpg",
+      "raw_name": "20210410_162601_X-E3_DSCF4025.RAF",
+      "jpeg_exif": {
+        "SourceFile": "/var/folders/f3/801mrzk91jg096ng0zzzmxkm0000gp/T/gsd304-plex-biu8vjbh/dscf4025.jpg",
+        "Model": "X-E3",
+        "DateTimeOriginal": "2021:04:10 16:26:01",
+        "CreateDate": "2021:04:10 16:26:01",
+        "ModifyDate": "2021:04:10 16:26:01",
+        "FileName": "dscf4025.jpg"
+      },
+      "raw_exif": {
+        "SourceFile": "/var/folders/f3/801mrzk91jg096ng0zzzmxkm0000gp/T/gsd304-plex-biu8vjbh/dscf4025.RAF",
+        "Model": "X-E3",
+        "DateTimeOriginal": "2021:04:10 16:26:01",
+        "CreateDate": "2021:04:10 16:26:01",
+        "ModifyDate": "2021:04:10 16:26:01",
+        "FileName": "dscf4025.RAF"
+      },
+      "jpeg_sha256": "8267898b640f59dc950319f7aa789e53be8bc1fd2900ffcd0cd62bba3a528597",
+      "raw_sha256": "06db5d35d42475a3245beea2b3aa38c714da622073469710092a4410231f0079"
+    },
+    {
+      "key": "dscf4619",
+      "source_raf": "/volume1/Family Photos/Unprocessed Photos/2020/03/DSCF4619.RAF",
+      "folder": "2020/2020-03-26-downtown-walk",
+      "stem": "20200326_134409_X-E3_DSCF4619",
+      "variant": "wrong-exif",
+      "jpeg_name": "20200326_134409_X-E3_DSCF4619_print.jpg",
+      "raw_name": "20200326_134409_X-E3_DSCF4619.RAF",
+      "jpeg_exif": {
+        "SourceFile": "/var/folders/f3/801mrzk91jg096ng0zzzmxkm0000gp/T/gsd304-plex-biu8vjbh/dscf4619.jpg",
+        "Model": "X-E3",
+        "DateTimeOriginal": "1999:01:01 00:00:00",
+        "CreateDate": "1999:01:01 00:00:00",
+        "ModifyDate": "1999:01:01 00:00:00",
+        "FileName": "dscf4619.jpg"
+      },
+      "raw_exif": {
+        "SourceFile": "/var/folders/f3/801mrzk91jg096ng0zzzmxkm0000gp/T/gsd304-plex-biu8vjbh/dscf4619.RAF",
+        "Model": "X-E3",
+        "DateTimeOriginal": "2020:03:26 13:44:09",
+        "CreateDate": "2020:03:26 13:44:09",
+        "ModifyDate": "2020:03:26 13:44:09",
+        "FileName": "dscf4619.RAF"
+      },
+      "jpeg_sha256": "2cc15f1bd43942086776e17f94639915116d8f55e68e54c435a49710aa27881b",
+      "raw_sha256": "731e1d5213def92d2aeef1898166d4ff8ba965d9b807f28f82f49a0b758f4beb"
+    },
+    {
+      "key": "dscf4625",
+      "source_raf": "/volume1/Family Photos/Unprocessed Photos/2020/03/DSCF4625.RAF",
+      "folder": "2020/2020-03-26-downtown-walk",
+      "stem": "20200326_134928_X-E3_DSCF4625",
+      "variant": "no-date",
+      "jpeg_name": "20200326_134928_X-E3_DSCF4625_print.jpg",
+      "raw_name": "20200326_134928_X-E3_DSCF4625.RAF",
+      "jpeg_exif": {
+        "SourceFile": "/var/folders/f3/801mrzk91jg096ng0zzzmxkm0000gp/T/gsd304-plex-biu8vjbh/dscf4625.jpg",
+        "Model": "X-E3",
+        "FileName": "dscf4625.jpg"
+      },
+      "raw_exif": {
+        "SourceFile": "/var/folders/f3/801mrzk91jg096ng0zzzmxkm0000gp/T/gsd304-plex-biu8vjbh/dscf4625.RAF",
+        "Model": "X-E3",
+        "DateTimeOriginal": "2020:03:26 13:49:28",
+        "CreateDate": "2020:03:26 13:49:28",
+        "ModifyDate": "2020:03:26 13:49:28",
+        "FileName": "dscf4625.RAF"
+      },
+      "jpeg_sha256": "6e931ee059bc864bc60c11c9db9b3759c32442f8f1260735b5be614dc63d9965",
+      "raw_sha256": "850c88b9612e2f70cd8c169de2690ce9fba3ed51c20c7e3c41575423d25e1ca6"
+    },
+    {
+      "key": "dscf4626",
+      "source_raf": "/volume1/Family Photos/Unprocessed Photos/2020/03/DSCF4626.RAF",
+      "folder": "2020/2020-06-01-name-clash",
+      "stem": "20200601_090000_X-E3_DSCF4626",
+      "variant": "name-clash",
+      "jpeg_name": "20200601_090000_X-E3_DSCF4626_print.jpg",
+      "raw_name": "20200601_090000_X-E3_DSCF4626.RAF",
+      "jpeg_exif": {
+        "SourceFile": "/var/folders/f3/801mrzk91jg096ng0zzzmxkm0000gp/T/gsd304-plex-biu8vjbh/dscf4626.jpg",
+        "Model": "X-E3",
+        "DateTimeOriginal": "2020:03:26 13:49:29",
+        "CreateDate": "2020:03:26 13:49:29",
+        "ModifyDate": "2020:03:26 13:49:29",
+        "FileName": "dscf4626.jpg"
+      },
+      "raw_exif": {
+        "SourceFile": "/var/folders/f3/801mrzk91jg096ng0zzzmxkm0000gp/T/gsd304-plex-biu8vjbh/dscf4626.RAF",
+        "Model": "X-E3",
+        "DateTimeOriginal": "2020:03:26 13:49:29",
+        "CreateDate": "2020:03:26 13:49:29",
+        "ModifyDate": "2020:03:26 13:49:29",
+        "FileName": "dscf4626.RAF"
+      },
+      "jpeg_sha256": "82792a775fd9c1cf24b47808bf45bdb279c693714c16c6bf579ee3082b67ab3e",
+      "raw_sha256": "58ea9601c165d5fc222f700649046ffa7659a01ec6652b7ef1ce3e467913f57c"
+    }
+  ],
+  "files": [
+    {
+      "tree": "A",
+      "kind": "jpeg",
+      "sample": "dscf4614",
+      "path": "/volume1/Photo Archive/domestic-soul-sniper/plex-test/A/2020/2020-03-26-downtown-walk/20200326_133338_X-E3_DSCF4614_print.jpg",
+      "relative_path": "2020/2020-03-26-downtown-walk/20200326_133338_X-E3_DSCF4614_print.jpg",
+      "size_bytes": 853630,
+      "sha256": "d40598233bbeb904272adbbb4be84bdc9968e17974ccd4fbdd2c1d31f4b9d7e3"
+    },
+    {
+      "tree": "B",
+      "kind": "jpeg",
+      "sample": "dscf4614",
+      "path": "/volume1/Photo Archive/domestic-soul-sniper/plex-test/B/2020/2020-03-26-downtown-walk/20200326_133338_X-E3_DSCF4614_print.jpg",
+      "relative_path": "2020/2020-03-26-downtown-walk/20200326_133338_X-E3_DSCF4614_print.jpg",
+      "size_bytes": 853630,
+      "sha256": "d40598233bbeb904272adbbb4be84bdc9968e17974ccd4fbdd2c1d31f4b9d7e3"
+    },
+    {
+      "tree": "B",
+      "kind": "raw",
+      "sample": "dscf4614",
+      "path": "/volume1/Photo Archive/domestic-soul-sniper/plex-test/B/2020/2020-03-26-downtown-walk/20200326_133338_X-E3_DSCF4614.RAF",
+      "relative_path": "2020/2020-03-26-downtown-walk/20200326_133338_X-E3_DSCF4614.RAF",
+      "size_bytes": 50552320,
+      "sha256": "72350fce9895b0d437af892861e4bbba263d300ed8bd44aa5ab2e32818c26f1a"
+    },
+    {
+      "tree": "A",
+      "kind": "jpeg",
+      "sample": "dscf4618",
+      "path": "/volume1/Photo Archive/domestic-soul-sniper/plex-test/A/2020/2020-03-26-downtown-walk/20200326_133528_X-E3_DSCF4618_print.jpg",
+      "relative_path": "2020/2020-03-26-downtown-walk/20200326_133528_X-E3_DSCF4618_print.jpg",
+      "size_bytes": 853185,
+      "sha256": "2b84f0cbc436fef923d9e96afdb1ad390ed8de7830256448feafc4ae264f100d"
+    },
+    {
+      "tree": "B",
+      "kind": "jpeg",
+      "sample": "dscf4618",
+      "path": "/volume1/Photo Archive/domestic-soul-sniper/plex-test/B/2020/2020-03-26-downtown-walk/20200326_133528_X-E3_DSCF4618_print.jpg",
+      "relative_path": "2020/2020-03-26-downtown-walk/20200326_133528_X-E3_DSCF4618_print.jpg",
+      "size_bytes": 853185,
+      "sha256": "2b84f0cbc436fef923d9e96afdb1ad390ed8de7830256448feafc4ae264f100d"
+    },
+    {
+      "tree": "B",
+      "kind": "raw",
+      "sample": "dscf4618",
+      "path": "/volume1/Photo Archive/domestic-soul-sniper/plex-test/B/2020/2020-03-26-downtown-walk/20200326_133528_X-E3_DSCF4618.RAF",
+      "relative_path": "2020/2020-03-26-downtown-walk/20200326_133528_X-E3_DSCF4618.RAF",
+      "size_bytes": 50551808,
+      "sha256": "9a7951ecde6ccbec926cf228bccdf5285796a46e783d6f3bd636e9bdc0199bf4"
+    },
+    {
+      "tree": "A",
+      "kind": "jpeg",
+      "sample": "dscf4025",
+      "path": "/volume1/Photo Archive/domestic-soul-sniper/plex-test/A/2021/2021-04-10-river/20210410_162601_X-E3_DSCF4025_print.jpg",
+      "relative_path": "2021/2021-04-10-river/20210410_162601_X-E3_DSCF4025_print.jpg",
+      "size_bytes": 768775,
+      "sha256": "8267898b640f59dc950319f7aa789e53be8bc1fd2900ffcd0cd62bba3a528597"
+    },
+    {
+      "tree": "B",
+      "kind": "jpeg",
+      "sample": "dscf4025",
+      "path": "/volume1/Photo Archive/domestic-soul-sniper/plex-test/B/2021/2021-04-10-river/20210410_162601_X-E3_DSCF4025_print.jpg",
+      "relative_path": "2021/2021-04-10-river/20210410_162601_X-E3_DSCF4025_print.jpg",
+      "size_bytes": 768775,
+      "sha256": "8267898b640f59dc950319f7aa789e53be8bc1fd2900ffcd0cd62bba3a528597"
+    },
+    {
+      "tree": "B",
+      "kind": "raw",
+      "sample": "dscf4025",
+      "path": "/volume1/Photo Archive/domestic-soul-sniper/plex-test/B/2021/2021-04-10-river/20210410_162601_X-E3_DSCF4025.RAF",
+      "relative_path": "2021/2021-04-10-river/20210410_162601_X-E3_DSCF4025.RAF",
+      "size_bytes": 50467328,
+      "sha256": "06db5d35d42475a3245beea2b3aa38c714da622073469710092a4410231f0079"
+    },
+    {
+      "tree": "A",
+      "kind": "jpeg",
+      "sample": "dscf4619",
+      "path": "/volume1/Photo Archive/domestic-soul-sniper/plex-test/A/2020/2020-03-26-downtown-walk/20200326_134409_X-E3_DSCF4619_print.jpg",
+      "relative_path": "2020/2020-03-26-downtown-walk/20200326_134409_X-E3_DSCF4619_print.jpg",
+      "size_bytes": 797778,
+      "sha256": "2cc15f1bd43942086776e17f94639915116d8f55e68e54c435a49710aa27881b"
+    },
+    {
+      "tree": "B",
+      "kind": "jpeg",
+      "sample": "dscf4619",
+      "path": "/volume1/Photo Archive/domestic-soul-sniper/plex-test/B/2020/2020-03-26-downtown-walk/20200326_134409_X-E3_DSCF4619_print.jpg",
+      "relative_path": "2020/2020-03-26-downtown-walk/20200326_134409_X-E3_DSCF4619_print.jpg",
+      "size_bytes": 797778,
+      "sha256": "2cc15f1bd43942086776e17f94639915116d8f55e68e54c435a49710aa27881b"
+    },
+    {
+      "tree": "B",
+      "kind": "raw",
+      "sample": "dscf4619",
+      "path": "/volume1/Photo Archive/domestic-soul-sniper/plex-test/B/2020/2020-03-26-downtown-walk/20200326_134409_X-E3_DSCF4619.RAF",
+      "relative_path": "2020/2020-03-26-downtown-walk/20200326_134409_X-E3_DSCF4619.RAF",
+      "size_bytes": 50549248,
+      "sha256": "731e1d5213def92d2aeef1898166d4ff8ba965d9b807f28f82f49a0b758f4beb"
+    },
+    {
+      "tree": "A",
+      "kind": "jpeg",
+      "sample": "dscf4625",
+      "path": "/volume1/Photo Archive/domestic-soul-sniper/plex-test/A/2020/2020-03-26-downtown-walk/20200326_134928_X-E3_DSCF4625_print.jpg",
+      "relative_path": "2020/2020-03-26-downtown-walk/20200326_134928_X-E3_DSCF4625_print.jpg",
+      "size_bytes": 710297,
+      "sha256": "6e931ee059bc864bc60c11c9db9b3759c32442f8f1260735b5be614dc63d9965"
+    },
+    {
+      "tree": "B",
+      "kind": "jpeg",
+      "sample": "dscf4625",
+      "path": "/volume1/Photo Archive/domestic-soul-sniper/plex-test/B/2020/2020-03-26-downtown-walk/20200326_134928_X-E3_DSCF4625_print.jpg",
+      "relative_path": "2020/2020-03-26-downtown-walk/20200326_134928_X-E3_DSCF4625_print.jpg",
+      "size_bytes": 710297,
+      "sha256": "6e931ee059bc864bc60c11c9db9b3759c32442f8f1260735b5be614dc63d9965"
+    },
+    {
+      "tree": "B",
+      "kind": "raw",
+      "sample": "dscf4625",
+      "path": "/volume1/Photo Archive/domestic-soul-sniper/plex-test/B/2020/2020-03-26-downtown-walk/20200326_134928_X-E3_DSCF4625.RAF",
+      "relative_path": "2020/2020-03-26-downtown-walk/20200326_134928_X-E3_DSCF4625.RAF",
+      "size_bytes": 50461184,
+      "sha256": "850c88b9612e2f70cd8c169de2690ce9fba3ed51c20c7e3c41575423d25e1ca6"
+    },
+    {
+      "tree": "A",
+      "kind": "jpeg",
+      "sample": "dscf4626",
+      "path": "/volume1/Photo Archive/domestic-soul-sniper/plex-test/A/2020/2020-06-01-name-clash/20200601_090000_X-E3_DSCF4626_print.jpg",
+      "relative_path": "2020/2020-06-01-name-clash/20200601_090000_X-E3_DSCF4626_print.jpg",
+      "size_bytes": 759099,
+      "sha256": "82792a775fd9c1cf24b47808bf45bdb279c693714c16c6bf579ee3082b67ab3e"
+    },
+    {
+      "tree": "B",
+      "kind": "jpeg",
+      "sample": "dscf4626",
+      "path": "/volume1/Photo Archive/domestic-soul-sniper/plex-test/B/2020/2020-06-01-name-clash/20200601_090000_X-E3_DSCF4626_print.jpg",
+      "relative_path": "2020/2020-06-01-name-clash/20200601_090000_X-E3_DSCF4626_print.jpg",
+      "size_bytes": 759099,
+      "sha256": "82792a775fd9c1cf24b47808bf45bdb279c693714c16c6bf579ee3082b67ab3e"
+    },
+    {
+      "tree": "B",
+      "kind": "raw",
+      "sample": "dscf4626",
+      "path": "/volume1/Photo Archive/domestic-soul-sniper/plex-test/B/2020/2020-06-01-name-clash/20200601_090000_X-E3_DSCF4626.RAF",
+      "relative_path": "2020/2020-06-01-name-clash/20200601_090000_X-E3_DSCF4626.RAF",
+      "size_bytes": 50458112,
+      "sha256": "58ea9601c165d5fc222f700649046ffa7659a01ec6652b7ef1ce3e467913f57c"
+    }
+  ],
+  "tree_files": {
+    "A": [
+      {
+        "path": "2020/2020-03-26-downtown-walk/20200326_133338_X-E3_DSCF4614_print.jpg",
+        "kind": "jpeg",
+        "sample": "dscf4614",
+        "variant": "normal"
+      },
+      {
+        "path": "2020/2020-03-26-downtown-walk/20200326_133528_X-E3_DSCF4618_print.jpg",
+        "kind": "jpeg",
+        "sample": "dscf4618",
+        "variant": "normal"
+      },
+      {
+        "path": "2021/2021-04-10-river/20210410_162601_X-E3_DSCF4025_print.jpg",
+        "kind": "jpeg",
+        "sample": "dscf4025",
+        "variant": "normal"
+      },
+      {
+        "path": "2020/2020-03-26-downtown-walk/20200326_134409_X-E3_DSCF4619_print.jpg",
+        "kind": "jpeg",
+        "sample": "dscf4619",
+        "variant": "wrong-exif"
+      },
+      {
+        "path": "2020/2020-03-26-downtown-walk/20200326_134928_X-E3_DSCF4625_print.jpg",
+        "kind": "jpeg",
+        "sample": "dscf4625",
+        "variant": "no-date"
+      },
+      {
+        "path": "2020/2020-06-01-name-clash/20200601_090000_X-E3_DSCF4626_print.jpg",
+        "kind": "jpeg",
+        "sample": "dscf4626",
+        "variant": "name-clash"
+      }
+    ],
+    "B": [
+      {
+        "path": "2020/2020-03-26-downtown-walk/20200326_133338_X-E3_DSCF4614_print.jpg",
+        "kind": "jpeg",
+        "sample": "dscf4614",
+        "variant": "normal"
+      },
+      {
+        "path": "2020/2020-03-26-downtown-walk/20200326_133338_X-E3_DSCF4614.RAF",
+        "kind": "raw",
+        "sample": "dscf4614",
+        "variant": "normal"
+      },
+      {
+        "path": "2020/2020-03-26-downtown-walk/20200326_133528_X-E3_DSCF4618_print.jpg",
+        "kind": "jpeg",
+        "sample": "dscf4618",
+        "variant": "normal"
+      },
+      {
+        "path": "2020/2020-03-26-downtown-walk/20200326_133528_X-E3_DSCF4618.RAF",
+        "kind": "raw",
+        "sample": "dscf4618",
+        "variant": "normal"
+      },
+      {
+        "path": "2021/2021-04-10-river/20210410_162601_X-E3_DSCF4025_print.jpg",
+        "kind": "jpeg",
+        "sample": "dscf4025",
+        "variant": "normal"
+      },
+      {
+        "path": "2021/2021-04-10-river/20210410_162601_X-E3_DSCF4025.RAF",
+        "kind": "raw",
+        "sample": "dscf4025",
+        "variant": "normal"
+      },
+      {
+        "path": "2020/2020-03-26-downtown-walk/20200326_134409_X-E3_DSCF4619_print.jpg",
+        "kind": "jpeg",
+        "sample": "dscf4619",
+        "variant": "wrong-exif"
+      },
+      {
+        "path": "2020/2020-03-26-downtown-walk/20200326_134409_X-E3_DSCF4619.RAF",
+        "kind": "raw",
+        "sample": "dscf4619",
+        "variant": "wrong-exif"
+      },
+      {
+        "path": "2020/2020-03-26-downtown-walk/20200326_134928_X-E3_DSCF4625_print.jpg",
+        "kind": "jpeg",
+        "sample": "dscf4625",
+        "variant": "no-date"
+      },
+      {
+        "path": "2020/2020-03-26-downtown-walk/20200326_134928_X-E3_DSCF4625.RAF",
+        "kind": "raw",
+        "sample": "dscf4625",
+        "variant": "no-date"
+      },
+      {
+        "path": "2020/2020-06-01-name-clash/20200601_090000_X-E3_DSCF4626_print.jpg",
+        "kind": "jpeg",
+        "sample": "dscf4626",
+        "variant": "name-clash"
+      },
+      {
+        "path": "2020/2020-06-01-name-clash/20200601_090000_X-E3_DSCF4626.RAF",
+        "kind": "raw",
+        "sample": "dscf4626",
+        "variant": "name-clash"
+      }
+    ]
+  },
+  "acl": {
+    "PlexMediaServer": 31,
+    "plex": 31
+  },
+  "permission_probe": {
+    "host": "lewinarchives",
+    "path": [
+      {
+        "path": "/volume1",
+        "stat": "755 root root",
+        "acl_lines": [],
+        "has_plex_media_server": false,
+        "has_plex": false
+      },
+      {
+        "path": "/volume1/Photo Archive",
+        "stat": "555 root root",
+        "acl_lines": [
+          "Owner: [root(user)] "
+        ],
+        "has_plex_media_server": false,
+        "has_plex": false
+      },
+      {
+        "path": "/volume1/Photo Archive/domestic-soul-sniper",
+        "stat": "777 jd users",
+        "acl_lines": [
+          "Owner: [jd(user)] "
+        ],
+        "has_plex_media_server": false,
+        "has_plex": false
+      },
+      {
+        "path": "/volume1/Photo Archive/domestic-soul-sniper/plex-test",
+        "stat": "777 larry users",
+        "acl_lines": [
+          "Owner: [larry(user)] ",
+          "\t [0] user:PlexMediaServer:allow:r-x---a-R-c--:fd-- (level:0)",
+          "\t [1] user:plex:allow:r-x---a-R-c--:fd-- (level:0)"
+        ],
+        "has_plex_media_server": true,
+        "has_plex": true
+      }
+    ]
+  }
+}

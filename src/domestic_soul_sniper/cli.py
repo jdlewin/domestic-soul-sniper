@@ -50,6 +50,16 @@ from .proof import run_proof
 from .remote_scan import format_scan_remote_human, scan_remote
 from .scanner import format_scan_human, scan_local
 from .session import load_session
+from .shards import (
+    format_shards_human,
+    pull_shards_local,
+    pull_shards_remote,
+    push_chunks_local,
+    push_chunks_remote,
+    rebuild_from_store_local,
+    shard_status_local,
+    shard_status_remote,
+)
 from .snapshot import (
     create_snapshot,
     default_remote_root,
@@ -545,6 +555,83 @@ def build_parser() -> argparse.ArgumentParser:
     )
     cat_restore.add_argument("--json", action="store_true", dest="as_json")
 
+    cat_shards = catalog_sub.add_parser(
+        "shards",
+        help="Append-only shard store on the NAS control folder (GSD-312)",
+    )
+    shards_sub = cat_shards.add_subparsers(dest="shards_command", required=True)
+
+    sh_push = shards_sub.add_parser(
+        "push",
+        help="Publish per-chunk shards (same shard twice is a quiet no-op)",
+    )
+    sh_push.add_argument("--db", type=Path, default=None, help="Catalog DB path")
+    sh_push.add_argument("--source", default=None, help="Source share name")
+    sh_push.add_argument(
+        "--chunk",
+        action="append",
+        default=None,
+        help="Root-relative chunk to publish, e.g. 2021/2021-07 or . (repeatable)",
+    )
+    sh_push.add_argument(
+        "--run", default=None, help="Override the scan run id recorded in the manifest"
+    )
+    sh_push.add_argument(
+        "--root",
+        default=None,
+        help="Local control folder root (offline/testing); omit to use SSH host + remote root",
+    )
+    sh_push.add_argument("--host", default=None, help="SSH host alias (default: config nas_host)")
+    sh_push.add_argument(
+        "--remote-root",
+        default=None,
+        help="Control folder root on the NAS (default: config snapshot_remote_root)",
+    )
+    sh_push.add_argument("--json", action="store_true", dest="as_json")
+
+    sh_pull = shards_sub.add_parser(
+        "pull",
+        help="Fetch missing shards and merge them into the existing local catalog",
+    )
+    sh_pull.add_argument("--db", type=Path, default=None, help="Catalog DB path")
+    sh_pull.add_argument("--root", default=None, help="Local control folder root")
+    sh_pull.add_argument("--host", default=None, help="SSH host alias (default: config nas_host)")
+    sh_pull.add_argument("--remote-root", default=None, help="Control folder root on the NAS")
+    sh_pull.add_argument("--cache", type=Path, default=None, help="Local shard cache dir")
+    sh_pull.add_argument(
+        "--rebuild", action="store_true", help="Rebuild the catalog purely from shards"
+    )
+    sh_pull.add_argument(
+        "--force", action="store_true", help="Allow rebuild over an existing non-empty catalog"
+    )
+    sh_pull.add_argument("--json", action="store_true", dest="as_json")
+
+    sh_rebuild = shards_sub.add_parser(
+        "rebuild",
+        help="Delete the local catalog and rebuild it purely from shards (same totals)",
+    )
+    sh_rebuild.add_argument("--db", type=Path, default=None, help="Catalog DB path")
+    sh_rebuild.add_argument("--root", default=None, help="Local control folder root")
+    sh_rebuild.add_argument("--host", default=None, help="SSH host alias (default: config nas_host)")
+    sh_rebuild.add_argument("--remote-root", default=None, help="Control folder root on the NAS")
+    sh_rebuild.add_argument("--cache", type=Path, default=None, help="Local shard cache dir")
+    sh_rebuild.add_argument(
+        "--force", action="store_true", help="Allow rebuild over an existing non-empty catalog"
+    )
+    sh_rebuild.add_argument("--json", action="store_true", dest="as_json")
+
+    sh_status = shards_sub.add_parser(
+        "status", help="Show the append-only shard manifest totals"
+    )
+    sh_status.add_argument("--db", type=Path, default=None, help="Unused; accepted for symmetry")
+    sh_status.add_argument("--root", default=None, help="Local control folder root")
+    sh_status.add_argument("--host", default=None, help="SSH host alias (default: config nas_host)")
+    sh_status.add_argument("--remote-root", default=None, help="Control folder root on the NAS")
+    sh_status.add_argument(
+        "--verify", action="store_true", help="Verify every active shard payload checksum and count"
+    )
+    sh_status.add_argument("--json", action="store_true", dest="as_json")
+
     cat_dupes = catalog_sub.add_parser(
         "dupes",
         help="Exact-duplicate detection: size candidates, sha256 hash pass, report (deletes nothing)",
@@ -919,6 +1006,95 @@ def main(argv: list[str] | None = None) -> int:
                 else:
                     print(format_restore_human(result))
                 return 0
+            if args.catalog_command == "shards":
+                cfg = load_config() or UserConfig()
+                remote_root = args.remote_root or default_remote_root(cfg)
+                if args.shards_command == "push":
+                    if args.root:
+                        result = push_chunks_local(
+                            db_path,
+                            args.root,
+                            source=args.source,
+                            chunks=list(args.chunk) if args.chunk else None,
+                            scan_run_id=args.run,
+                        )
+                    else:
+                        host = resolve_host(args.host)
+                        result = push_chunks_remote(
+                            db_path,
+                            host,
+                            remote_root,
+                            source=args.source,
+                            chunks=list(args.chunk) if args.chunk else None,
+                            scan_run_id=args.run,
+                        )
+                    if args.as_json:
+                        print(catalog_to_json(result))
+                    else:
+                        print(format_shards_human(result))
+                    return 0
+                if args.shards_command == "pull":
+                    if args.root:
+                        result = pull_shards_local(
+                            args.root,
+                            db_path,
+                            cache_dir=args.cache,
+                            rebuild=bool(args.rebuild),
+                            force=bool(args.force),
+                        )
+                    else:
+                        host = resolve_host(args.host)
+                        result = pull_shards_remote(
+                            host,
+                            remote_root,
+                            db_path,
+                            cache_dir=args.cache,
+                            rebuild=bool(args.rebuild),
+                            force=bool(args.force),
+                        )
+                    if args.as_json:
+                        print(catalog_to_json(result))
+                    else:
+                        print(format_shards_human(result))
+                    return 0
+                if args.shards_command == "rebuild":
+                    if args.root:
+                        result = rebuild_from_store_local(
+                            args.root,
+                            db_path,
+                            force=bool(args.force),
+                            cache_dir=args.cache,
+                        )
+                    else:
+                        host = resolve_host(args.host)
+                        result = pull_shards_remote(
+                            host,
+                            remote_root,
+                            db_path,
+                            cache_dir=args.cache,
+                            rebuild=True,
+                            force=bool(args.force),
+                        )
+                    if args.as_json:
+                        print(catalog_to_json(result))
+                    else:
+                        print(format_shards_human(result))
+                    return 0
+                if args.shards_command == "status":
+                    if args.root:
+                        result = shard_status_local(args.root, verify=bool(args.verify))
+                    else:
+                        host = resolve_host(args.host)
+                        result = shard_status_remote(
+                            host, remote_root, verify=bool(args.verify)
+                        )
+                    if args.as_json:
+                        print(catalog_to_json(result))
+                    else:
+                        print(format_shards_human(result))
+                    return 0
+                parser.error(f"unknown shards command {args.shards_command}")
+                return 2
             if args.catalog_command == "dupes":
                 return _run_catalog_dupes(args, db_path)
             parser.error(f"unknown catalog command {args.catalog_command}")

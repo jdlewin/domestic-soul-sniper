@@ -57,6 +57,9 @@ from .sync import SyncError, Target, hash_target, list_target
 #: command line stays short, big enough that a folder is not chatty.
 HASH_BATCH_SIZE = 25
 
+#: Label used when a folder has no year-month token to name its month.
+UNKNOWN_MONTH = "(unknown)"
+
 #: The keeper rule, in one sentence.  First rule that decides wins.
 KEEPER_RULE = (
     "canonical keeper, first rule that decides wins: "
@@ -188,6 +191,7 @@ def _file_entry(row: sqlite3.Row) -> dict[str, Any]:
         "source": row["source"],
         "relative_path": row["relative_path"],
         "filename": row["filename"] or Path(row["relative_path"]).name,
+        "folder": row["folder"] or "",
         "folder_month": _row_month(row),
         "size_bytes": int(row["size_bytes"] or 0),
         "sha256": row["sha256"],
@@ -580,7 +584,7 @@ def duplicate_report(
             )
 
         groups: list[dict[str, Any]] = []
-        month_buckets: dict[str, dict[str, Any]] = {}
+        month_buckets: dict[tuple[str, str, str], dict[str, Any]] = {}
         for (digest, size), members in by_digest.items():
             if len(members) < 2:
                 continue
@@ -595,8 +599,16 @@ def duplicate_report(
                 entry = _file_entry(row)
                 entry["role"] = "keeper" if index == 0 else "copy"
                 files.append(entry)
+                # A month label is not unique: 2014-03 can sit in 2014/2014-03
+                # and 2014/2004/2004-03.  Key the rollup by (source, folder)
+                # so one folder is never credited with another's copies.
+                bucket_key = (
+                    entry["source"],
+                    entry["folder"],
+                    entry["folder_month"] or UNKNOWN_MONTH,
+                )
                 bucket = month_buckets.setdefault(
-                    entry["folder_month"] or "(unknown)",
+                    bucket_key,
                     {"copies": 0, "groups": set(), "keeper_copies": 0},
                 )
                 bucket["groups"].add((digest, size))
@@ -630,6 +642,8 @@ def duplicate_report(
 
         months = [
             {
+                "source": source_name,
+                "folder": folder,
                 "folder_month": label,
                 "reclaimable_bytes": 0,
                 "reclaimable_gb": 0.0,
@@ -637,20 +651,35 @@ def duplicate_report(
                 "keeper_copies": bucket["keeper_copies"],
                 "groups": len(bucket["groups"]),
             }
-            for label, bucket in month_buckets.items()
+            for (source_name, folder, label), bucket in month_buckets.items()
         ]
-        # Attribute reclaimable bytes per folder-month from the non-keeper copies.
-        month_bytes: dict[str, int] = {}
+        # Attribute reclaimable bytes per (source, folder, folder-month) from
+        # the non-keeper copies.  Matching on the month label alone merges
+        # folders that share a label.
+        month_bytes: dict[tuple[str, str, str], int] = {}
         for group in groups:
             for entry in group["files"]:
                 if entry["role"] == "copy":
-                    label = entry["folder_month"] or "(unknown)"
-                    month_bytes[label] = month_bytes.get(label, 0) + entry["size_bytes"]
+                    key = (
+                        entry["source"],
+                        entry.get("folder") or "",
+                        entry["folder_month"] or UNKNOWN_MONTH,
+                    )
+                    month_bytes[key] = month_bytes.get(key, 0) + entry["size_bytes"]
         for entry in months:
-            nbytes = month_bytes.get(entry["folder_month"], 0)
+            nbytes = month_bytes.get(
+                (entry["source"], entry["folder"], entry["folder_month"]), 0
+            )
             entry["reclaimable_bytes"] = nbytes
             entry["reclaimable_gb"] = _gb(nbytes)
-        months.sort(key=lambda m: (-m["reclaimable_bytes"], m["folder_month"]))
+        months.sort(
+            key=lambda m: (
+                -m["reclaimable_bytes"],
+                m["folder_month"],
+                m["source"],
+                m["folder"],
+            )
+        )
 
         reclaimable_total = sum(g["reclaimable_bytes"] for g in groups)
         duplicate_copies = sum(g["copies"] - 1 for g in groups)
@@ -792,7 +821,8 @@ def format_dupes_report_human(payload: dict[str, Any]) -> str:
         lines.append("  (none)")
     for entry in payload["months"]:
         lines.append(
-            f"  {entry['folder_month']}: reclaimable={entry['reclaimable_bytes']} bytes "
+            f"  {entry['source']}:{entry['folder']} ({entry['folder_month']}): "
+            f"reclaimable={entry['reclaimable_bytes']} bytes "
             f"({entry['reclaimable_gb']:.2f} GB) copies={entry['reclaimable_copies']} "
             f"groups={entry['groups']}"
         )
@@ -837,12 +867,13 @@ def report_markdown(payload: dict[str, Any]) -> str:
         "",
         "## Reclaimable per folder-month",
         "",
-        "| folder-month | reclaimable bytes | GB | extra copies | groups |",
-        "| --- | --- | --- | --- | --- |",
+        "| folder-month | source | folder | reclaimable bytes | GB | extra copies | groups |",
+        "| --- | --- | --- | --- | --- | --- | --- |",
     ]
     for entry in payload["months"]:
         lines.append(
-            f"| {entry['folder_month']} | {entry['reclaimable_bytes']} | "
+            f"| {entry['folder_month']} | {entry['source']} | {entry['folder']} | "
+            f"{entry['reclaimable_bytes']} | "
             f"{entry['reclaimable_gb']:.2f} | {entry['reclaimable_copies']} | {entry['groups']} |"
         )
     lines += [

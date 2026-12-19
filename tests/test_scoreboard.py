@@ -14,6 +14,7 @@ import pytest
 
 from domestic_soul_sniper import cli
 from domestic_soul_sniper.catalog import classify_path, init_catalog
+from domestic_soul_sniper.dupes import duplicate_report
 from domestic_soul_sniper.scoreboard import (
     ScoreboardError,
     append_history,
@@ -436,6 +437,86 @@ def test_report_requires_an_initialized_catalog(tmp_path: Path) -> None:
         )
         == 1
     )
+
+
+def test_reclaimable_credited_by_folder_not_just_month_label(tmp_path: Path) -> None:
+    """Two folders can share a month label; only the one that holds the extra copy is credited."""
+    db = tmp_path / "catalog.db"
+    init_catalog(db)
+    conn = sqlite3.connect(db)
+    try:
+        _insert(conn, "2014/2014-03/a.jpg", size_bytes=1_000_000_000, sha256="s1")
+        _insert(conn, "2014/2004/2004-03/b.jpg", size_bytes=1_000_000_000, sha256="s1")
+        conn.commit()
+    finally:
+        conn.close()
+
+    snapshot = build_snapshot(db, history_path=None)
+    rows = {row["folder"]: row for row in snapshot["top_by_bytes"]}
+
+    assert rows["2014/2014-03"]["folder_month"] == "2014-03"
+    assert rows["2014/2004/2004-03"]["folder_month"] == "2014-03"
+    assert rows["2014/2014-03"]["reclaimable_bytes"] == 0  # keeper lives here
+    assert rows["2014/2004/2004-03"]["reclaimable_bytes"] == 1_000_000_000
+
+    report = duplicate_report(db)
+    by_folder = {
+        (m["source"], m["folder"], m["folder_month"]): m["reclaimable_bytes"]
+        for m in report["months"]
+    }
+    assert by_folder[(SOURCE, "2014/2014-03", "2014-03")] == 0
+    assert by_folder[(SOURCE, "2014/2004/2004-03", "2014-03")] == 1_000_000_000
+
+
+def test_reclaimable_on_folder_without_a_month_label(tmp_path: Path) -> None:
+    """A duplicate pair in a folder with no month label still shows its reclaimable GB."""
+    db = tmp_path / "catalog.db"
+    init_catalog(db)
+    conn = sqlite3.connect(db)
+    try:
+        _insert(conn, "Flickr Backup/a.jpg", size_bytes=500, sha256="s2")
+        _insert(conn, "Flickr Backup/b.jpg", size_bytes=500, sha256="s2")
+        conn.commit()
+    finally:
+        conn.close()
+
+    snapshot = build_snapshot(db, history_path=None)
+    rows = {row["folder"]: row for row in snapshot["top_by_bytes"]}
+
+    assert rows["Flickr Backup"]["folder_month"] is None
+    assert rows["Flickr Backup"]["reclaimable_bytes"] == 500
+
+
+def test_source_scope_filters_chunk_and_session_counts(fake_catalog: Path) -> None:
+    conn = sqlite3.connect(fake_catalog)
+    try:
+        conn.execute(
+            "UPDATE files SET session_ref = 'sess-1' WHERE relative_path IN "
+            "('2003/2003-03/a.raf', '2003/2003-03/b.raf')"
+        )
+        _insert(
+            conn,
+            "2005/2005-01/t.raf",
+            size_bytes=100,
+            sha256="tt",
+            session_ref="sess-2",
+            source="tommy",
+        )
+        conn.execute(
+            "INSERT INTO scan_chunks (source, chunk_path, root_path, status) VALUES (?, ?, ?, ?)",
+            ("tommy", "2005", "/volume1/Family Photos/tommy", "completed"),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    scoped = build_snapshot(fake_catalog, source="tommy", history_path=None)
+    assert scoped["chunks"] == {"completed": 1, "total": 1}
+    assert scoped["counts"] == {"hashed_files": 1, "session_files": 1}
+
+    whole = build_snapshot(fake_catalog, history_path=None)
+    assert whole["chunks"] == {"completed": 3, "total": 4}
+    assert whole["counts"] == {"hashed_files": 3, "session_files": 3}
 
 
 def test_default_history_path_points_at_the_repo_docs_file() -> None:

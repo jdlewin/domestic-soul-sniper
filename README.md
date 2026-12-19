@@ -395,7 +395,9 @@ photo catalog dupes hash --source "Unprocessed Photos" --month 2016-12 --json
 photo catalog dupes hash --root ./nas-share --json
 
 # 3. report: exact-duplicate groups (same sha256), copies per group,
-#    reclaimable bytes = size x (copies - 1), rolled up per folder-month.
+#    reclaimable bytes = size x (copies - 1), rolled up per folder-month
+#    keyed by (source, folder, month label) — a bare month label such as
+#    2014-03 can exist in several folders.
 photo catalog dupes report --source "Unprocessed Photos" --json
 # also write dupes-report.json / .md to the NAS control folder dupes/
 photo catalog dupes report --push
@@ -438,7 +440,11 @@ library, for the Linear document of the same name:
 
 It reads only the local catalog file. No network, no Linear credentials and no
 clock reads in the render path, so the same catalog plus the same history file
-always gives the same bytes.
+always gives the same bytes. Duplicate-reclaimable GB is matched to a row by
+`(source, folder, folder-month)`, not by the month label alone — 104 month
+labels exist in more than one folder. With `--source`, the totals, folder-month
+tables, duplicate figures, scan-chunk progress and the hashed / sessionized
+counts are all narrowed to that source.
 
 ```bash
 # regenerate the committed snapshot from the pilot catalog

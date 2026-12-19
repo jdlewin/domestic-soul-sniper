@@ -16,8 +16,8 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from .catalog import catalog_months, catalog_status, connect, folder_report
-from .dupes import duplicate_report
+from .catalog import catalog_months, connect, folder_report
+from .dupes import UNKNOWN_MONTH, duplicate_report
 
 TOP_FOLDER_MONTHS = 20
 TOP_FORMATS = 20
@@ -106,16 +106,45 @@ def append_history(path: str | Path, row: dict[str, Any]) -> dict[str, Any]:
     return record
 
 
-def _chunk_counts(db_path: Path) -> dict[str, int]:
+def _chunk_counts(db_path: Path, source: str | None = None) -> dict[str, int]:
+    """Scan chunks completed / total, narrowed to one source when scoped."""
     conn = connect(db_path)
     try:
-        rows = conn.execute(
-            "SELECT status, COUNT(*) AS n FROM scan_chunks GROUP BY status"
-        ).fetchall()
+        if source is None:
+            rows = conn.execute(
+                "SELECT status, COUNT(*) AS n FROM scan_chunks GROUP BY status"
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT status, COUNT(*) AS n FROM scan_chunks "
+                "WHERE source = ? GROUP BY status",
+                (source,),
+            ).fetchall()
     finally:
         conn.close()
     counts = {str(row["status"]): int(row["n"]) for row in rows}
     return {"completed": counts.get("completed", 0), "total": sum(counts.values())}
+
+
+def _scoped_file_counts(db_path: Path, source: str | None = None) -> dict[str, int]:
+    """Hashed-file and sessionized-file counts, narrowed to one source when scoped."""
+    sql = (
+        "SELECT COALESCE(SUM(CASE WHEN sha256 IS NOT NULL THEN 1 ELSE 0 END), 0) AS hashed, "
+        "COALESCE(SUM(CASE WHEN session_ref IS NOT NULL THEN 1 ELSE 0 END), 0) AS sessions "
+        "FROM files"
+    )
+    conn = connect(db_path)
+    try:
+        if source is None:
+            row = conn.execute(sql).fetchone()
+        else:
+            row = conn.execute(sql + " WHERE source = ?", (source,)).fetchone()
+    finally:
+        conn.close()
+    return {
+        "hashed_files": int(row["hashed"]),
+        "session_files": int(row["sessions"]),
+    }
 
 
 def build_snapshot(
@@ -134,8 +163,9 @@ def build_snapshot(
     totals = report["totals"]
     months_payload = catalog_months(db_path, source=source, sort="bytes")
     dupes = duplicate_report(db_path, source=source)
-    status = catalog_status(db_path)
-    chunks = _chunk_counts(Path(report["path"]))
+    db_file = Path(report["path"])
+    chunks = _chunk_counts(db_file, source=source)
+    file_counts = _scoped_file_counts(db_file, source=source)
 
     by_format = sorted(
         report["by_format"],
@@ -153,8 +183,10 @@ def build_snapshot(
         else None
     )
 
-    dupes_by_month: dict[str, int] = {
-        entry["folder_month"]: int(entry["reclaimable_bytes"])
+    dupes_by_month: dict[tuple[str, str, str], int] = {
+        (entry["source"], entry["folder"], entry["folder_month"]): int(
+            entry["reclaimable_bytes"]
+        )
         for entry in dupes["months"]
     }
     months = months_payload["months"]
@@ -163,6 +195,9 @@ def build_snapshot(
         rows = []
         for month in ordered[:TOP_FOLDER_MONTHS]:
             label = month["folder_month"]
+            # The month label alone is not unique (2014-03 exists in several
+            # folders), so reclaimable bytes are keyed by (source, folder, label).
+            dupes_key = (month["source"], month["folder"], label or UNKNOWN_MONTH)
             rows.append(
                 {
                     "folder_month": label,
@@ -171,9 +206,7 @@ def build_snapshot(
                     "files": int(month["files"]),
                     "images": int(month["images"]),
                     "bytes": int(month["bytes"]),
-                    "reclaimable_bytes": int(
-                        dupes_by_month.get(label or "", 0)
-                    ),
+                    "reclaimable_bytes": int(dupes_by_month.get(dupes_key, 0)),
                 }
             )
         return rows
@@ -183,8 +216,7 @@ def build_snapshot(
         sorted(months, key=lambda m: (-m["images"], m["folder_month"] or "", m["folder"]))
     )
 
-    counts = status["counts"]
-    hashed_files = int(counts["hashed"])
+    hashed_files = int(file_counts["hashed_files"])
     dupes_totals = dupes["totals"]
     candidate_files = int(dupes_totals["candidate_files"])
     candidates_hashed = int(dupes_totals["candidates_hashed"])
@@ -213,7 +245,10 @@ def build_snapshot(
             "reclaimable_bytes": int(dupes_totals["reclaimable_bytes"]),
         },
         "chunks": chunks,
-        "counts": {"hashed_files": hashed_files, "session_files": int(counts["sessions"])},
+        "counts": {
+            "hashed_files": hashed_files,
+            "session_files": int(file_counts["session_files"]),
+        },
     }
 
 

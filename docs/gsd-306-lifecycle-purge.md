@@ -11,7 +11,8 @@ sessions only in the tests.
      change it in `~/.config/domestic-soul-sniper/config.yaml`.
    - Per-shoot override: session field `cooling_off_days` in `session.yaml`,
      set with `photo hygiene <session> --cooling-off-days N` or cleared with
-     `--clear-cooling-off-days`.
+     `--clear-cooling-off-days`. Junk values in a hand-edited session file
+     (text, list, bool) are ignored at load and fall back to config.
    - Reject time = reject marker file mtime (`rejects/`). A missing or zero
      time blocks that frame with reason `missing reject time`. The latest
      matching marker wins, so re-rejecting restarts the clock.
@@ -74,11 +75,16 @@ than deleted).
   touched. Nothing in this change writes to the NAS at all.
 - `referenced` sessions are refused by purge (their frames are the originals
   in place).
-- The web UI's existing `/api/delete-rejected` path is unchanged.
+- The web UI's delete-rejected button goes through the same purge gates:
+  `/api/rejected` previews the purge plan (eligible vs still in cooling-off)
+  and `/api/delete-rejected` calls `purge_rejected_masters`. A fresh reject
+  cannot be deleted from the web. `purge.delete_rejected` is also gated.
+- The `session.yaml` loader no longer raises on junk
+  `cooling_off_days` (previously crashed every status call).
 
 ## Tests
 
-`tests/test_lifecycle_purge.py` — 11 tests on synthetic sessions with a local
+`tests/test_lifecycle_purge.py` — 13 tests on synthetic sessions with a local
 folder standing in for the NAS:
 
 - cooling-off gate (fresh reject blocked, 31-day-old eligible), per-shoot
@@ -97,5 +103,8 @@ folder standing in for the NAS:
 - config `cooling_off_days` default/round-trip/clamping
 - CLI wiring: `photo hygiene` (override set/clear), `photo purge` dry run,
   refused without confirmation, confirmed run with manifest
+- web delete goes through the purge gates (fresh reject not eligible, keeper
+  export gate blocks, aged reject purges and writes the manifest)
+- junk session `cooling_off_days` ignored without crashing status
 
-Run: `.venv/bin/python -m pytest -q` → 240 passed.
+Run: `.venv/bin/python -m pytest -q` → 242 passed (240 before the two review fixes).

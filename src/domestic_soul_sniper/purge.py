@@ -112,84 +112,26 @@ def rejected_manifest(session: Session) -> dict:
     return out
 
 
-def delete_rejected(session: Session, *, expected_files: int | None = None) -> dict:
-    """Delete rejected RAFs and derived JPEGs, never the import source.
+def delete_rejected(
+    session: Session,
+    *,
+    expected_files: int | None = None,
+    cfg: UserConfig | None = None,
+    now: float | None = None,
+) -> dict[str, Any]:
+    """Confirmed rejected-master purge under the GSD-306 gates.
 
-    Reject markers and other session metadata are retained. ``expected_files``
-    lets the UI refuse to proceed if the manifest changed after confirmation.
+    Same rules as ``purge_rejected_masters``: a reject is deleted only after
+    the cooling-off period and once every kept frame has its exports.  The
+    old bypass path is gone — a fresh reject is never deleted here.
     """
-    if session.source_mode == "referenced":
-        raise RuntimeError(
-            "refusing to delete files for a referenced session: its frames are "
-            "the originals in place and are never modified or deleted"
-        )
-    groups = _rejected_files(session)
-    expected = sum(len(paths) for paths in groups.values())
-    if expected_files is not None and expected_files != expected:
-        raise RuntimeError(
-            f"rejected files changed ({expected_files} reviewed, {expected} now); review again"
-        )
-
-    deleted: list[tuple[Path, int]] = []
-    errors: list[str] = []
-    for paths in groups.values():
-        for path in paths:
-            try:
-                size = path.stat().st_size
-                path.unlink()
-                deleted.append((path, size))
-            except FileNotFoundError:
-                continue
-            except OSError as e:
-                errors.append(f"{path}: {e}")
-
-    deleted_raw_names = {p.name for p, _ in deleted if p.parent == session.raw_dir()}
-    session.checksums = {
-        name: digest
-        for name, digest in session.checksums.items()
-        if name not in deleted_raw_names
-    }
-    live = session.output_counts()
-    session.counts.update(
-        {
-            "raw": len(session.list_raws()),
-            "proof_neutral": len(list_jpegs(session.proof_neutral_dir())),
-            "graded": live["graded"],
-            "export_print": live["export_print"],
-            "export_web": live["export_web"],
-        }
+    return purge_rejected_masters(
+        session,
+        cfg=cfg,
+        confirm=PURGE_CONFIRM,
+        expected_files=expected_files,
+        now=now,
     )
-    if session.dual_variant():
-        for key in (
-            "graded_mono",
-            "graded_color",
-            "export_print_mono",
-            "export_print_color",
-            "export_web_mono",
-            "export_web_color",
-        ):
-            session.counts[key] = live[key]
-    session.stages.proofed = bool(session.counts["proof_neutral"])
-    session.stages.graded = bool(session.counts["graded"])
-    session.stages.exported = bool(
-        session.counts["export_print"] or session.counts["export_web"]
-    )
-    save_session(session)
-
-    session.logs_dir().mkdir(parents=True, exist_ok=True)
-    log_path = session.logs_dir() / f"delete-rejected-{int(time.time())}.log"
-    lines = [f"DELETED {p.relative_to(session.root())} bytes={size}" for p, size in deleted]
-    lines.extend(f"ERROR {error}" for error in errors)
-    log_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-
-    return {
-        "files": len(deleted),
-        "bytes": sum(size for _, size in deleted),
-        "raw": sum(1 for p, _ in deleted if p.parent == session.raw_dir()),
-        "derivatives": sum(1 for p, _ in deleted if p.parent != session.raw_dir()),
-        "errors": errors,
-        "log": str(log_path),
-    }
 
 
 # ---------------------------------------------------------------------------

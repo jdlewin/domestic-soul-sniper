@@ -28,7 +28,12 @@ from .home import (
     default_month_day,
     resolve_preview_file,
 )
-from .purge import delete_rejected, rejected_manifest
+from .purge import (
+    PURGE_CONFIRM,
+    purge_plan,
+    purge_rejected_masters,
+    rejected_manifest,
+)
 from .session import (
     OUTPUT_KINDS,
     SESSION_FILENAME,
@@ -747,19 +752,25 @@ document.getElementById('b-delete-rejected').onclick=async()=>{
   if(!SESS)return;
   try{
     const m=await api('/api/rejected?path='+encodeURIComponent(SESS));
-    if(!m.files){setProgress('no rejected image files remain');return;}
-    const warning=`Permanently delete ${m.images} rejected image${m.images===1?'':'s'} from this session?\n\n`+
+    if(m.blocked&&m.blocked.length){setProgress('cannot purge: '+m.blocked.join('; '));return;}
+    const waiting=(m.waiting||[]).length;
+    if(!m.files){
+      setProgress(waiting?`${waiting} rejected image${waiting===1?'':'s'} still in cooling-off (${m.cooling_off_days} days) — nothing can be purged yet`:'no purge-eligible rejected image files');
+      return;
+    }
+    const warning=`Permanently delete ${m.images} rejected image${m.images===1?'':'s'} from this session?\\n\\n`+
       `This deletes ${m.raw} RAF${m.raw===1?'':'s'} and ${m.derivatives} derived JPEG${m.derivatives===1?'':'s'} `+
-      `(${formatBytes(m.bytes)}) from internal storage.\n\nThis cannot be undone. The SD card is not touched.`;
+      `(${formatBytes(m.bytes)}) from internal storage.\\n\\nThis cannot be undone. The SD card is not touched.`+
+      (waiting?`\\n\\n${waiting} more rejected image${waiting===1?'':'s'} still in cooling-off (${m.cooling_off_days} days) will be kept.`:'');
     if(!confirm(warning)){setProgress('ready');return;}
     const btns=[...document.querySelectorAll('header button')];btns.forEach(b=>b.disabled=true);
-    setProgress(`deleting ${m.files} rejected files…`);
+    setProgress(`purging ${m.files} rejected files…`);
     try{
       const d=await api('/api/delete-rejected',{method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({path:SESS,confirm:'DELETE',expected_files:m.files})});
       GRADE_SELECTED.clear();FOCUS=0;
-      setProgress(d.errors.length?`deleted ${d.files} files; ${d.errors.length} errors — check log`:
-        `deleted ${d.raw} RAFs + ${d.derivatives} JPEGs · recovered ${formatBytes(d.bytes)}`,1,1);
+      setProgress(d.errors.length?`purged ${d.files} files; ${d.errors.length} errors — check log`:
+        `purged ${d.raw} RAFs + ${d.derivatives} JPEGs · recovered ${formatBytes(d.bytes)}`,1,1);
       await load();
     }finally{btns.forEach(b=>b.disabled=false);}
   }catch(e){setProgress('delete failed: '+e.message);}
@@ -2088,11 +2099,31 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
             elif u.path == "/api/rejected":
                 try:
                     s = _resolve_session(cfg, q.get("path", [""])[0])
-                    manifest = rejected_manifest(s)
+                    plan = purge_plan(s, cfg=cfg)
+                    rejected = rejected_manifest(s)
                 except Exception as e:
                     self.send_error(400, str(e))
                     return
-                self._send(json.dumps(manifest).encode())
+                eligible_raw = sum(
+                    1 for entry in plan["entries"] if entry["kind"] == "raw"
+                )
+                self._send(json.dumps({
+                    # What a confirmed delete would remove right now.
+                    "files": plan["files"],
+                    "images": plan["images"],
+                    "bytes": plan["bytes"],
+                    "raw": eligible_raw,
+                    "derivatives": plan["files"] - eligible_raw,
+                    "eligible_images": plan["eligible_images"],
+                    "cooling_off_days": plan["cooling_off_days"],
+                    "cooling_off_source": plan["cooling_off_source"],
+                    "waiting": plan["waiting"],
+                    "blocked": plan["blocked"],
+                    "keepers_exported": plan["keepers_exported"],
+                    "missing_exports": plan["missing_exports"],
+                    # Every rejected file still on disk, eligible or not.
+                    "rejected": rejected,
+                }).encode())
             elif u.path == "/api/job":
                 path = q.get("path", [""])[0]
                 with _jobs_lock:
@@ -2261,7 +2292,12 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
                     self.send_error(409, "wait for the running session job to finish")
                     return
                 try:
-                    result = delete_rejected(s, expected_files=expected_files)
+                    result = purge_rejected_masters(
+                        s,
+                        cfg=cfg,
+                        confirm=PURGE_CONFIRM,
+                        expected_files=expected_files,
+                    )
                 except RuntimeError as e:
                     self.send_error(409, str(e))
                     return

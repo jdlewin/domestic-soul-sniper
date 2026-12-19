@@ -53,6 +53,16 @@ class SessionStages:
     exported: bool = False
 
 
+def _cooling_off_override(value: Any) -> int | None:
+    """Per-shoot cooling-off override: junk is ignored (falls back to config)."""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        return max(0, int(value))
+    except (TypeError, ValueError):
+        return None
+
+
 @dataclass
 class Session:
     name: str
@@ -363,11 +373,7 @@ class Session:
             strip_gps=bool(data.get("strip_gps") or False),
             frame_gps=dict(data.get("frame_gps") or {}),
             frame_keywords={k: list(v or []) for k, v in (data.get("frame_keywords") or {}).items()},
-            cooling_off_days=(
-                int(data["cooling_off_days"])
-                if data.get("cooling_off_days") is not None
-                else None
-            ),
+            cooling_off_days=_cooling_off_override(data.get("cooling_off_days")),
             time_shift=data.get("time_shift"),
             original_first_dt=data.get("original_first_dt"),
             corrected_first_dt=data.get("corrected_first_dt"),

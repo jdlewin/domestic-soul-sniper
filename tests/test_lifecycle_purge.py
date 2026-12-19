@@ -9,13 +9,18 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import threading
 import time
+import urllib.error
+import urllib.parse
+import urllib.request
 from datetime import datetime
 from pathlib import Path
 
 import pytest
+import yaml
 
-from domestic_soul_sniper import cli
+from domestic_soul_sniper import cli, web
 from domestic_soul_sniper.backup import evict_local_raws
 from domestic_soul_sniper.config import UserConfig, load_config, save_config
 from domestic_soul_sniper.paths import DEFAULT_KEPT_RAW_REMOTE_ROOT
@@ -25,7 +30,12 @@ from domestic_soul_sniper.purge import (
     purge_plan,
     purge_rejected_masters,
 )
-from domestic_soul_sniper.session import Session, load_session, save_session
+from domestic_soul_sniper.session import (
+    Session,
+    load_session,
+    save_session,
+    session_yaml_path,
+)
 from domestic_soul_sniper.status import build_status, format_human, to_json
 
 RAW_NAMES = (
@@ -585,3 +595,147 @@ def test_cli_hygiene_and_purge(
     assert result["files"] == 5
     assert Path(result["manifest"]).is_file()
     assert _artifacts(session, REJECTED) == []
+
+
+# ---------------------------------------------------------------------------
+# Review fixes: web delete goes through the purge gates; junk session values
+# ---------------------------------------------------------------------------
+
+
+def test_session_loader_ignores_junk_cooling_off_days(tmp_path: Path) -> None:
+    cfg = _cfg(tmp_path)
+    session = _session(tmp_path)
+    yml = session_yaml_path(session.root())
+    base = yaml.safe_load(yml.read_text(encoding="utf-8"))
+
+    for junk in ("junk", "[1, 2]", "true", "{}", "''"):
+        data = dict(base)
+        data["cooling_off_days"] = yaml.safe_load(junk)
+        yml.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+        loaded = load_session(session.root())  # must not raise
+        assert loaded.cooling_off_days is None
+        report = hygiene(loaded, cfg=cfg)
+        assert report["cooling_off_days"] == 30
+        assert report["cooling_off_source"] == "config"
+        assert build_status(loaded, cfg=cfg)["hygiene"]["cooling_off_days"] == 30
+
+    # A real number still parses as the per-shoot override.
+    data = dict(base)
+    data["cooling_off_days"] = 7
+    yml.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+    assert load_session(session.root()).cooling_off_days == 7
+
+
+def _web_post(base: str, path: str, payload: dict) -> tuple[int, dict | str]:
+    req = urllib.request.Request(
+        base + path,
+        method="POST",
+        data=json.dumps(payload).encode(),
+        headers={"Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            body = resp.read().decode()
+            try:
+                return resp.status, json.loads(body)
+            except ValueError:
+                return resp.status, body
+    except urllib.error.HTTPError as exc:
+        return exc.code, exc.read().decode()
+
+
+def test_web_delete_rejected_goes_through_purge_gates(tmp_path: Path) -> None:
+    cfg = _cfg(tmp_path)
+    session = _session(tmp_path)
+    srv = web.make_server(cfg, 0)
+    port = srv.server_address[1]
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{port}"
+    qpath = urllib.parse.quote(session.path)
+    try:
+        # Fresh reject: a preview shows nothing eligible and the reason why.
+        preview = json.loads(
+            urllib.request.urlopen(f"{base}/api/rejected?path={qpath}", timeout=10)
+            .read()
+            .decode()
+        )
+        assert preview["files"] == 0
+        assert preview["images"] == 0
+        assert preview["cooling_off_days"] == 30
+        assert preview["cooling_off_source"] == "config"
+        assert preview["waiting"][0]["reason"] == "cooling-off"
+        assert preview["rejected"]["files"] == 5
+
+        # The old bypass sent the full rejected count and deleted right away.
+        code, body = _web_post(
+            base,
+            "/api/delete-rejected",
+            {"path": session.path, "confirm": "DELETE", "expected_files": 5},
+        )
+        assert code == 409
+        assert "purge files changed" in str(body)
+        assert len(_artifacts(session, REJECTED)) == 5
+
+        # Even a matching zero-eligible request deletes nothing and logs nothing.
+        code, body = _web_post(
+            base,
+            "/api/delete-rejected",
+            {"path": session.path, "confirm": "DELETE", "expected_files": 0},
+        )
+        assert code == 200
+        assert body["files"] == 0
+        assert len(_artifacts(session, REJECTED)) == 5
+        assert not list(session.logs_dir().glob("purge-manifest-*"))
+
+        # A missing keeper export blocks the web delete for the whole shoot.
+        _age_reject(session, 40)
+        keeper_print = session.export_print_dir() / f"{_stem(KEPT)}_print.jpg"
+        saved = keeper_print.read_bytes()
+        keeper_print.unlink()
+        code, body = _web_post(
+            base,
+            "/api/delete-rejected",
+            {"path": session.path, "confirm": "DELETE", "expected_files": 1},
+        )
+        assert code == 409
+        assert "keepers not exported" in str(body)
+        assert len(_artifacts(session, REJECTED)) == 5
+        keeper_print.write_bytes(saved)
+
+        # Once the cooling-off has passed, the web delete purges via the gate
+        # and records the same manifest as the CLI.
+        preview = json.loads(
+            urllib.request.urlopen(f"{base}/api/rejected?path={qpath}", timeout=10)
+            .read()
+            .decode()
+        )
+        assert preview["files"] == 5
+        assert preview["images"] == 1
+        assert preview["raw"] == 1
+        assert preview["derivatives"] == 4
+        code, body = _web_post(
+            base,
+            "/api/delete-rejected",
+            {
+                "path": session.path,
+                "confirm": "DELETE",
+                "expected_files": preview["files"],
+            },
+        )
+        assert code == 200
+        assert body["files"] == 5
+        assert body["raw"] == 1
+        assert body["derivatives"] == 4
+        assert body["errors"] == []
+        assert _artifacts(session, REJECTED) == []
+        manifest = json.loads(Path(body["manifest"]).read_text(encoding="utf-8"))
+        assert manifest["confirmed"] == PURGE_CONFIRM
+        assert manifest["files"] == 5
+        assert manifest["nas"]["performed"] is False
+        assert manifest["nas"]["targets"] == []
+        log_text = (session.logs_dir() / "purge.log").read_text(encoding="utf-8")
+        assert "files=5" in log_text
+        assert "nas_deleted=0" in log_text
+    finally:
+        srv.shutdown()
+        srv.server_close()

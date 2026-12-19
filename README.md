@@ -617,6 +617,12 @@ What a real run writes:
 - `session.yaml`: checksums, counts, and stages refreshed; reject markers stay
   as the decision record.
 
+The web UI's **delete rejected** button uses the same gates: the preview
+shows only purge-eligible files (the rest wait out the cooling-off), and a
+confirmed delete calls `purge_rejected_masters` and writes the same
+manifest. `photo hygiene` exits zero on a hand-edited `session.yaml` with
+junk `cooling_off_days` — junk is ignored and config is used.
+
 The NAS master is never deleted by `photo purge`. The manifest's
 `nas.targets` lists the NAS paths a deliberate deletion sync must remove, and
 `nas.performed` is always `false`. No real NAS delete runs until a human

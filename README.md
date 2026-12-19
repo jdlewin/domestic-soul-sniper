@@ -46,6 +46,8 @@ photo catalog correct     [--db PATH] --offset SECONDS (--month YYYY-MM | --path
 photo catalog correct     [--db PATH] --frame PATH --corrected-dt ISO [--confidence 0..1] [--session DIR] [--json]
 photo catalog snapshot    [--db PATH] [--push | --pull] [--out PATH] [--snapshot ID] [--root PATH] [--host HOST] [--remote-root PATH] [--json]
 photo catalog restore <snapshot> [--db PATH] [--snapshots-dir PATH] [--force] [--json]
+photo watch-cards <mount> [--port N] [--state-dir DIR] [--no-open] [--json]
+photo watch-cards --watch [--root DIR]... [--port N] [--poll-seconds S] [--no-open] [--json]
 ```
 
 `<session>` is the session directory path (the folder that contains `session.yaml`).
@@ -624,6 +626,70 @@ photo sessionize-frames /path/to/folder --gap-minutes 90 --json
   (override with `--work-dir`); a work dir inside the source folder is refused.
 
 Full field notes: `docs/gsd-299-sessionizer-backend.md`.
+
+### Card auto-launch watcher (GSD-310)
+
+Insert a card and the sessionizer opens already filled with that card's
+ordered frames and gap proposals. The human confirms the ranges and names on
+the page; nothing is copied or imported until then. The watcher only READS
+the card.
+
+```text
+photo watch-cards /Volumes/CARD          # handle one mount event
+photo watch-cards --watch                # poll /Volumes for new cards
+photo watch-cards --watch --root /run/media/$USER
+photo watch-cards /Volumes/CARD --no-open --json
+```
+
+- Checks for still-image files (RAF/CR2/NEF/JPG). A phone, empty drive, or
+  other non-card volume is a quiet no-op. Folders present when `--watch`
+  starts are baselined; a newly mounted volume that is briefly empty is
+  retried for a few polls.
+- Dedupe key is volume UUID + mount path, stored in
+  `~/.local/share/domestic-soul-sniper/cards/watched.json` (never on the
+  card). Repeat mount events while the card stays mounted do nothing; after
+  it unmounts and is inserted again, it launches again.
+- Starts `photo web --port 8000` if nothing is answering on that port, then
+  opens `http://127.0.0.1:<port>/sessionize?path=<mount>`. If no browser can
+  open, it prints one line with the exact command and URL. `--no-open` is for
+  headless use.
+- `GET /api/sessionize` (GSD-300) provides the page's precomputed proposals;
+  the watcher and web server never write to the card.
+
+macOS install / uninstall (user LaunchAgent polling `/Volumes`):
+
+```bash
+./deploy/watch-cards/macos/install.sh      # PHOTO_PORT=8000 by default
+./deploy/watch-cards/macos/uninstall.sh
+```
+
+The plist template and scripts live in `deploy/watch-cards/macos/`. Logs go
+to `~/.local/share/domestic-soul-sniper/cards/watch.log` and `watch.err.log`.
+
+Linux install / uninstall (udev rule + root script that calls the same
+`photo watch-cards` command as the desktop user):
+
+```bash
+sudo ./deploy/watch-cards/linux/install.sh /path/to/photo
+sudo ./deploy/watch-cards/linux/uninstall.sh
+```
+
+The Linux files live in `deploy/watch-cards/linux/`. If udev is not wanted,
+`photo watch-cards --watch --root /run/media/$USER` does the same polling
+loop as macOS.
+
+Try it on a Mac with a disk image (never touches a real card):
+
+```bash
+hdiutil create -size 16m -fs HFS+ -volname TRYCARD /tmp/trycard.dmg
+hdiutil attach -nobrowse -mountpoint /Volumes/TRYCARD /tmp/trycard.dmg
+mkdir -p /Volumes/TRYCARD/DCIM/100FUJI
+# put two test RAFs there with times over 90 minutes apart
+photo watch-cards /Volumes/TRYCARD --no-open --json
+hdiutil detach /Volumes/TRYCARD
+```
+
+Full notes and proof: `docs/gsd-310-card-auto-launch.md`.
 
 ### Plex layout spike (GSD-304)
 

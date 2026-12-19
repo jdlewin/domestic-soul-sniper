@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import json
+import os
 import sys
 from datetime import date, datetime
 from pathlib import Path
@@ -664,6 +666,53 @@ def build_parser() -> argparse.ArgumentParser:
     )
     dupes_rep.add_argument("--json", action="store_true", dest="as_json")
 
+    plexspike = sub.add_parser(
+        "plex-spike", help="GSD-304 Plex layout test helpers (test tree only)"
+    )
+    plex_sub = plexspike.add_subparsers(dest="plex_command", required=True)
+
+    ps_setup = plex_sub.add_parser(
+        "setup", help="Build the two throwaway test trees on the NAS"
+    )
+    ps_setup.add_argument("--host", default=None, help="SSH host alias (default: config nas_host)")
+    ps_setup.add_argument(
+        "--root",
+        default="/volume1/Media/Scratch/gsd-304-plex-test",
+        help="Throwaway test tree root (Media Scratch or the control folder plex-test)",
+    )
+    ps_setup.add_argument("--stage-dir", type=Path, default=None)
+    ps_setup.add_argument("--manifest", type=Path, default=None)
+    ps_setup.add_argument("--json", action="store_true", dest="as_json")
+
+    ps_obs = plex_sub.add_parser(
+        "observe", help="Create/scan two test Plex libraries and save evidence"
+    )
+    ps_obs.add_argument("--host", default=None, help="SSH host alias (default: config nas_host)")
+    ps_obs.add_argument("--plex-url", default=None)
+    ps_obs.add_argument(
+        "--root",
+        default="/volume1/Media/Scratch/gsd-304-plex-test",
+        help="Throwaway test tree root (Media Scratch or the control folder plex-test)",
+    )
+    ps_obs.add_argument("--timeout", type=float, default=120.0)
+    ps_obs.add_argument("--interval", type=float, default=3.0)
+    ps_obs.add_argument("--out", type=Path, default=None)
+    ps_obs.add_argument("--reuse", action="store_true")
+    ps_obs.add_argument("--json", action="store_true", dest="as_json")
+
+    ps_clean = plex_sub.add_parser(
+        "cleanup", help="Delete both test Plex libraries and the test tree"
+    )
+    ps_clean.add_argument("--host", default=None, help="SSH host alias (default: config nas_host)")
+    ps_clean.add_argument("--plex-url", default=None)
+    ps_clean.add_argument(
+        "--root",
+        default="/volume1/Media/Scratch/gsd-304-plex-test",
+        help="Throwaway test tree root (Media Scratch or the control folder plex-test)",
+    )
+    ps_clean.add_argument("--report", type=Path, default=None)
+    ps_clean.add_argument("--json", action="store_true", dest="as_json")
+
     return p
 
 
@@ -1004,6 +1053,66 @@ def main(argv: list[str] | None = None) -> int:
             return 2
 
         cfg = require_config()
+
+        if args.command == "plex-spike":
+            from . import plex_spike
+
+            host = args.host or cfg.nas_host
+            plex_url = (
+                getattr(args, "plex_url", None)
+                or os.environ.get("PLEX_URL")
+                or plex_spike.DEFAULT_PLEX_URL
+            )
+            if args.plex_command == "setup":
+                manifest = plex_spike.setup_tree(
+                    host=host, spike_root=args.root, stage_dir=args.stage_dir
+                )
+                if args.manifest:
+                    args.manifest.parent.mkdir(parents=True, exist_ok=True)
+                    args.manifest.write_text(
+                        json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
+                    )
+                    manifest["manifest_path"] = str(args.manifest)
+                if args.as_json:
+                    print(catalog_to_json(manifest))
+                else:
+                    print(plex_spike.format_setup_human(manifest))
+                    if args.manifest:
+                        print(f"manifest: {args.manifest}")
+                return 0
+            if args.plex_command == "observe":
+                evidence = plex_spike.observe(
+                    host=host,
+                    plex_url=plex_url,
+                    spike_root=args.root,
+                    timeout=args.timeout,
+                    interval=args.interval,
+                    out_path=args.out,
+                    reuse=bool(args.reuse),
+                )
+                if args.as_json:
+                    print(catalog_to_json(evidence))
+                else:
+                    print(plex_spike.format_evidence_human(evidence))
+                    if args.out:
+                        print(f"evidence: {args.out}")
+                return 0
+            if args.plex_command == "cleanup":
+                report = plex_spike.cleanup(
+                    host=host,
+                    plex_url=plex_url,
+                    spike_root=args.root,
+                    report_path=args.report,
+                )
+                if args.as_json:
+                    print(catalog_to_json(report))
+                else:
+                    print(plex_spike.format_cleanup_human(report))
+                    if args.report:
+                        print(f"report: {args.report}")
+                return 0
+            parser.error(f"unknown plex-spike command {args.plex_command}")
+            return 2
 
         if args.command == "import":
             session = import_photos(

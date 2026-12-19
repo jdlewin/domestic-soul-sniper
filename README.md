@@ -609,6 +609,34 @@ photo sessionize-frames /path/to/folder --gap-minutes 90 --json
 
 Full field notes: `docs/gsd-299-sessionizer-backend.md`.
 
+### Plex layout spike (GSD-304)
+
+A throwaway experiment for choosing where finished JPEGs and kept RAWs live.
+Everything it creates is under the NAS test root
+`/volume1/Media/Scratch/gsd-304-plex-test/` (Plex-readable; the old
+`/volume1/Photo Archive/domestic-soul-sniper/plex-test/` path is also
+allowed) and is deleted again:
+
+```bash
+# build the two test trees (A = JPEGs only, B = JPEGs + RAWs alongside)
+photo plex-spike setup --manifest docs/gsd-304-plex-setup.json
+# create the two test Plex photo libraries, scan, save evidence
+photo plex-spike observe --out docs/gsd-304-plex-evidence.json
+# delete both libraries and the test tree, list every removed item
+photo plex-spike cleanup --report docs/gsd-304-plex-cleanup.json
+```
+
+`PLEX_TOKEN` comes from the environment (never a URL or file); host defaults
+to `nas_host` (`lewinarchives`) and Plex to
+`http://lewinarchives.local:32400` (override with `--plex-url` / `PLEX_URL`).
+The script cleans the path, refuses any `--root` outside the two allowed test
+roots or containing `..`, reads the sample RAFs read-only, and extracts
+preview JPEGs with `exiftool`. On Synology it adds read-only Plex ACLs inside
+the test tree only.
+
+Current status, layout evidence, and the recommendation:
+`docs/gsd-304-plex-layout.md`.
+
 ### Import notes
 
 | Flag | Meaning |

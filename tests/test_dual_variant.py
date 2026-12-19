@@ -16,7 +16,12 @@ from domestic_soul_sniper import cli, export, import_card, meta, web
 from domestic_soul_sniper.config import UserConfig
 from domestic_soul_sniper.engines import rawtherapee as rt
 from domestic_soul_sniper.export import run_export
-from domestic_soul_sniper.grade import COLOR_STOCKS, KNOWN_STOCKS, run_grade, run_preview
+from domestic_soul_sniper.grade import (
+    COLOR_STOCKS,
+    KNOWN_STOCKS,
+    run_grade,
+    run_preview,
+)
 from domestic_soul_sniper.meta import run_meta
 from domestic_soul_sniper.paths import recipe_pp3
 from domestic_soul_sniper.purge import delete_rejected, rejected_manifest

@@ -34,8 +34,7 @@ def frame_stem(path: Path | str) -> str:
     """Frame stem from a graded or exported JPEG name (drops _print/_web)."""
     stem = (path.stem if isinstance(path, Path) else Path(path).stem)
     for suffix in EXPORT_SUFFIXES:
-        if stem.endswith(suffix):
-            stem = stem[: -len(suffix)]
+        stem = stem.removesuffix(suffix)
     return stem
 
 

@@ -17,13 +17,56 @@ def _exiftool(cfg: UserConfig) -> str | None:
     return cfg.tools.get("exiftool") or shutil.which("exiftool")
 
 
+def jpeg_dimensions(path: Path) -> tuple[int, int] | None:
+    """(width, height) from a JPEG's SOF marker, or None when it is not one.
+
+    Reads the header only — no dependency on exiftool/ImageMagick.
+    """
+    try:
+        with open(path, "rb") as fh:
+            if fh.read(2) != b"\xff\xd8":
+                return None
+            while True:
+                byte = fh.read(1)
+                while byte and byte != b"\xff":
+                    byte = fh.read(1)
+                while byte == b"\xff":
+                    byte = fh.read(1)
+                if not byte:
+                    return None
+                marker = byte[0]
+                # Standalone markers (SOI, TEM, RST0-7) carry no length field.
+                if marker in (0xD8, 0x01) or 0xD0 <= marker <= 0xD7:
+                    continue
+                if marker == 0xD9:
+                    return None
+                seg = fh.read(2)
+                if len(seg) < 2:
+                    return None
+                length = int.from_bytes(seg, "big")
+                if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):
+                    body = fh.read(5)
+                    if len(body) < 5:
+                        return None
+                    height = int.from_bytes(body[1:3], "big")
+                    width = int.from_bytes(body[3:5], "big")
+                    return width, height
+                fh.seek(length - 2, 1)
+    except OSError:
+        return None
+
+
 def extract_previews(
-    inputs: list[Path], output_dir: Path, exiftool: str | None = None
+    inputs: list[Path],
+    output_dir: Path,
+    exiftool: str | None = None,
+    tag: str = "PreviewImage",
 ) -> tuple[list[Path], list[Path]]:
     """Extract embedded PreviewImage JPEGs in a single exiftool spawn.
 
     Returns (produced, missing). Produced files are named <stem>.jpg.
     Missing = inputs with no extractable preview (caller falls back to RT).
+    ``tag`` picks another embedded JPEG tag (e.g. ``JpgFromRaw`` for NEF).
     """
     output_dir.mkdir(parents=True, exist_ok=True)
     if not inputs:
@@ -32,7 +75,7 @@ def extract_previews(
     if not et:
         return [], list(inputs)
     # -w %f.jpg writes <basename>.jpg into output_dir; -overwrite avoids prompts.
-    cmd = [et, "-q", "-b", "-PreviewImage", "-w", str(output_dir / "%f.jpg"), "-overwrite_original"]
+    cmd = [et, "-q", "-b", f"-{tag}", "-w", str(output_dir / "%f.jpg"), "-overwrite_original"]
     cmd.extend(str(p) for p in inputs)
     try:
         subprocess.run(cmd, capture_output=True, text=True, check=False)

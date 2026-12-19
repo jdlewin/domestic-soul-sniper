@@ -252,6 +252,42 @@ def build_parser() -> argparse.ArgumentParser:
     web = sub.add_parser("web", help="Local visual cull UI (proof grid)")
     web.add_argument("--port", type=int, default=8000, help="Port (default: 8000)")
 
+    sframes = sub.add_parser(
+        "sessionize-frames",
+        help="Ordered frame list and ranked time-gap split proposals (GSD-299)",
+    )
+    sframes.add_argument(
+        "path", type=Path, help="Parent folder (card copy or backlog folder)"
+    )
+    sframes.add_argument(
+        "--gap-minutes",
+        dest="gap_minutes",
+        type=float,
+        default=None,
+        help="Split proposal threshold in minutes (default: config, 90)",
+    )
+    sframes.add_argument(
+        "--work-dir",
+        dest="work_dir",
+        type=Path,
+        default=None,
+        help=(
+            "Cache folder for extracted previews "
+            "(default: ~/.local/share/domestic-soul-sniper/sessionize-previews/<hash>)"
+        ),
+    )
+    sframes.add_argument(
+        "--no-previews",
+        action="store_true",
+        help="Skip preview extraction (frames and gaps only)",
+    )
+    sframes.add_argument(
+        "--no-rt-fallback",
+        action="store_true",
+        help="Skip RawTherapee fallback for raws without an embedded preview",
+    )
+    sframes.add_argument("--json", action="store_true", dest="as_json")
+
     catalog = sub.add_parser("catalog", help="Cross-library photo catalog (SQLite)")
     catalog_sub = catalog.add_subparsers(dest="catalog_command", required=True)
 
@@ -930,6 +966,23 @@ def main(argv: list[str] | None = None) -> int:
             from .web import run_web
 
             run_web(cfg, port=int(args.port))
+            return 0
+
+        if args.command == "sessionize-frames":
+            from . import sessionize
+
+            payload = sessionize.sessionize_frames(
+                cfg,
+                args.path,
+                gap_minutes=args.gap_minutes,
+                work_dir=args.work_dir,
+                previews=not bool(args.no_previews),
+                use_rt_fallback=not bool(args.no_rt_fallback),
+            )
+            if args.as_json:
+                print(sessionize.to_json(payload))
+            else:
+                print(sessionize.format_frames_human(payload))
             return 0
 
         try:

@@ -23,6 +23,9 @@ DEFAULT_PROXY_ROOT = (
 DEFAULT_SNAPSHOTS = (
     Path.home() / ".local" / "share" / "domestic-soul-sniper" / "snapshots"
 )
+DEFAULT_SESSIONIZE_WORK = (
+    Path.home() / ".local" / "share" / "domestic-soul-sniper" / "sessionize-previews"
+)
 DEFAULT_SNAPSHOT_REMOTE_ROOT = "/volume1/Photo Archive/domestic-soul-sniper/catalog"
 DEFAULT_SYNC_REMOTE_ROOT = "/volume1/Photo Archive/domestic-soul-sniper/sessions"
 DEFAULT_DUPES_REMOTE_ROOT = "/volume1/Photo Archive/domestic-soul-sniper/dupes"

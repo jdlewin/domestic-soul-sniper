@@ -490,7 +490,8 @@ How it stays safe:
 Open `photo web` and click **sessionize** (or go to `/sessionize`). Enter a
 parent folder that holds RAFs (a card copy or a backlog folder). The page
 lists every RAF in capture order with a thumbnail, and proposes split markers
-wherever two photos are more than 4 hours apart.
+wherever two photos are more than 90 minutes apart (it was 4 hours until
+GSD-299; changed on purpose so the page and the backend share one rule).
 
 - Click a photo, then Shift-click another to select a range.
 - Click a gap to add a split marker. Click the orange marker to remove it, or
@@ -513,12 +514,37 @@ and `photo proof` / `photo grade` read the originals in place (read-only).
 `photo purge` refuses to delete files for a referenced session.
 
 HTTP endpoints behind the page: `GET /api/sessionize?path=…` (frames, capture
-order, proposed markers), `GET /api/sessionize/thumb?path=…&rel=…` (cached
-embedded preview), `POST /api/sessionize` with
+order, proposed markers, ranked gaps), `GET /api/sessionize/thumb?path=…&rel=…`
+(cached embedded preview), `POST /api/sessionize` with
 `{path, mode, ranges:[{start, end, name}]}` (0-based, inclusive frame numbers;
 starts a job polled at `/api/job?path=sessionize:<path>`).
 
 Full field notes: `docs/gsd-300-sessionizer.md`.
+
+### Ordered frames and gap proposals (GSD-299)
+
+The shared backend for both SD-card import and the NAS backlog. Read-only on
+the folder: it orders RAF, CR2, NEF and JPG frames by capture time, extracts
+one embedded preview per frame into a cache folder (with its pixel size), and
+ranks the time gaps between neighbouring frames.
+
+```text
+photo sessionize-frames /path/to/folder --gap-minutes 90 --json
+```
+
+- Each frame: `source_path`, `relative_path`, `dt`, `dt_source`
+  (`exif` / `filename` / `copy`), `size_bytes`, `format`, `frame_class`
+  (`raw` / `jpg`), `camera`, and `preview` (`path`, `width`, `height`,
+  `method`) or `null` with a warning when the file has no preview.
+- Gaps: every neighbouring pair, largest first. The gaps above the threshold
+  (default **90 minutes**, set by `sessionize_gap_minutes` in config or
+  `--gap-minutes`) come back as `proposals` with a `split_index`. Nothing is
+  split without a human confirming; `auto_split` is always `false`.
+- `GET /api/sessionize/frames?path=…&gap_minutes=90` returns the same JSON.
+- Previews go to `~/.local/share/domestic-soul-sniper/sessionize-previews/`
+  (override with `--work-dir`); a work dir inside the source folder is refused.
+
+Full field notes: `docs/gsd-299-sessionizer-backend.md`.
 
 ### Import notes
 

@@ -1,9 +1,8 @@
 # GSD-304: Plex layout test for finished JPEGs and kept RAWs
 
-Status: **evidence captured** — the test ran against the Plex-readable Scratch
-tree (Plex indexed every sample in both libraries). Test libraries and test
-tree are still in place for review; cleanup is one command away (step 3 below).
-No production folder or original was changed.
+Status: **done** — evidence captured, layout approved (GSD-304 comment,
+2026-12-19), both test libraries and the test tree removed. No production
+folder or original was changed.
 
 Second run: 2026-12-18 23:50 EST (2026-12-19 04:50 UTC)
 Host: `lewinarchives` (LewinArchives, Synology DSM, aarch64)
@@ -41,10 +40,10 @@ What the numbers mean:
   `2026-12-19` in tree A and `2026-12-18` in tree B (scan/import date), not
   as the folder date `2020-03-26`.
 
-Evidence-based layout recommendation (for review, not yet approved): keep
-kept RAWs in their own tree outside the Plex photo library folders. RAW files
-alongside JPEGs double the photo count with items Plex cannot show; a
-JPEG-only tree gives a clean 6-photo library for these 6 shoots.
+Approved layout (GSD-304, 2026-12-19): keep kept RAWs in their own tree
+outside the Plex photo library folders. RAW files alongside JPEGs double the
+photo count with items Plex cannot show; a JPEG-only tree gives a clean
+6-photo library for these 6 shoots.
 
 ## Test tree built
 
@@ -97,13 +96,15 @@ Raw capture: `docs/gsd-304-plex-evidence.json` (section attributes, scan
 history, permission probe, endpoint responses), `docs/gsd-304-plex-setup.json`
 (file checksums and EXIF snapshots).
 
-Currently in place (to be removed by step 3):
+Removed by cleanup (2026-12-19, full list in the GSD-304 cleanup comment):
 
 - Plex photo libraries `GSD-304 Test A` (key 11) at
   `/volume1/Media/Scratch/gsd-304-plex-test/A` and `GSD-304 Test B` (key 12)
   at `/volume1/Media/Scratch/gsd-304-plex-test/B`.
 - 12 directories and 18 files under `/volume1/Media/Scratch/gsd-304-plex-test`:
   6 JPEGs in tree A; the same 6 JPEGs + 6 RAWs in tree B.
+- Checked afterwards: the test root is gone and Plex lists only the five
+  normal libraries (Film, Television, Music, Photos, YouTube).
 
 No file under `/volume1/Family Photos` or `/volume1/Media` outside the test
 root was written, renamed, tagged, or deleted. The sample RAFs were only
@@ -126,9 +127,14 @@ control folder (777 `jd:users`). Those libraries and that tree were deleted;
 directories, 18 files removed, root gone afterwards). Nothing was changed on
 the share permissions.
 
-## Next step after review
+## Cleanup finished
 
-1. Approve the layout recommendation.
-2. Run `photo plex-spike cleanup --report docs/gsd-304-plex-cleanup.json` to
-   delete libraries 11 and 12 and the Scratch test tree, and record the full
-   removed list.
+The layout was approved on GSD-304 and the cleanup ran on 2026-12-19:
+
+1. `photo plex-spike cleanup` deleted libraries 11 and 12 and the Scratch
+   test tree (12 directories, 18 files). The per-file list is in the GSD-304
+   cleanup comment on the issue.
+2. `docs/gsd-304-plex-cleanup.json` holds the first-run cleanup record (the
+   Photo Archive path attempt); its list is kept as the record of that run.
+3. Nothing else was created or left behind. Nothing in production was
+   touched.

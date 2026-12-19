@@ -1085,24 +1085,32 @@ button.primary{color:#b9e4b9;border-color:#4f8b4f;background:#183018;font-weight
 button:disabled{opacity:.4;cursor:wait}
 #status{color:#aaa;font-size:12px}
 #selinfo{color:#90caf9;font-size:12px}
-#strip-wrap{padding:12px 16px;background:#080808;border-bottom:1px solid #252525}
-#strip{display:flex;flex-wrap:wrap;align-items:stretch}
-.frame{width:118px;border:2px solid transparent;background:#000;cursor:pointer;position:relative}
-.frame.selected{border-color:#42a5f5}
-.frame.anchor{border-color:#fff1a8}
-.frame canvas,.frame .noimg{width:114px;height:76px;display:block;background:#151515}
-.frame .noimg{color:#666;font:10px ui-monospace,monospace;display:flex;align-items:center;justify-content:center}
-.frame .fno{position:absolute;top:2px;left:4px;font:600 10px ui-monospace,monospace;background:rgba(0,0,0,.7);padding:0 3px}
-.frame .fdt{font:10px ui-monospace,monospace;color:#aaa;padding:2px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.gap{width:16px;position:relative;cursor:copy;flex:0 0 16px}
+/* Sessionizer strip block. Tokens and geometry are transcribed from
+   design/elyx/sessionize-strip.elyx (GSD-309). The elyx CLI cannot run on
+   this Intel Mac, so these values are hand-copied from the .elyx source; the
+   CI job (.github/workflows/elyx.yml) exports the canonical CSS with
+   --prefix ds and the same token names, ready to diff against this block. */
+:root{
+--ds-color-page-bg:#111111;--ds-color-strip-bg:#080808;--ds-color-cell-bg:#000000;--ds-color-thumb-bg:#151515;--ds-color-badge-bg:rgba(0,0,0,.7);--ds-color-text-primary:#eeeeee;--ds-color-text-muted:#aaaaaa;--ds-color-text-dim:#888888;--ds-color-text-faint:#666666;--ds-color-field-bg:#222222;--ds-color-field-border:#444444;--ds-color-divider-strip:#252525;--ds-color-divider-row:#1c1c1c;--ds-color-marker-cut:#ffcc80;--ds-color-accent-selected:#42a5f5;--ds-color-accent-anchor:#fff1a8;--ds-length-cell-width:118px;--ds-length-cell-height:96px;--ds-length-thumb-height:76px;--ds-length-gap-width:16px;--ds-length-marker-inset:6px;--ds-length-marker-width:5px;--ds-length-rank-width:110px;--ds-length-name-box-width:200px;
+}
+#strip-wrap{padding:12px 16px;background:var(--ds-color-strip-bg);border-bottom:1px solid var(--ds-color-divider-strip)}
+#strip{display:flex;flex-wrap:wrap;align-items:flex-start}
+.frame{box-sizing:border-box;width:var(--ds-length-cell-width);height:var(--ds-length-cell-height);display:flex;flex-direction:column;border:2px solid transparent;background:var(--ds-color-cell-bg);cursor:pointer;position:relative}
+.frame.selected{border-color:var(--ds-color-accent-selected)}
+.frame.anchor{border-color:var(--ds-color-accent-anchor)}
+.frame canvas,.frame img,.frame .noimg{width:100%;height:var(--ds-length-thumb-height);display:block;background:var(--ds-color-thumb-bg);object-fit:cover}
+.frame .noimg{color:var(--ds-color-text-faint);font:10px/1.2 ui-monospace,monospace;object-fit:initial}
+.frame .fno{position:absolute;top:4px;left:6px;font:600 10px/1.2 ui-monospace,monospace;color:var(--ds-color-text-primary);background:var(--ds-color-badge-bg);padding:0 3px}
+.frame .fdt{width:100%;box-sizing:border-box;padding:2px 4px;font:10px/1.2 ui-monospace,monospace;color:var(--ds-color-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gap{width:var(--ds-length-gap-width);height:var(--ds-length-cell-height);position:relative;cursor:copy;flex:0 0 var(--ds-length-gap-width)}
 .gap:hover{background:#1c1c1c}
-.marker{position:absolute;top:0;bottom:0;left:6px;width:5px;background:#ffcc80;border-radius:2px;cursor:grab}
+.marker{position:absolute;top:0;bottom:0;left:var(--ds-length-marker-inset);width:var(--ds-length-marker-width);background:var(--ds-color-marker-cut);border-radius:2px;cursor:grab}
 .gap.drop .marker,.gap.drop{background:#2e4b2e}
-#ranges{padding:12px 16px}
-.range-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid #1c1c1c;font:12px ui-monospace,monospace}
-.range-row .ranks{color:#888;min-width:110px}
-.range-row .rmeta{color:#aaa}
-.range-row input{font:13px system-ui,sans-serif;min-width:180px}
+#ranges{padding:12px 16px;background:var(--ds-color-page-bg)}
+.range-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid var(--ds-color-divider-row);font:12px/1.2 ui-monospace,monospace}
+.range-row .ranks{color:var(--ds-color-text-dim);flex:0 0 var(--ds-length-rank-width);width:var(--ds-length-rank-width)}
+.range-row .rmeta{color:var(--ds-color-text-muted)}
+.range-row input{box-sizing:border-box;width:var(--ds-length-name-box-width);min-width:var(--ds-length-name-box-width);font:13px/1.2 system-ui,sans-serif;color:var(--ds-color-text-primary);background:var(--ds-color-field-bg);border:1px solid var(--ds-color-field-border);border-radius:6px;padding:6px 10px}
 #job{color:#ffcc80;font-size:12px}
 #help{font:11px ui-monospace,monospace;color:#777;padding:0 16px 12px}
 </style></head><body>

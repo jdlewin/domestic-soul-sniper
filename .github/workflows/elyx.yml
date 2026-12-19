@@ -1,0 +1,89 @@
+name: elyx design checks
+
+# Runs the Elyx CLI on design/elyx (GSD-309). The CLI has no Intel Mac build,
+# so this Ubuntu job is the machine that checks, exports and renders the design.
+# Nothing here needs an Elyx account: diagnostics, css and render are free.
+
+on:
+  pull_request:
+    paths:
+      - "design/elyx/**"
+      - ".github/workflows/elyx.yml"
+  push:
+    paths:
+      - "design/elyx/**"
+      - ".github/workflows/elyx.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: elyx-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  elyx:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Install Fontconfig and libcurl (Elyx CLI runtime deps)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends fontconfig \
+            || { echo "fontconfig install failed"; exit 1; }
+          sudo apt-get install -y --no-install-recommends libcurl4t64 \
+            || sudo apt-get install -y --no-install-recommends libcurl4 \
+            || { echo "libcurl install failed"; exit 1; }
+
+      - name: Install Elyx CLI
+        run: npm install --global --include=optional @elyx-design/cli
+
+      - name: Show Elyx CLI version
+        run: elyx -V || elyx --version
+
+      - name: Create output folder
+        run: mkdir -p design/elyx/build
+
+      - name: Diagnostics (must exit 0)
+        run: |
+          set -o pipefail
+          elyx diagnostics design/elyx | tee design/elyx/build/diagnostics.json
+
+      - name: Export CSS
+        run: |
+          elyx css design/elyx/sessionize-strip.elyx --ref sessionizeStrip --prefix ds > design/elyx/build/sessionize-strip.css
+          elyx css design/elyx/sessionize-strip.elyx --ref sessionizeStrip --prefix ds --format json > design/elyx/build/sessionize-strip.rules.json
+
+      - name: Render PNGs
+        run: |
+          elyx render design/elyx/sessionize-strip.elyx --ref sessionizeStrip --no-system-fonts --max-size 2000 -o design/elyx/build/sessionize-strip.png
+          elyx render design/elyx/sessionize-strip.elyx --no-system-fonts --max-size 2000 -o design/elyx/build/sessionize-strip-board.png
+
+      - name: Upload exports and renders
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: elyx-sessionize-strip
+          path: design/elyx/build/
+          if-no-files-found: warn
+
+      - name: Measurement summary
+        if: always()
+        run: |
+          css=design/elyx/build/sessionize-strip.css
+          rules=design/elyx/build/sessionize-strip.rules.json
+          if [ -f "$css" ]; then
+            echo "CSS rules exported: $(grep -c '{' "$css")"
+            echo "Token custom properties: $(grep -o -- '--ds-[a-z0-9-]*' "$css" | sort -u | wc -l)"
+          fi
+          if [ -f "$rules" ]; then
+            python3 -c "import json,sys;d=json.load(open(sys.argv[1]));print('JSON rules:',len(d if isinstance(d,list) else d.get('rules',[])))" "$rules"
+          fi
+          ls -la design/elyx/build/ || true

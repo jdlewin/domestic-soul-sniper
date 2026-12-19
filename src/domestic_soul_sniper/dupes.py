@@ -56,6 +56,7 @@ from .sync import SyncError, Target, hash_target, list_target
 #: Files per remote ``--hash`` round trip.  Small enough that the remote
 #: command line stays short, big enough that a folder is not chatty.
 HASH_BATCH_SIZE = 25
+HASH_ORDER_MODES = ("potential", "path")
 
 #: Label used when a folder has no year-month token to name its month.
 UNKNOWN_MONTH = "(unknown)"
@@ -322,17 +323,27 @@ def hash_candidates(
     python: str | None = None,
     batch_size: int = HASH_BATCH_SIZE,
     limit: int | None = None,
+    order: str = "potential",
 ) -> dict[str, Any]:
     """Stream-hash candidate files and store sha256 + hashed_at in the catalog.
 
     Reads one folder at a time.  Rows that already carry a sha256 are skipped,
     so an interrupted or repeated run resumes where it stopped.  The live size
     is checked against the catalog first; a mismatch is skipped, not hashed.
+
+    ``order="potential"`` (default) takes whole same-size groups by
+    potential reclaim bytes (size x extra copies) descending; ``--limit`` is
+    applied between groups, so a batch may run a little past the limit to keep
+    a group whole.  ``order="path"`` keeps the old alphabetical folder walk.
     """
     if batch_size < 1:
         raise DupesError("batch size must be one or more")
     if limit is not None and limit < 0:
         raise DupesError("limit must be zero or greater")
+    if order not in HASH_ORDER_MODES:
+        raise DupesError(
+            f"unknown order {order!r}; choose from {', '.join(HASH_ORDER_MODES)}"
+        )
     month_param = normalize_month(month)
     db_path = Path(path).expanduser() if path is not None else default_catalog_path()
     _, version, _ = _inspect(db_path)
@@ -361,13 +372,56 @@ def hash_candidates(
         pending_rows = [row for row in scoped if not row["sha256"]]
         already_hashed = len(scoped) - len(pending_rows)
 
-        # One folder at a time, in path order.
-        folders: dict[tuple[str, str], list[sqlite3.Row]] = {}
-        for row in pending_rows:
-            folder = row["folder"] or "."
-            folders.setdefault((row["source"], folder), []).append(row)
+        # Work units.  ``path`` keeps the old walk: each folder is its own unit
+        # and the limit may stop mid-folder.  ``potential`` makes each unit a
+        # whole same-size group, biggest potential reclaim first; the limit is
+        # checked between groups so a batch never stops mid-group.
+        pending_by_size: dict[int, list[sqlite3.Row]] = {}
+        if order == "potential":
+            for row in pending_rows:
+                pending_by_size.setdefault(
+                    int(row["size_bytes"] or 0), []
+                ).append(row)
+            ranked: list[tuple[int, int, str, int]] = []
+            for size, rows in by_size.items():
+                if len(rows) < 2 or size not in pending_by_size:
+                    continue
+                potential = size * (len(rows) - 1)
+                first_path = min(str(r["relative_path"]) for r in rows)
+                ranked.append((-potential, -size, first_path, size))
+            ranked.sort()
+            whole_groups = True
+            work_groups: list[list[tuple[str, str, list[sqlite3.Row]]]] = []
+            for *_, size in ranked:
+                group_folders: dict[tuple[str, str], list[sqlite3.Row]] = {}
+                for row in pending_by_size[size]:
+                    key = (row["source"], row["folder"] or ".")
+                    group_folders.setdefault(key, []).append(row)
+                work_groups.append(
+                    [
+                        (
+                            src,
+                            folder,
+                            sorted(
+                                rows, key=lambda r: str(r["relative_path"])
+                            ),
+                        )
+                        for (src, folder), rows in sorted(group_folders.items())
+                    ]
+                )
+        else:
+            whole_groups = False
+            path_folders: dict[tuple[str, str], list[sqlite3.Row]] = {}
+            for row in pending_rows:
+                folder = row["folder"] or "."
+                path_folders.setdefault((row["source"], folder), []).append(row)
+            work_groups = [
+                [(src, folder, rows)]
+                for (src, folder), rows in sorted(path_folders.items())
+            ]
 
         roots: dict[str, str] = {}
+        listing_cache: dict[tuple[str, str], dict[str, Any]] = {}
         folder_results: list[dict[str, Any]] = []
         skipped: list[dict[str, str]] = []
         errors: list[dict[str, str]] = []
@@ -375,105 +429,120 @@ def hash_candidates(
         hashed_bytes = 0
         stopped_early = False
 
-        for (src, folder), rows in sorted(folders.items()):
+        for group in work_groups:
             if stopped_early or (limit is not None and hashed_count >= limit):
                 stopped_early = True
                 break
-            if local_mode:
-                transport = DupesTransport(
-                    host=None, root=str(Path(local_root).expanduser())
-                )
-            else:
-                if src not in roots:
-                    resolved = _source_root(
-                        conn,
-                        src,
-                        explicit_root=remote_root,
+            for src, folder, rows in group:
+                if local_mode:
+                    transport = DupesTransport(
+                        host=None, root=str(Path(local_root).expanduser())
                     )
-                    if not resolved:
-                        raise DupesError(
-                            f"no share root known for source {src!r}: pass --remote-root"
+                else:
+                    if src not in roots:
+                        resolved = _source_root(
+                            conn,
+                            src,
+                            explicit_root=remote_root,
                         )
-                    roots[src] = resolved
-                transport = DupesTransport(host=host_name, root=roots[src])
+                        if not resolved:
+                            raise DupesError(
+                                f"no share root known for source {src!r}: "
+                                "pass --remote-root"
+                            )
+                        roots[src] = resolved
+                    transport = DupesTransport(host=host_name, root=roots[src])
 
-            remote_dir = (
-                transport.root if folder == "." else f"{transport.root}/{folder}"
-            )
-            target = transport.target()
-            try:
-                listing = list_target(target, remote_dir, python=python_bin)
-            except SyncError as exc:
-                raise DupesError(str(exc)) from exc
+                remote_dir = (
+                    transport.root if folder == "." else f"{transport.root}/{folder}"
+                )
+                target = transport.target()
+                # Potential order can revisit a folder for several size groups;
+                # list each folder once per run so a revisit costs no listing.
+                listing = listing_cache.get((src, folder))
+                if listing is None:
+                    try:
+                        listing = list_target(
+                            target, remote_dir, python=python_bin
+                        )
+                    except SyncError as exc:
+                        raise DupesError(str(exc)) from exc
+                    listing_cache[(src, folder)] = listing
 
-            folder_skipped: list[dict[str, str]] = []
-            to_hash: list[tuple[str, sqlite3.Row]] = []
-            for row in rows:
-                name = row["filename"] or Path(row["relative_path"]).name
-                entry = listing.get(name)
-                if entry is None:
-                    detail = {
-                        "source": src,
-                        "relative_path": row["relative_path"],
-                        "reason": "missing",
-                    }
-                    folder_skipped.append(detail)
-                    skipped.append(detail)
-                    continue
-                if int(entry[0]) != int(row["size_bytes"] or 0):
-                    detail = {
-                        "source": src,
-                        "relative_path": row["relative_path"],
-                        "reason": "size mismatch",
-                    }
-                    folder_skipped.append(detail)
-                    skipped.append(detail)
-                    continue
-                to_hash.append((name, row))
-
-            folder_hashed = 0
-            folder_bytes = 0
-            remaining = None if limit is None else limit - hashed_count
-            if remaining is not None:
-                to_hash = to_hash[:remaining]
-
-            for start in range(0, len(to_hash), batch_size):
-                batch = to_hash[start : start + batch_size]
-                names = [name for name, _ in batch]
-                try:
-                    digests = hash_target(target, remote_dir, names, python=python_bin)
-                except SyncError as exc:
-                    raise DupesError(str(exc)) from exc
-                now = utc_now_iso()
-                for name, row in batch:
-                    digest = digests.get(name)
-                    if not digest:
+                folder_skipped: list[dict[str, str]] = []
+                to_hash: list[tuple[str, sqlite3.Row]] = []
+                for row in rows:
+                    name = row["filename"] or Path(row["relative_path"]).name
+                    entry = listing.get(name)
+                    if entry is None:
                         detail = {
                             "source": src,
                             "relative_path": row["relative_path"],
-                            "reason": "hash failed or unreadable",
+                            "reason": "missing",
                         }
-                        errors.append(detail)
+                        folder_skipped.append(detail)
+                        skipped.append(detail)
                         continue
-                    conn.execute(
-                        "UPDATE files SET sha256 = ?, hashed_at = ?, updated_at = ? "
-                        "WHERE source = ? AND relative_path = ?",
-                        (digest, now, now, src, row["relative_path"]),
-                    )
-                    folder_hashed += 1
-                    hashed_count += 1
-                    folder_bytes += int(row["size_bytes"] or 0)
-                    hashed_bytes += int(row["size_bytes"] or 0)
-            conn.commit()
-            folder_results.append(
-                {
-                    "source": src,
-                    "folder": folder,
-                    "files_hashed": folder_hashed,
-                    "bytes_hashed": folder_bytes,
-                    "skipped": folder_skipped,
-                }
-            )
+                    if int(entry[0]) != int(row["size_bytes"] or 0):
+                        detail = {
+                            "source": src,
+                            "relative_path": row["relative_path"],
+                            "reason": "size mismatch",
+                        }
+                        folder_skipped.append(detail)
+                        skipped.append(detail)
+                        continue
+                    to_hash.append((name, row))
+
+                folder_hashed = 0
+                folder_bytes = 0
+                remaining = (
+                    None
+                    if limit is None or whole_groups
+                    else limit - hashed_count
+                )
+                if remaining is not None:
+                    to_hash = to_hash[:remaining]
+
+                for start in range(0, len(to_hash), batch_size):
+                    batch = to_hash[start : start + batch_size]
+                    names = [name for name, _ in batch]
+                    try:
+                        digests = hash_target(
+                            target, remote_dir, names, python=python_bin
+                        )
+                    except SyncError as exc:
+                        raise DupesError(str(exc)) from exc
+                    now = utc_now_iso()
+                    for name, row in batch:
+                        digest = digests.get(name)
+                        if not digest:
+                            detail = {
+                                "source": src,
+                                "relative_path": row["relative_path"],
+                                "reason": "hash failed or unreadable",
+                            }
+                            errors.append(detail)
+                            continue
+                        conn.execute(
+                            "UPDATE files SET sha256 = ?, hashed_at = ?, "
+                            "updated_at = ? WHERE source = ? AND relative_path = ?",
+                            (digest, now, now, src, row["relative_path"]),
+                        )
+                        folder_hashed += 1
+                        hashed_count += 1
+                        folder_bytes += int(row["size_bytes"] or 0)
+                        hashed_bytes += int(row["size_bytes"] or 0)
+                conn.commit()
+                folder_results.append(
+                    {
+                        "source": src,
+                        "folder": folder,
+                        "files_hashed": folder_hashed,
+                        "bytes_hashed": folder_bytes,
+                        "skipped": folder_skipped,
+                    }
+                )
 
         remaining_count = _pending_count(conn, scoped)
 
@@ -490,6 +559,7 @@ def hash_candidates(
                 else (next(iter(roots.values())) if roots else (remote_root or None)),
             },
             "scope": {"source": source, "month": month_param},
+            "order": order,
             "candidate_groups": groups_total,
             "candidate_files": len(scoped),
             "already_hashed": already_hashed,

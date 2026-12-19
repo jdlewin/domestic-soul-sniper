@@ -284,6 +284,80 @@ def test_hash_limit_then_resume(tmp_path: Path) -> None:
     assert rest["pending"] == 0
 
 
+def _seed_order_fixture(tmp_path: Path) -> tuple[Path, Path]:
+    """Early folder holds a small-saving pair; later folder a bigger 3-copy group."""
+    db = _make_db(tmp_path)
+    root = tmp_path / "nas-share"
+    files = {
+        "2019/2019-01/small-a.jpg": b"S" * 11,
+        "2019/2019-01/small-b.jpg": b"T" * 11,
+        "2021/2021-05/big-a.jpg": b"X" * 10,
+        "2021/2021-05/big-b.jpg": b"X" * 10,
+        "2021/2021-05/big-c.jpg": b"X" * 10,
+    }
+    conn = sqlite3.connect(db)
+    try:
+        for rel, data in files.items():
+            _write(root, rel, data)
+            _insert(conn, rel, size_bytes=len(data))
+        conn.commit()
+    finally:
+        conn.close()
+    return db, root
+
+
+def test_hash_potential_order_takes_biggest_group_first_and_keeps_it_whole(
+    tmp_path: Path,
+) -> None:
+    db, root = _seed_order_fixture(tmp_path)
+
+    # Potential: 11 x (2-1) = 11 for the early pair; 10 x (3-1) = 20 for the
+    # later trio.  The trio wins even though its files are smaller.
+    result = hash_candidates(db, local_root=str(root), python="python3", limit=1)
+
+    assert result["order"] == "potential"
+    # The limit applies between whole size-groups, never mid-group.
+    assert result["hashed"] == 3
+    assert result["stopped_at_limit"] is True
+    assert result["pending"] == 2
+    rows = {
+        row["relative_path"]: row["sha256"]
+        for row in _rows(db, "SELECT relative_path, sha256 FROM files")
+    }
+    assert rows["2021/2021-05/big-a.jpg"]
+    assert rows["2021/2021-05/big-b.jpg"]
+    assert rows["2021/2021-05/big-c.jpg"]
+    assert rows["2019/2019-01/small-a.jpg"] is None
+    assert rows["2019/2019-01/small-b.jpg"] is None
+
+
+def test_hash_path_order_keeps_the_old_walk_and_stops_at_limit(
+    tmp_path: Path,
+) -> None:
+    db, root = _seed_order_fixture(tmp_path)
+
+    result = hash_candidates(
+        db, local_root=str(root), python="python3", limit=1, order="path"
+    )
+
+    assert result["order"] == "path"
+    assert result["hashed"] == 1
+    rows = {
+        row["relative_path"]: row["sha256"]
+        for row in _rows(db, "SELECT relative_path, sha256 FROM files")
+    }
+    assert rows["2019/2019-01/small-a.jpg"]
+    assert rows["2019/2019-01/small-b.jpg"] is None
+    assert rows["2021/2021-05/big-a.jpg"] is None
+
+
+def test_hash_rejects_unknown_order(tmp_path: Path) -> None:
+    db, root = _seed_order_fixture(tmp_path)
+
+    with pytest.raises(DupesError, match="order"):
+        hash_candidates(db, local_root=str(root), python="python3", order="random")
+
+
 def test_hash_skips_size_mismatch_and_missing_without_hashing(tmp_path: Path) -> None:
     db, root = _seed_synthetic(tmp_path)
     # The catalog still says 100 bytes for twin.jpg, but the file on disk grew;
@@ -677,9 +751,11 @@ def test_hash_over_ssh_uses_shipped_nas_sync_script_and_quoted_root(
     python_calls = [c[2] for c in calls if c[2].startswith("python3 -")]
     assert python_calls
     hash_calls = [c for c in python_calls if "--hash" in c]
-    # One folder at a time: one listing and one hash round trip per folder.
-    assert len(python_calls) == 4
-    assert len(hash_calls) == 2
+    listing_calls = [c for c in python_calls if "--hash" not in c]
+    # Biggest potential group first (120 x 1 before 100 x 1); each folder is
+    # listed once per run and hashed once for each group it holds a file in.
+    assert len(listing_calls) == 2
+    assert len(hash_calls) == 4
     # The share root with a space stays one quoted argument (plus the folder).
     assert shlex.split(hash_calls[0])[2] == f"{NAS_ROOT}/2016/2016-12"
 

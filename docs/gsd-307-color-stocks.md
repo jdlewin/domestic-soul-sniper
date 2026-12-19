@@ -1,8 +1,9 @@
 # GSD-307: Fuji color stock recipes — Velvia, Pro Neg Hi, Astia
 
 Status: built on branch `agent/gsd-307`, cut from `origin/master` `94497c5`
-(2026-12-19). The look is a taste call: this needs human approval or one
-tuning round before merge.
+and since merged with `origin/master` `cb1c9b0` (GSD-308 dual-variant grade).
+The look is a taste call: this needs human approval or one tuning round
+before merge.
 
 ## What changed
 
@@ -22,7 +23,12 @@ tuning round before merge.
 - `tests/test_session.py`: `test_stock_recipes_exist` now also checks that
   each color stock has its `[HSV Equalizer]` enabled and an intent header;
   new `test_velvia_recipe_is_registered_in_web_picker`.
-- No engine changes. `base -> stock -> tune overlay` stack is unchanged.
+- No engine changes. Samples were first rendered with the old single-stock
+  stack (`base -> stock -> tune`). After the GSD-308 merge the color variant
+  stack is `base -> color stock` only (the tune overlay is mono-only, by
+  GSD-308 decision); `tests/test_dual_variant.py` asserts that stack, and a
+  fresh `photo grade --color-stock velvia` run on `DSCF4374` still renders
+  `graded/color/DSCF4374.jpg` with no engine change.
 
 ## Bug found: the two existing color stocks never rendered their look
 
@@ -101,8 +107,8 @@ prints are ~200 MB and stay in scratch):
 
 ```bash
 cd ~/Projects/domestic-soul-sniper
-.venv/bin/python -m pytest -q          # 221 passed (220 on master + 1 new)
-~/.local/bin/ruff check src tests      # 42 errors, same count as master
+.venv/bin/python -m pytest -q          # 230 passed
+~/.local/bin/ruff check src tests      # 42 errors, same count as origin/master
 ```
 
 Scratch sessions used for the renders:

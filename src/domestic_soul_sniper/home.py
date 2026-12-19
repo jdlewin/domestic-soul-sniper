@@ -105,6 +105,29 @@ def _index_jpegs(directory: Path, suffixes: tuple[str, ...] = ()) -> dict[str, P
     return out
 
 
+def _index_exports(session: Session) -> dict[str, Path]:
+    """Stem -> export JPEG for one session, across every variant folder.
+
+    Dual-variant sessions keep their exports in ``export/print/mono``,
+    ``export/print/color``, ``export/web/mono`` and ``export/web/color``;
+    legacy single-stock sessions stay flat.
+    ``variant_dirs`` answers both, and the flat folders are scanned too so a
+    session mid-migration still counts as finished.  Web is indexed after
+    print, so the web copy wins when a frame has both.
+    """
+    exports: dict[str, Path] = {}
+    for kind, suffixes in (("print", ("_print",)), ("web", ("_web",))):
+        directories = list(session.variant_dirs(kind).values())
+        flat = (
+            session.export_print_dir() if kind == "print" else session.export_web_dir()
+        )
+        if flat not in directories:
+            directories.append(flat)
+        for directory in directories:
+            exports.update(_index_jpegs(directory, suffixes))
+    return exports
+
+
 def _load_session_or_none(directory: Path) -> Session | None:
     """Load one session, returning None when its manifest is unreadable."""
     try:
@@ -132,8 +155,7 @@ def build_session_index(archive_root: str | Path | None) -> dict[str, dict[str, 
             # A half-written session.yaml must not take down the home view.
             continue
         key = str(yml.parent.resolve())
-        exports = _index_jpegs(session.export_print_dir(), ("_print",))
-        exports.update(_index_jpegs(session.export_web_dir(), ("_web",)))
+        exports = _index_exports(session)
         index[key] = {
             "session": session,
             "path": key,

@@ -116,6 +116,15 @@ def build_parser() -> argparse.ArgumentParser:
         help="Shoot location LAT,LON or Google Maps link (stored on session for meta)",
     )
     imp.add_argument(
+        "--color-stock",
+        dest="color_stock",
+        default=None,
+        help=(
+            "Color variant stock: pro-neg-hi|astia|velvia, or none for a "
+            "single-stock session (default: config color_stock, pro-neg-hi)"
+        ),
+    )
+    imp.add_argument(
         "--yes",
         action="store_true",
         help="Skip interactive date/time confirmation prompt",
@@ -140,6 +149,15 @@ def build_parser() -> argparse.ArgumentParser:
         "--stock",
         default=None,
         help="Stock id (default: acros)",
+    )
+    grade.add_argument(
+        "--color-stock",
+        dest="color_stock",
+        default=None,
+        help=(
+            "Color variant stock: pro-neg-hi|astia|velvia, or none for a "
+            "single-stock legacy layout (default: session color_stock)"
+        ),
     )
 
     meta = sub.add_parser("meta", help="Apply metadata to graded files (or raws)")
@@ -1124,6 +1142,7 @@ def main(argv: list[str] | None = None) -> int:
                 correct_dt=args.correct_dt,
                 prompt=not bool(args.yes),
                 gps=args.gps,
+                color_stock=args.color_stock,
             )
             print(f"Imported session: {session.path}")
             print(
@@ -1193,12 +1212,24 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         if args.command == "grade":
-            session = run_grade(cfg, session, stock=args.stock)
-            print(
-                f"Graded stock={session.stock} "
-                f"targets={session.counts.get('grade_targets')} "
-                f"out={session.counts.get('graded')} -> {session.graded_dir()}"
+            session = run_grade(
+                cfg, session, stock=args.stock, color_stock=args.color_stock
             )
+            if session.dual_variant():
+                print(
+                    f"Graded stock={session.stock} color={session.color_stock} "
+                    f"targets={session.counts.get('grade_targets')} "
+                    f"out mono={session.counts.get('graded_mono')} "
+                    f"color={session.counts.get('graded_color')} -> "
+                    f"{session.graded_variant_dir('mono')} + "
+                    f"{session.graded_variant_dir('color')}"
+                )
+            else:
+                print(
+                    f"Graded stock={session.stock} "
+                    f"targets={session.counts.get('grade_targets')} "
+                    f"out={session.counts.get('graded')} -> {session.graded_dir()}"
+                )
             return 0
 
         if args.command == "meta":
@@ -1219,8 +1250,18 @@ def main(argv: list[str] | None = None) -> int:
                 f"Export print={session.counts.get('export_print')} "
                 f"web={session.counts.get('export_web')}"
             )
-            print(f"  {session.export_print_dir()}")
-            print(f"  {session.export_web_dir()}")
+            if session.dual_variant():
+                print(
+                    f"  mono:  print={session.counts.get('export_print_mono')} "
+                    f"web={session.counts.get('export_web_mono')}"
+                )
+                print(
+                    f"  color: print={session.counts.get('export_print_color')} "
+                    f"web={session.counts.get('export_web_color')}"
+                )
+            for kind in ("print", "web"):
+                for directory in session.variant_dirs(kind).values():
+                    print(f"  {directory}")
             return 0
 
         if args.command == "status":

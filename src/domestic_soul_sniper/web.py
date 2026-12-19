@@ -29,20 +29,30 @@ from .home import (
     resolve_preview_file,
 )
 from .purge import delete_rejected, rejected_manifest
-from .session import SESSION_FILENAME, Session, load_session, save_session
+from .session import (
+    OUTPUT_KINDS,
+    SESSION_FILENAME,
+    VARIANT_MONO,
+    Session,
+    frame_stem as _frame_stem,
+    list_jpegs,
+    load_session,
+    save_session,
+)
 from .session import make_session_dir
 from .status import build_status
 from .tune import PARAMS, load_tune, save_tune
 
 # view name -> session subdir accessor
-def _view_dir(session: Session, view: str) -> Path:
-    return {
-        "proofs": session.proof_neutral_dir(),
-        "grading": session.proof_neutral_dir(),
-        "graded": session.graded_dir(),
-        "print": session.export_print_dir(),
-        "web": session.export_web_dir(),
-    }.get(view, session.proof_neutral_dir())
+def _view_dir(session: Session, view: str, variant: str | None = None) -> Path:
+    """Folder shown for one UI view. graded/print/web follow the variant."""
+    if view in OUTPUT_KINDS:
+        dirs = session.variant_dirs(view)
+        picked = dirs.get(variant or VARIANT_MONO)
+        if picked is not None:
+            return picked
+        return dirs.get(VARIANT_MONO) or session.root() / OUTPUT_KINDS[view]
+    return session.proof_neutral_dir()
 
 # job store: session path -> {state, op, log, error, updated}
 _jobs: dict[str, dict] = {}
@@ -249,6 +259,8 @@ input{background:#222;color:#eee;border:1px solid #444;border-radius:6px;padding
 <header class="sub">
 <span id="pills"></span>
 <span id="bar"></span>
+<label id="variant-control" style="display:none;font-size:12px;color:#aaa">variant
+<select id="variant" title="mono (Acros) or color grade"><option value="mono">mono</option><option value="color">color</option></select></label>
 <span id="help">C cull · Ctrl +/− size · ←→↑↓/hjkl move · F fullscreen · P pick · X reject · U unflag · Space grade-select · Shift+click range · N next unflagged · Enter tag · Esc back</span>
 </header>
 </div>
@@ -258,6 +270,7 @@ input{background:#222;color:#eee;border:1px solid #444;border-radius:6px;padding
 </div>
 <script>
 let SESS=null, ITEMS=[], FOCUS=0, FULL=false, MODE='proofs', VIEW='proofs', POLL=null, THUMB=240;
+let VARIANT='mono';
 let GRADE_SELECTED=new Set(), SELECT_ANCHOR=0, PREVIEW_STEMS=new Set(), FRAME_KEYWORDS={}, SHOOT_GPS='', SHOOT_TAGS=[];
 let SESSIONS=[], TUNE_PREVIEW_TIMER=null, PREVIEW_BUSY=false, PREVIEW_PENDING=false, IMAGE_VERSION=0;
 function escapeHtml(value){return String(value).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));}
@@ -310,8 +323,13 @@ async function setMode(mode){
 }
 async function load(keepFocus=true){
   const filter=MODE==='grading'?'not-rejected':document.getElementById('filter').value;
-  const d=await api('/api/session?path='+encodeURIComponent(SESS)+'&view='+VIEW+'&filter='+encodeURIComponent(filter));
+  const d=await api('/api/session?path='+encodeURIComponent(SESS)+'&view='+VIEW+'&filter='+encodeURIComponent(filter)+'&variant='+encodeURIComponent(VARIANT));
   ITEMS=d.items;
+  const variantControl=document.getElementById('variant-control');
+  if(variantControl)variantControl.style.display=d.dual?'':'none';
+  if(!d.dual)VARIANT='mono';
+  const variantSelect=document.getElementById('variant');
+  if(variantSelect)variantSelect.value=VARIANT;
   if(FOCUS>=ITEMS.length)FOCUS=Math.max(0,ITEMS.length-1);
   const k=ITEMS.filter(i=>i.state==='keep').length;
   const total=d.counts.raw||0, rej=d.counts.rejects||0;
@@ -324,7 +342,7 @@ async function load(keepFocus=true){
   document.getElementById('bar').textContent=`${info} (${VIEW})`;
   const pills=Object.entries(d.stages).map(([s,v])=>`<span class="pill${v?' on':''}">${s}</span>`).join('');
   const c=d.counts;
-  document.getElementById('pills').innerHTML=pills+` <span style="color:#666">targets=${c.grade_targets} graded=${c.graded} print=${c.export_print} web=${c.export_web}</span>`;
+  document.getElementById('pills').innerHTML=pills+` <span style="color:#666">${d.dual?`mono=${c.graded_mono} color=${c.graded_color} `:''}targets=${c.grade_targets} graded=${c.graded} print=${c.export_print} web=${c.export_web}</span>`;
   const frameGpsValues=Object.values(d.frame_gps||{});
   const rememberedGps=d.gps||(frameGpsValues.length&&new Set(frameGpsValues).size===1?frameGpsValues[0]:'');
   const rememberedTags=[...new Set([...(d.keywords||[]),...Object.values(d.frame_keywords||{}).flat()])];
@@ -346,7 +364,7 @@ function setThumbSize(value){
   document.getElementById('thumb-size-value').textContent=`${THUMB} px`;
   render();
 }
-function imgUrl(i){const imageView=MODE==='grading'?'grading':(VIEW==='proofs'&&PREVIEW_STEMS.has(i.stem)?'graded':VIEW);return '/img?path='+encodeURIComponent(SESS)+'&view='+imageView+'&file='+encodeURIComponent(i.file)+'&_v='+IMAGE_VERSION;}
+function imgUrl(i){const imageView=MODE==='grading'?'grading':(VIEW==='proofs'&&PREVIEW_STEMS.has(i.stem)?'graded':VIEW);return '/img?path='+encodeURIComponent(SESS)+'&view='+imageView+'&variant='+encodeURIComponent(VARIANT)+'&file='+encodeURIComponent(i.file)+'&_v='+IMAGE_VERSION;}
 function render(){
   const g=document.getElementById('grid');
   g.style.setProperty('--thumb-height',`${Math.round(THUMB*220/240)}px`);
@@ -505,6 +523,7 @@ document.getElementById('b-create-shoot').onclick=async()=>{
   }catch(e){setProgress('create shoot failed: '+e.message);}
 };
 document.getElementById('b-export').onclick=()=>run('export');
+document.getElementById('variant').onchange=e=>{VARIANT=e.target.value;IMAGE_VERSION++;load();};
 document.getElementById('b-meta').onclick=()=>run('meta');
 document.getElementById('b-clear-tags').onclick=()=>{
   if(confirm('Clear keyword tags from this session and all current JPEG outputs?'))run('clear-tags');
@@ -1312,7 +1331,8 @@ def _create_shoot(cfg: UserConfig, source: Session, name: str,
     if (root / SESSION_FILENAME).exists() or any(root.iterdir()):
         raise FileExistsError(f"shoot already exists: {root}")
     shoot = Session(name=slug, date=source.date, path=str(root), camera=source.camera,
-                    stock=source.stock, source=f"split from {source.root()}")
+                    stock=source.stock, color_stock=source.color_stock,
+                    source=f"split from {source.root()}")
     shoot.ensure_dirs()
     for raw in chosen:
         (shoot.raw_dir() / raw.name).symlink_to(raw)
@@ -1453,7 +1473,7 @@ _exif_lock = threading.Lock()
 
 
 def _exif_for_view(cfg: UserConfig, session: Session, view: str,
-                   files: list[Path]) -> dict[str, dict[str, str]]:
+                   files: list[Path], variant: str | None = None) -> dict[str, dict[str, str]]:
     """One batched exiftool spawn for every visible file. Cached on dir mtime.
 
     Returns {filename: {"dt": "2025-11-28 17:45:03", "gps": "48.8566, 2.3522",
@@ -1463,7 +1483,7 @@ def _exif_for_view(cfg: UserConfig, session: Session, view: str,
     import shutil as _shutil
     import subprocess as _sp
 
-    key = (str(session.root()), view)
+    key = (str(session.root()), f"{view}:{variant or VARIANT_MONO}")
     try:
         # ExifTool -P preserves mtime; ctime catches metadata-only rewrites.
         fp = tuple(sorted(
@@ -1516,20 +1536,21 @@ def _items(
     session: Session,
     view: str = "proofs",
     filter_state: str = "all",
+    variant: str | None = None,
 ) -> list[dict]:
-    d = _view_dir(session, view)
-    proofs = sorted(d.glob("*.jpg")) + sorted(d.glob("*.JPG"))
+    d = _view_dir(session, view, variant)
+    proofs = list_jpegs(d)
     stems = session.select_stems()
     kept = set(stems) if stems is not None else set()
     rejected = session.reject_stems()
-    exif = _exif_for_view(cfg, session, view, proofs)
+    exif = _exif_for_view(cfg, session, view, proofs, variant=variant)
     items = []
     parsed_dts: list = []
     own_coords: list[str] = []
     for proof in proofs:
         stem = proof.stem
         # graded/export files carry _print/_web suffixes; strip to raw stem
-        base = stem.removesuffix("_print").removesuffix("_web")
+        base = _frame_stem(stem)
         state = ""
         if _match_any(base, rejected) or _match_any(stem, rejected):
             state = "reject"
@@ -1789,6 +1810,7 @@ def _do_job(cfg: UserConfig, path: str, op: str, extra: dict) -> None:
                 stems = [stems]
             s = run_grade(
                 cfg, s, stock=extra.get("stock"), stems=list(stems) or None,
+                color_stock=extra.get("color_stock"),
                 progress_cb=report,
             )
             if stems:
@@ -2035,21 +2057,33 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
                 filter_state = q.get("filter", ["all"])[0]
                 if filter_state not in ("all", "kept", "not-rejected", "unflagged"):
                     filter_state = "all"
+                variant = q.get("variant", [VARIANT_MONO])[0]
+                if variant not in ("mono", "color"):
+                    variant = VARIANT_MONO
                 st = build_status(s)
+                views = {
+                    v: (
+                        sum(len(list_jpegs(d)) for d in s.variant_dirs(v).values())
+                        if v in OUTPUT_KINDS
+                        else len(list_jpegs(_view_dir(s, v)))
+                    )
+                    for v in ("proofs", "graded", "print", "web")
+                }
                 self._send(json.dumps({
-                    "items": _items(cfg, s, view, filter_state=filter_state),
+                    "items": _items(cfg, s, view, filter_state=filter_state, variant=variant),
                     "stages": st["stages"],
                     "counts": st["counts"],
                     "stock": s.stock,
+                    "color_stock": s.color_stock,
+                    "dual": s.dual_variant(),
+                    "variant": variant,
                     "keywords": s.keywords,
                     "frame_keywords": s.frame_keywords,
                     "frame_gps": s.frame_gps,
                     "gps": s.gps,
                     "strip_gps": s.strip_gps,
                     "time_shift": s.time_shift,
-                    "views": {v: len(list(_view_dir(s, v).glob("*.jpg")))
-                              + len(list(_view_dir(s, v).glob("*.JPG")))
-                              for v in ("proofs", "graded", "print", "web")},
+                    "views": views,
                 }).encode())
             elif u.path == "/api/rejected":
                 try:
@@ -2083,12 +2117,13 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
                     return
                 name = Path(q.get("file", [""])[0]).name  # strip dirs
                 view = q.get("view", ["proofs"])[0]
+                variant = q.get("variant", [VARIANT_MONO])[0]
                 if view == "grading":
-                    graded = s.graded_dir() / name
+                    graded = s.graded_variant_dir(variant) / name
                     proof = s.proof_neutral_dir() / name
                     f = graded if graded.is_file() else proof
                 else:
-                    f = _view_dir(s, view) / name
+                    f = _view_dir(s, view, variant) / name
                 if not f.is_file():
                     # fall back to proofs for stale clients
                     f = s.proof_neutral_dir() / name

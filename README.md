@@ -46,6 +46,8 @@ photo catalog correct     [--db PATH] --offset SECONDS (--month YYYY-MM | --path
 photo catalog correct     [--db PATH] --frame PATH --corrected-dt ISO [--confidence 0..1] [--session DIR] [--json]
 photo catalog snapshot    [--db PATH] [--push | --pull] [--out PATH] [--snapshot ID] [--root PATH] [--host HOST] [--remote-root PATH] [--json]
 photo catalog restore <snapshot> [--db PATH] [--snapshots-dir PATH] [--force] [--json]
+photo hygiene <session> [--json] [--cooling-off-days N | --clear-cooling-off-days]
+photo purge   <session> [--dry-run] [--confirm PURGE] [--expected-files N] [--json]
 photo watch-cards <mount> [--port N] [--state-dir DIR] [--no-open] [--json]
 photo watch-cards --watch [--root DIR]... [--port N] [--poll-seconds S] [--no-open] [--json]
 ```
@@ -565,6 +567,73 @@ How it stays safe:
 - Config keys: `nas_archive_root` (empty -> `sync_remote_root`),
   `nas_archive_local_root` (local stand-in for tests/offline),
   `raw_backup_enabled` (default `true`).
+
+### Lifecycle purge: cooling-off and split local/NAS deletion (GSD-306)
+
+Two separate jobs, never mixed:
+
+1. **Evict local cache** (`photo evict`) removes the local `raw/` copies after a
+   verified NAS backup. Safe anytime, logged in `logs/eviction.log`, NAS master
+   untouched.
+2. **Purge rejected masters** (`photo purge`) deletes rejected frames (RAW,
+   proof, graded, print, web — both variants on a dual-variant session) after
+   the cooling-off period. Explicit, confirmed, dry run first, and every
+   deleted file lands in a manifest.
+
+```bash
+# per-shoot hygiene: undecided, purge-eligible, kept-RAW counts and bytes
+photo hygiene <session> --json
+photo status <session> --json          # same block under "hygiene"
+
+# per-shoot cooling-off override (config default: cooling_off_days, 30 days)
+photo hygiene <session> --cooling-off-days 14
+photo hygiene <session> --clear-cooling-off-days
+
+# review first: lists every file, sha256, bytes, and what still waits
+photo purge <session> --dry-run
+photo purge <session> --dry-run --json
+
+# real run: needs the confirmation word and the reviewed file count
+photo purge <session> --confirm PURGE --expected-files 5
+```
+
+Gates (all must hold before a reject is purge-eligible):
+
+- **Cooling-off elapsed.** The reject time is the reject marker's file mtime
+  (markers carry no timestamp). A missing or zero time blocks that frame. The
+  latest matching marker wins, so re-rejecting restarts the clock. Config:
+  `cooling_off_days` (default 30 — a human-confirmed number); override per
+  shoot with the session field `cooling_off_days`.
+- **Keepers exported.** Every kept frame (in `selects/`) needs its print and
+  web exports in every variant folder. Missing exports block the whole shoot.
+- **Never referenced sessions.** Backlog/referenced sessions point at the
+  originals in place and are refused outright.
+
+What a real run writes:
+
+- `logs/purge-manifest-<epoch>.json`: session, timestamp, confirmation word,
+  cooling-off setting, and one entry per deleted file (`path`, `relative`,
+  `kind`, `stem`, `bytes`, `sha256`), plus `bytes_freed`, `images`, `files`,
+  `errors`, and the `nas` block.
+- `logs/purge.log`: one summary line per run (`nas_deleted=0`).
+- `session.yaml`: checksums, counts, and stages refreshed; reject markers stay
+  as the decision record.
+
+The web UI's **delete rejected** button uses the same gates: the preview
+shows only purge-eligible files (the rest wait out the cooling-off), and a
+confirmed delete calls `purge_rejected_masters` and writes the same
+manifest. `photo hygiene` exits zero on a hand-edited `session.yaml` with
+junk `cooling_off_days` — junk is ignored and config is used.
+
+The NAS master is never deleted by `photo purge`. The manifest's
+`nas.targets` lists the NAS paths a deliberate deletion sync must remove, and
+`nas.performed` is always `false`. No real NAS delete runs until a human
+confirms the first run.
+
+Kept RAWs are placed outside the Plex photo folders (GSD-304):
+`<kept_raw_root>/YYYY/YYYY-MM-DD-slug/` — config `kept_raw_root`, default
+`/volume1/Photo Archive/domestic-soul-sniper/kept-raws` (the epic control
+folder). The hygiene block reports this as `kept_raw_placement`.
 
 ### Sessionizer: split a folder into named sessions (GSD-300)
 

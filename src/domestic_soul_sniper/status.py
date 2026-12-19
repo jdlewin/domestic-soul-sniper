@@ -7,11 +7,13 @@ from pathlib import Path
 from typing import Any
 
 from .backup import backup_locations, backup_state
+from .config import UserConfig
+from .purge import hygiene
 from .session import Session, list_jpegs
 from .sync import sync_state
 
 
-def build_status(session: Session) -> dict[str, Any]:
+def build_status(session: Session, *, cfg: UserConfig | None = None) -> dict[str, Any]:
     raws = session.list_raws()
     selects = session.select_stems()
     proofs = list_jpegs(session.proof_neutral_dir())
@@ -53,6 +55,8 @@ def build_status(session: Session) -> dict[str, Any]:
         "raw_backed_up": bool((session.raw_backup or {}).get("verified")),
         "raw_locations": backup_locations(session),
         "raw_backup": backup_state(session),
+        # GSD-306: undecided count, purge-eligible count/bytes, kept RAW count/bytes.
+        "hygiene": hygiene(session, cfg=cfg),
     }
 
 
@@ -86,6 +90,14 @@ def format_human(status: dict[str, Any]) -> str:
         lines.append(f"keywords: {', '.join(status['keywords'])}")
     if status.get("selects_active"):
         lines.append(f"selects:  active ({status['counts'].get('selects')} entries)")
+    hyg = status.get("hygiene") or {}
+    if hyg:
+        lines.append(
+            f"hygiene: undecided={hyg['undecided']['count']} "
+            f"purge-eligible={hyg['purge_eligible']['count']} "
+            f"({hyg['purge_eligible']['bytes']} bytes) "
+            f"kept-raw={hyg['kept_raws']['count']} ({hyg['kept_raws']['bytes']} bytes)"
+        )
     backup = status.get("raw_backup") or {}
     if status.get("raw_backed_up"):
         lines.append(

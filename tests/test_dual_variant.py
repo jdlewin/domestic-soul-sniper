@@ -6,6 +6,8 @@ resize step, and a recorded exiftool stand-in. No real binaries needed.
 
 from __future__ import annotations
 
+import os
+import time
 from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
@@ -188,7 +190,10 @@ def test_dual_variant_grade_export_meta_and_purge(
     assert "variants: graded mono=2 color=2" in format_human(status)
 
     # --- reject: removes BOTH variants everywhere, manifest counts stay sane ---
-    (session.rejects_dir() / "DSCF1002").touch()
+    reject_marker = session.rejects_dir() / "DSCF1002"
+    reject_marker.touch()
+    old = time.time() - 40 * 86400
+    os.utime(reject_marker, (old, old))  # past the cooling-off period
     manifest = rejected_manifest(session)
     assert manifest["images"] == 1
     assert manifest["raw"] == 1
@@ -205,7 +210,7 @@ def test_dual_variant_grade_export_meta_and_purge(
     assert manifest["derivatives"] == 7
     assert manifest["files"] == 8
 
-    result = delete_rejected(session, expected_files=manifest["files"])
+    result = delete_rejected(session, cfg=cfg, expected_files=manifest["files"])
     assert result["files"] == 8
     assert result["raw"] == 1
     assert result["derivatives"] == 7

@@ -1870,14 +1870,40 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
 
                     parent = _allowed_source(Path(q.get("path", [""])[0]))
                     frames = sessionize.list_frames(cfg, parent)
+                    gap_minutes = sessionize.resolve_gap_minutes(
+                        cfg, q.get("gap_minutes", [None])[0]
+                    )
                     payload = {
                         "path": str(parent),
                         "count": len(frames),
                         "frames": frames,
-                        "proposed": sessionize.proposed_ranges(frames),
+                        "proposed": sessionize.proposed_ranges(
+                            frames, gap_hours=gap_minutes / 60.0
+                        ),
+                        "proposals": sessionize.split_proposals(frames, gap_minutes),
+                        "gaps": sessionize.time_gaps(frames, gap_minutes),
                         "modes": list(sessionize.SOURCE_MODES),
-                        "gap_hours": sessionize.DEFAULT_GAP_HOURS,
+                        "gap_hours": gap_minutes / 60.0,
+                        "gap_minutes": gap_minutes,
                     }
+                except (OSError, RuntimeError, ValueError) as e:
+                    self.send_error(400, str(e))
+                    return
+                self._send(json.dumps(payload).encode())
+            elif u.path == "/api/sessionize/frames":
+                try:
+                    from . import sessionize
+
+                    parent = _allowed_source(Path(q.get("path", [""])[0]))
+                    gap_minutes = sessionize.resolve_gap_minutes(
+                        cfg, q.get("gap_minutes", [None])[0]
+                    )
+                    payload = sessionize.sessionize_frames(
+                        cfg,
+                        parent,
+                        gap_minutes=gap_minutes,
+                        previews=q.get("previews", ["1"])[0] not in ("0", "false", "no"),
+                    )
                 except (OSError, RuntimeError, ValueError) as e:
                     self.send_error(400, str(e))
                     return

@@ -66,11 +66,18 @@ Behavior of a referenced session:
 
 ## Capture order and proposals
 
-- Frames come from `list_source_rafs` (recursive, `.RAF` case-insensitive),
-  tagged in one batched exiftool call (`DateTimeOriginal`, else `CreateDate`,
-  else file mtime), then sorted by capture time and relative path.
+- Frames for the page come from `sessionize.list_frames` (recursive RAF only —
+  the copied-mode import is RAF-only, so the page's frame numbers must match
+  what import can take). The wider shared backend (RAF, CR2, NEF, JPG) is
+  `build_frame_list` / `photo sessionize-frames` — see
+  `docs/gsd-299-sessionizer-backend.md`.
+- Capture time: `DateTimeOriginal`, else `CreateDate`, else file mtime, then
+  sorted by capture time and relative path.
 - Proposed split markers: a new range starts wherever two consecutive frames
-  are more than 4 hours apart (`DEFAULT_GAP_HOURS`).
+  are more than **90 minutes** apart (`DEFAULT_GAP_HOURS = 1.5`, moved from
+  the original 4 hours in GSD-299 on purpose so the page and the shared
+  backend use one rule; override with `sessionize_gap_minutes` in config or
+  `gap_minutes` on the API).
 - Duplicate basenames under one parent are refused: the copied-mode import
   matches by basename, so a split by name would be ambiguous. Split by folder
   instead.
@@ -78,10 +85,15 @@ Behavior of a referenced session:
 ## HTTP API (web.py)
 
 - `GET /sessionize` — the Sessionize page.
-- `GET /api/sessionize?path=<folder>` — `{path, count, frames:[{name, stem,
-  relative_path, dt, camera}], proposed:[{start, end, name}], modes,
-  gap_hours}`. Read-only. The folder must be under an allowed root
+- `GET /api/sessionize?path=<folder>[&gap_minutes=N]` — `{path, count,
+  frames:[{name, stem, relative_path, source_path, dt, dt_source, size_bytes,
+  format, frame_class, camera, index}], proposed:[{start, end, name}],
+  proposals:[ranked split points], gaps:[all gaps ranked], modes, gap_hours,
+  gap_minutes}`. Read-only. The folder must be under an allowed root
   (`~/Pictures`, `/run/media`, `/mnt`, `/tmp`, `/Volumes`).
+- `GET /api/sessionize/frames?path=<folder>[&gap_minutes=N]` — the full
+  GSD-299 backend payload (all formats, extracted previews with pixel sizes,
+  ranked gaps, proposals). See `docs/gsd-299-sessionizer-backend.md`.
 - `GET /api/sessionize/thumb?path=<folder>&rel=<relative path>` — cached JPEG
   extracted from the camera's embedded preview with exiftool (cache under
   `~/.local/share/domestic-soul-sniper/sessionize-thumbs`). 404 when the file

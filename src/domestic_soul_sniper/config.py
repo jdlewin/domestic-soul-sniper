@@ -29,6 +29,9 @@ class UserConfig:
     contact: str = ""
     archive_root: str = str(DEFAULT_ARCHIVE)
     default_stock: str = "acros"
+    # Color look paired with the mono stock for new sessions (GSD-308):
+    # pro-neg-hi | astia | velvia | "" (no color variant).
+    color_stock: str = "pro-neg-hi"
     tools: dict[str, str] = field(default_factory=dict)
     catalog_path: str = str(DEFAULT_CATALOG)
     proxy_root: str = str(DEFAULT_PROXY_ROOT)
@@ -89,6 +92,11 @@ def load_config(path: Path = CONFIG_PATH) -> UserConfig | None:
         contact=str(data.get("contact") or ""),
         archive_root=str(data.get("archive_root") or DEFAULT_ARCHIVE),
         default_stock=str(data.get("default_stock") or "acros"),
+        color_stock=(
+            "pro-neg-hi"
+            if data.get("color_stock") is None
+            else str(data.get("color_stock"))
+        ),
         tools=dict(tools),
         catalog_path=str(data.get("catalog_path") or DEFAULT_CATALOG),
         proxy_root=str(data.get("proxy_root") or DEFAULT_PROXY_ROOT),
@@ -156,6 +164,7 @@ def run_setup(force: bool = False) -> UserConfig:
         contact=contact,
         archive_root=str(Path(archive).expanduser()),
         default_stock="acros",
+        color_stock=base.color_stock,
         tools=tools,
         catalog_path=base.catalog_path or str(DEFAULT_CATALOG),
         proxy_root=base.proxy_root or str(DEFAULT_PROXY_ROOT),

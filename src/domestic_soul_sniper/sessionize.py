@@ -652,12 +652,15 @@ def _check_unique_basenames(frames: list[dict]) -> None:
 def _create_referenced(cfg: UserConfig, parent: Path, plan: dict) -> Session:
     shoot_date = date.fromisoformat(plan["date"])
     root = make_session_dir(cfg.archive_path(), shoot_date, plan["slug"])
+    from .grade import validate_color_stock
+
     session = Session(
         name=plan["slug"],
         date=plan["date"],
         path=str(root),
         camera="X-E3",
         stock=cfg.default_stock or "acros",
+        color_stock=validate_color_stock(cfg.color_stock),
         source=str(parent),
         source_mode="referenced",
         source_paths={

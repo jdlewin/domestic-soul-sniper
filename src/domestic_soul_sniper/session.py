@@ -19,6 +19,31 @@ EXPORT_WEB_DIR = "export/web"
 LOGS_DIR = "logs"
 GRADED_DIR = "graded"  # intermediate full-res graded JPEG before meta/export split
 
+# Dual-variant layout (GSD-308): every kept frame gets a monochrome grade
+# (session.stock, tune overlay allowed) and a color grade (session.color_stock,
+# no tune overlay).  Sessions without a color_stock stay on the flat legacy
+# layout, exactly as before.
+VARIANT_MONO = "mono"
+VARIANT_COLOR = "color"
+VARIANTS = (VARIANT_MONO, VARIANT_COLOR)
+OUTPUT_KINDS = {"graded": GRADED_DIR, "print": EXPORT_PRINT_DIR, "web": EXPORT_WEB_DIR}
+EXPORT_SUFFIXES = ("_print", "_web")
+
+
+def frame_stem(path: Path | str) -> str:
+    """Frame stem from a graded or exported JPEG name (drops _print/_web)."""
+    stem = (path.stem if isinstance(path, Path) else Path(path).stem)
+    for suffix in EXPORT_SUFFIXES:
+        if stem.endswith(suffix):
+            stem = stem[: -len(suffix)]
+    return stem
+
+
+def list_jpegs(directory: Path) -> list[Path]:
+    if not directory.is_dir():
+        return []
+    return sorted(directory.glob("*.jpg")) + sorted(directory.glob("*.JPG"))
+
 
 @dataclass
 class SessionStages:
@@ -36,6 +61,9 @@ class Session:
     path: str  # absolute session dir
     camera: str = "X-E3"
     stock: str = "acros"
+    # Color look for the second (color) variant, e.g. "pro-neg-hi" / "astia" /
+    # "velvia".  None = legacy single-stock session: one grade, flat folders.
+    color_stock: str | None = None
     source: str = ""
     source_mode: str = "copied"  # "copied" (new shoot) or "referenced" (backlog, in place)
     source_paths: dict[str, str] = field(default_factory=dict)  # stem -> absolute original
@@ -84,6 +112,58 @@ class Session:
 
     def graded_dir(self) -> Path:
         return self.root() / GRADED_DIR
+
+    def dual_variant(self) -> bool:
+        """True when this session carries a color stock (mono + color outputs)."""
+        return bool((self.color_stock or "").strip())
+
+    def variant_rel_dir(self, kind: str, variant: str | None = None) -> Path:
+        """Relative folder for one output kind and variant.
+
+        Dual sessions use ``<kind>/<variant>`` (graded/mono, export/print/color,
+        ...). Legacy single-stock sessions keep the flat ``<kind>`` folder.
+        This is the ONLY place the variant folder names live: the eventual
+        Plex layout decision (GSD-304) changes this function and nothing else.
+        """
+        if kind not in OUTPUT_KINDS:
+            raise ValueError(f"unknown output kind {kind!r}; want {sorted(OUTPUT_KINDS)}")
+        base = Path(OUTPUT_KINDS[kind])
+        if not self.dual_variant():
+            return base
+        return base / (variant or VARIANT_MONO)
+
+    def variant_dirs(self, kind: str) -> dict[str, Path]:
+        """Folder per variant for one output kind. Legacy = mono only."""
+        if self.dual_variant():
+            return {v: self.root() / self.variant_rel_dir(kind, v) for v in VARIANTS}
+        return {VARIANT_MONO: self.root() / self.variant_rel_dir(kind, VARIANT_MONO)}
+
+    def graded_variant_dir(self, variant: str = VARIANT_MONO) -> Path:
+        return self.root() / self.variant_rel_dir("graded", variant)
+
+    def export_print_variant_dir(self, variant: str = VARIANT_MONO) -> Path:
+        return self.root() / self.variant_rel_dir("print", variant)
+
+    def export_web_variant_dir(self, variant: str = VARIANT_MONO) -> Path:
+        return self.root() / self.variant_rel_dir("web", variant)
+
+    def output_counts(self) -> dict[str, int]:
+        """Live counts for graded/export_print/export_web plus per variant.
+
+        The bare keys (``graded``, ``export_print``, ``export_web``) keep the
+        legacy meaning: how many frames have an output.  The ``_mono`` /
+        ``_color`` keys count files in each variant folder (0 for color on a
+        legacy single-stock session).
+        """
+        out: dict[str, int] = {}
+        pairs = (("graded", "graded"), ("export_print", "print"), ("export_web", "web"))
+        for name, kind in pairs:
+            by_variant = {v: list_jpegs(d) for v, d in self.variant_dirs(kind).items()}
+            frames = {frame_stem(p) for files in by_variant.values() for p in files}
+            out[name] = len(frames)
+            out[f"{name}_{VARIANT_MONO}"] = len(by_variant.get(VARIANT_MONO, []))
+            out[f"{name}_{VARIANT_COLOR}"] = len(by_variant.get(VARIANT_COLOR, []))
+        return out
 
     def ensure_dirs(self) -> None:
         for d in (
@@ -267,6 +347,11 @@ class Session:
             path=str(data["path"]),
             camera=str(data.get("camera") or "X-E3"),
             stock=str(data.get("stock") or "acros"),
+            color_stock=(
+                str(data["color_stock"]).strip().lower()
+                if str(data.get("color_stock") or "").strip()
+                else None
+            ),
             source=str(data.get("source") or ""),
             source_mode=source_mode,
             source_paths={

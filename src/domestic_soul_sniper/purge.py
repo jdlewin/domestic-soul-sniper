@@ -1,15 +1,19 @@
-"""Preview and permanently remove rejected images from a session."""
+"""Preview and permanently remove rejected images from a session.
+
+A rejected frame is removed everywhere: its RAW, its proof, and every graded
+and exported variant (mono + color in a dual-variant session).
+"""
 
 from __future__ import annotations
 
 import time
 from pathlib import Path
 
-from .session import Session, save_session
+from .session import Session, frame_stem, list_jpegs, save_session
 
 
 def _base_stem(path: Path) -> str:
-    return path.stem.removesuffix("_print").removesuffix("_web")
+    return frame_stem(path)
 
 
 def _matches_reject(session: Session, path: Path, rejected: set[str]) -> bool:
@@ -37,22 +41,36 @@ def _rejected_files(session: Session) -> dict[str, list[Path]]:
             p for p in session.list_raws() if _matches_reject(session, p, rejected)
         ]
     directories = {
-        "proofs": session.proof_neutral_dir(),
-        "graded": session.graded_dir(),
-        "print": session.export_print_dir(),
-        "web": session.export_web_dir(),
+        "proofs": [session.proof_neutral_dir()],
+        "graded": list(session.variant_dirs("graded").values()),
+        "print": list(session.variant_dirs("print").values()),
+        "web": list(session.variant_dirs("web").values()),
     }
-    for kind, directory in directories.items():
-        if not directory.is_dir():
-            continue
-        groups[kind] = [
-            p
-            for p in sorted(directory.iterdir())
-            if p.is_file()
-            and p.suffix.lower() in (".jpg", ".jpeg")
-            and _matches_reject(session, p, rejected)
-        ]
+    for kind, folders in directories.items():
+        hits: list[Path] = []
+        for directory in folders:
+            if not directory.is_dir():
+                continue
+            hits.extend(
+                p
+                for p in sorted(directory.iterdir())
+                if p.is_file()
+                and p.suffix.lower() in (".jpg", ".jpeg")
+                and _matches_reject(session, p, rejected)
+            )
+        groups[kind] = hits
     return groups
+
+
+def _variant_breakdown(session: Session, groups: dict[str, list[Path]]) -> dict[str, int]:
+    """Rejected file counts per variant folder (dual-variant sessions only)."""
+    out: dict[str, int] = {}
+    for kind in ("graded", "print", "web"):
+        for variant, directory in session.variant_dirs(kind).items():
+            out[f"{kind}_{variant}"] = sum(
+                1 for p in groups[kind] if p.parent == directory
+            )
+    return out
 
 
 def rejected_manifest(session: Session) -> dict:
@@ -67,6 +85,8 @@ def rejected_manifest(session: Session) -> dict:
         **counts,
         "derivatives": sum(counts[k] for k in ("proofs", "graded", "print", "web")),
     }
+    if session.dual_variant():
+        out.update(_variant_breakdown(session, groups))
     if session.source_mode == "referenced":
         rejected = session.reject_stems()
         out["originals_protected"] = sum(
@@ -112,19 +132,26 @@ def delete_rejected(session: Session, *, expected_files: int | None = None) -> d
         for name, digest in session.checksums.items()
         if name not in deleted_raw_names
     }
+    live = session.output_counts()
     session.counts.update(
         {
             "raw": len(session.list_raws()),
-            "proof_neutral": len(list(session.proof_neutral_dir().glob("*.jpg")))
-            + len(list(session.proof_neutral_dir().glob("*.JPG"))),
-            "graded": len(list(session.graded_dir().glob("*.jpg")))
-            + len(list(session.graded_dir().glob("*.JPG"))),
-            "export_print": len(list(session.export_print_dir().glob("*.jpg")))
-            + len(list(session.export_print_dir().glob("*.JPG"))),
-            "export_web": len(list(session.export_web_dir().glob("*.jpg")))
-            + len(list(session.export_web_dir().glob("*.JPG"))),
+            "proof_neutral": len(list_jpegs(session.proof_neutral_dir())),
+            "graded": live["graded"],
+            "export_print": live["export_print"],
+            "export_web": live["export_web"],
         }
     )
+    if session.dual_variant():
+        for key in (
+            "graded_mono",
+            "graded_color",
+            "export_print_mono",
+            "export_print_color",
+            "export_web_mono",
+            "export_web_color",
+        ):
+            session.counts[key] = live[key]
     session.stages.proofed = bool(session.counts["proof_neutral"])
     session.stages.graded = bool(session.counts["graded"])
     session.stages.exported = bool(

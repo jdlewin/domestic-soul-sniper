@@ -24,9 +24,9 @@ Config is stored at `~/.config/domestic-soul-sniper/config.yaml` (creator, copyr
 
 ```text
 photo setup
-photo import <path> [--name SLUG] [--date YYYY-MM-DD] [--limit N]
+photo import <path> [--name SLUG] [--date YYYY-MM-DD] [--limit N] [--color-stock pro-neg-hi|astia|velvia|none]
 photo proof  <session>
-photo grade  <session> [--stock acros]
+photo grade  <session> [--stock acros] [--color-stock pro-neg-hi|astia|velvia|none]
 photo meta   <session> [--keyword K]... [--gps LAT,LON | --strip-gps]
 photo export <session>
 photo status <session> [--json]
@@ -54,7 +54,20 @@ photo catalog restore <snapshot> [--db PATH] [--snapshots-dir PATH] [--force] [-
 
 ### Web cull, grade, and export
 
-Run `photo web` and use the shoot list in the collapsible sidebar to choose a session. The top navigation separates **proofs**, **grading**, and **export**. Proofs contains culling plus location, keyword, and time metadata. Grading shows picked and undecided frames together; rejected frames stay out. Select frames with their `[ ]` toggles or Shift-click a range. With a selection, tune previews and full-quality grading apply only to those frames; with no selection, they apply to every non-rejected frame. Tune previews are fast RawTherapee renders. Export controls write print and web outputs for picked, non-rejected frames.
+Run `photo web` and use the shoot list in the collapsible sidebar to choose a session. The top navigation separates **proofs**, **grading**, and **export**. Proofs contains culling plus location, keyword, and time metadata. Grading shows picked and undecided frames together; rejected frames stay out. Select frames with their `[ ]` toggles or Shift-click a range. With a selection, tune previews and full-quality grading apply only to those frames; with no selection, they apply to every non-rejected frame. Tune previews are fast RawTherapee renders. Export controls write print and web outputs for picked, non-rejected frames. Dual-variant sessions get a **variant** switch (mono / color) next to the frame counts so the graded, print, and web views can show either version; the switch stays hidden on legacy single-stock sessions.
+
+### Dual-variant grade and export (mono + color)
+
+Every kept frame can ship as two pictures: the monochrome **Acros** look and one **color** look. The session field `color_stock` turns this on; new sessions take it from config `color_stock` (default `pro-neg-hi`), and `photo grade --color-stock velvia|astia|pro-neg-hi` changes it for a session. `--color-stock none` turns it off.
+
+- Modes: monochrome = base recipe + `--stock` (default `acros`) + the session `tune.pp3` overlay. Color = base recipe + `color_stock` only. **The tune overlay is mono-only**: `tune.yaml` was tuned against the Acros proofs, so letting it touch the color render would skew the color look. Same rule in previews.
+- Outputs: `graded/mono/<stem>.jpg`, `graded/color/<stem>.jpg` and `export/print/{mono,color}/<stem>_print.jpg`, `export/web/{mono,color}/<stem>_web.jpg`. The `_print` / `_web` suffixes stay, so stem matching in purge, meta, and export works unchanged.
+- Meta: identity, keywords, and GPS run on both variants; `strip_sensitive` and the identity re-stamp in export cover all four output sets. Rejecting a frame removes both variants everywhere.
+- Status: `photo status --json` adds `color_stock`, `variants`, `graded_mono`, `graded_color`, `export_print_mono`, `export_print_color`, `export_web_mono`, `export_web_color`. The legacy `graded` / `export_print` / `export_web` keys keep their meaning: the number of frames with an output.
+- Folder names live in one function (`Session.variant_rel_dir`), so the Plex layout decision (GSD-304) changes that function only.
+
+**Legacy sessions are untouched.** A session whose `session.yaml` has no `color_stock` keeps the flat `graded/`, `export/print/`, `export/web/` folders and the single-stock behavior. Nothing needs a re-grade.
+
 
 ### Typical shoot (CLI)
 
@@ -78,19 +91,22 @@ photo proof "$SESS"
 touch "$SESS/selects/DSCF5807"
 touch "$SESS/selects/DSCF5808"
 
-# 4. Grade (default stock: acros)
+# 4. Grade (default stock: acros; new sessions also grade the color variant)
 photo grade "$SESS"
-# photo grade "$SESS" --stock acros
+# photo grade "$SESS" --stock acros --color-stock pro-neg-hi
+# photo grade "$SESS" --color-stock velvia   # or astia | none
+# -> $SESS/graded/mono/ and $SESS/graded/color/
 
 # 5. Metadata
 photo meta "$SESS" --keyword street --keyword xe3
 # photo meta "$SESS" --gps 37.7749,-122.4194
 # photo meta "$SESS" --strip-gps
 
-# 6. Export print + web packs
+# 6. Export print + web packs (one per variant)
 photo export "$SESS"
-# print: $SESS/export/print/   (full-res)
-# web:   $SESS/export/web/     (long edge 2048)
+# mono print:  $SESS/export/print/mono/   web: $SESS/export/web/mono/
+# color print: $SESS/export/print/color/  web: $SESS/export/web/color/
+# (legacy sessions without color_stock stay flat: export/print/, export/web/)
 
 # 7. Status (human or JSON for agents)
 photo status "$SESS"
@@ -743,20 +759,23 @@ photo status <session> --json          # all stages true
 ```text
 ~/Pictures/archive/YYYY/YYYY-MM-DD-slug/
   session.yaml         # includes source_mode (copied|referenced) and, for
-                       # referenced sessions, source_paths (stem -> original)
+                       # referenced sessions, source_paths (stem -> original);
+                       # color_stock (dual-variant) when set
   raw/                 # renamed RAF masters (empty for referenced sessions)
   proof/neutral/       # fast cull JPEGs
   selects/             # optional keepers (stems); empty = all
-  graded/              # full-res ACROS JPEGs
-  export/print/        # full-res delivery JPEGs
-  export/web/          # long-edge 2048 JPEGs
+  graded/mono/         # full-res ACROS JPEGs (legacy: graded/)
+  graded/color/        # full-res color JPEGs (dual-variant sessions only)
+  export/print/{mono,color}/   # full-res delivery JPEGs (legacy: export/print/)
+  export/web/{mono,color}/     # long-edge 2048 JPEGs (legacy: export/web/)
   logs/
 ```
 
 ## Recipes
 
 - `recipes/rawtherapee/base-neutral-xe3.pp3` — neutral X-E3 base
-- `recipes/rawtherapee/acros.pp3` — B&W ACROS-like stock
+- `recipes/rawtherapee/acros.pp3` (+ `acros-ye`, `acros-r`, `acros-g`) — B&W ACROS-like stocks
+- `recipes/rawtherapee/pro-neg-hi.pp3`, `astia.pp3`, `velvia.pp3` — color variant stocks
 - `recipes/exports/default.yaml` — print + web 2048
 
 ## Tests

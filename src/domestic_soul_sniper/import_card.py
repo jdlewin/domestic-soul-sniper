@@ -269,8 +269,18 @@ def import_photos(
     prompt: bool = True,
     gps: str | None = None,
     only_basenames: list[str] | set[str] | None = None,
+    color_stock: str | None = None,
     progress: Callable[[int, int, str], None] | None = None,
 ) -> Session:
+    from .grade import validate_color_stock
+
+    # GSD-308: new sessions get the configured color stock (default
+    # pro-neg-hi) so every kept frame grades mono + color.  Passing "none"
+    # keeps a new session on the legacy single-stock layout.
+    if color_stock is None:
+        resolved_color = validate_color_stock(cfg.color_stock)
+    else:
+        resolved_color = validate_color_stock(color_stock)
     exiftool = cfg.tools.get("exiftool") or shutil.which("exiftool")
     if not exiftool:
         raise RuntimeError("exiftool is required for import")
@@ -353,6 +363,8 @@ def import_photos(
         session.dt_offset_seconds = offset
         if gps_norm is not None:
             session.gps = gps_norm
+        if color_stock is not None:
+            session.color_stock = resolved_color
     else:
         session = Session(
             name=_slug_from_path(session_path),
@@ -360,6 +372,7 @@ def import_photos(
             path=str(session_path),
             camera="X-E3",
             stock=cfg.default_stock or "acros",
+            color_stock=resolved_color,
             source=str(source),
             original_first_dt=first_dt.isoformat(timespec="seconds"),
             corrected_first_dt=effective_first.isoformat(timespec="seconds"),

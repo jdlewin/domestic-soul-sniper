@@ -1,4 +1,4 @@
-"""ACROS (and future stock) grading."""
+"""Mono (ACROS and friends) and color stock grading, one variant per look."""
 
 from __future__ import annotations
 
@@ -8,7 +8,13 @@ from typing import Callable
 from .config import UserConfig
 from .engines import rawtherapee as rt
 from .paths import recipe_pp3
-from .session import Session, save_session
+from .session import (
+    VARIANT_COLOR,
+    VARIANT_MONO,
+    VARIANTS,
+    Session,
+    save_session,
+)
 from .tune import overlay_pp3
 
 KNOWN_STOCKS = (
@@ -19,6 +25,23 @@ KNOWN_STOCKS = (
     "astia",
     "pro-neg-hi",
 )
+
+#: Color variant stocks (the second picture every kept frame gets, GSD-308).
+COLOR_STOCKS = ("pro-neg-hi", "astia", "velvia")
+
+
+def validate_color_stock(value: str | None) -> str | None:
+    """Normalize a color stock. None / "" / "none" means no color variant."""
+    if value is None:
+        return None
+    text = str(value).strip().lower()
+    if not text or text == "none":
+        return None
+    if text not in COLOR_STOCKS:
+        raise ValueError(
+            f"Unknown color stock {text!r}; known: {', '.join(COLOR_STOCKS)}, none"
+        )
+    return text
 
 
 def _targets_for_stems(session: Session, stems: list[str]) -> list[Path]:
@@ -42,16 +65,47 @@ def _targets_for_stems(session: Session, stems: list[str]) -> list[Path]:
     return targets
 
 
+def grade_stack(session: Session, stock: str, *, variant: str) -> list[Path]:
+    """PP3 stack for one grade variant.
+
+    Mono: base + mono stock + the session tune.pp3 overlay (tune.yaml was tuned
+    against Acros proofs). Color: base + color stock only. The tune overlay is
+    deliberately mono-only (GSD-308 decision) so Acros tuning cannot skew the
+    color look.
+    """
+    if variant not in VARIANTS:
+        raise ValueError(f"unknown variant {variant!r}; want {', '.join(VARIANTS)}")
+    base = recipe_pp3("base-neutral-xe3")
+    if variant == VARIANT_COLOR:
+        color = validate_color_stock(session.color_stock)
+        if color is None:
+            raise ValueError("session has no color_stock; cannot build a color stack")
+        return [base, recipe_pp3(color)]
+    stack = [base, recipe_pp3(stock)]
+    tune = overlay_pp3(session.root())
+    if tune is not None:
+        stack.append(tune)
+    return stack
+
+
 def run_grade(
     cfg: UserConfig,
     session: Session,
     stock: str | None = None,
     stems: list[str] | None = None,
+    color_stock: str | None = None,
     progress_cb: Callable[[int, int, str], None] | None = None,
 ) -> Session:
     stock = (stock or cfg.default_stock or "acros").lower()
     if stock not in KNOWN_STOCKS:
         raise ValueError(f"Unknown stock {stock!r}; known: {', '.join(KNOWN_STOCKS)}")
+
+    # An explicit --color-stock switches this session to dual-variant output
+    # ("none" switches it back to the legacy single-stock layout).
+    if color_stock is not None:
+        session.color_stock = validate_color_stock(color_stock)
+    else:
+        session.color_stock = validate_color_stock(session.color_stock)
 
     if stems is None:
         # The grade pass is the contact sheet for visual comparison: include
@@ -64,65 +118,76 @@ def run_grade(
             f"No target RAFs (raw empty or selects matched nothing) in {session.root()}"
         )
 
-    out_dir = session.graded_dir()
-    out_dir.mkdir(parents=True, exist_ok=True)
-
-    base = recipe_pp3("base-neutral-xe3")
-    look = recipe_pp3(stock)
-    pp3_stack = [base, look]
-    tune = overlay_pp3(session.root())
-    if tune is not None:
-        pp3_stack.append(tune)
+    dual = session.dual_variant()
+    variants = list(VARIANTS) if dual else [VARIANT_MONO]
     cli = cfg.tools.get("rawtherapee-cli")
-
-    produced = rt.process(
-        inputs=targets,
-        output_dir=out_dir,
-        pp3_files=pp3_stack,
-        cli=cli,
-        jpeg_quality=95,
-        fast=False,
-        log_path=session.logs_dir() / f"grade-{stock}.log",
-        progress=(lambda done, total: progress_cb(done, total, "grading frames")) if progress_cb else None,
-    )
+    produced_by_variant: dict[str, list[Path]] = {}
+    for variant in variants:
+        out_dir = session.graded_variant_dir(variant)
+        out_dir.mkdir(parents=True, exist_ok=True)
+        pp3_stack = grade_stack(session, stock, variant=variant)
+        log_name = f"grade-{variant}.log" if dual else f"grade-{stock}.log"
+        label = f"grading {variant} frames" if dual else "grading frames"
+        produced = rt.process(
+            inputs=targets,
+            output_dir=out_dir,
+            pp3_files=pp3_stack,
+            cli=cli,
+            jpeg_quality=95,
+            fast=False,
+            log_path=session.logs_dir() / log_name,
+            progress=(
+                (lambda done, total, label=label: progress_cb(done, total, label))
+                if progress_cb
+                else None
+            ),
+        )
+        produced_by_variant[variant] = produced
 
     session.stock = stock
-    session.counts["last_graded"] = len(produced)
+    session.counts["last_graded"] = len(produced_by_variant[VARIANT_MONO])
     if stems is None:
-        session.counts["graded"] = len(produced)
         session.counts["grade_targets"] = len(targets)
-    else:
-        # A partial regrade must not make the session look only partially graded.
-        session.counts["graded"] = len(list(out_dir.glob("*.jpg"))) + len(
-            list(out_dir.glob("*.JPG"))
-        )
+    # A partial regrade must not make the session look only partially graded:
+    # counts always come from what is on disk.
+    live = session.output_counts()
+    session.counts["graded"] = live["graded"]
+    session.counts["graded_mono"] = live["graded_mono"]
+    if dual:
+        session.counts["graded_color"] = live["graded_color"]
     session.stages.graded = True
     save_session(session)
     return session
 
 
 def run_preview(
-    cfg: UserConfig, session: Session, stems: list[str], stock: str | None = None,
+    cfg: UserConfig,
+    session: Session,
+    stems: list[str],
+    stock: str | None = None,
+    variant: str = VARIANT_MONO,
     progress_cb: Callable[[int, int, str], None] | None = None,
 ) -> list[str]:
     """Grade specific stems (by full or short stem) with current tune stack.
 
-    Returns output filenames in graded/. Does not alter selects/stages counts
-    except marking graded=True. Used by web UI tune previews.
+    Returns output filenames in this variant's graded folder. Does not alter
+    selects/stages counts except marking graded=True. Used by web UI tune
+    previews (mono variant: the tune overlay is mono-only).
     """
     stock = (stock or session.stock or cfg.default_stock or "acros").lower()
     if stock not in KNOWN_STOCKS:
         raise ValueError(f"Unknown stock {stock!r}; known: {', '.join(KNOWN_STOCKS)}")
+    if variant not in VARIANTS:
+        raise ValueError(f"unknown variant {variant!r}; want {', '.join(VARIANTS)}")
+    if variant == VARIANT_COLOR and not session.dual_variant():
+        raise ValueError("session has no color_stock; color preview needs a dual-variant session")
     targets = _targets_for_stems(session, stems)
 
-    base = recipe_pp3("base-neutral-xe3")
-    look = recipe_pp3(stock)
-    pp3_stack = [base, look]
-    tune = overlay_pp3(session.root())
-    if tune is not None:
-        pp3_stack.append(tune)
-    out_dir = session.graded_dir()
+    pp3_stack = grade_stack(session, stock, variant=variant)
+    out_dir = session.graded_variant_dir(variant)
     out_dir.mkdir(parents=True, exist_ok=True)
+    dual = session.dual_variant()
+    log_name = f"grade-preview-{variant}.log" if dual else "grade-preview.log"
     produced = rt.process(
         inputs=targets,
         output_dir=out_dir,
@@ -130,14 +195,21 @@ def run_preview(
         cli=cfg.tools.get("rawtherapee-cli"),
         jpeg_quality=85,
         fast=True,
-        log_path=session.logs_dir() / "grade-preview.log",
+        log_path=session.logs_dir() / log_name,
         chunk_size=5,
-        progress=(lambda done, total: progress_cb(done, total, "rendering grading previews")) if progress_cb else None,
+        progress=(
+            (lambda done, total: progress_cb(done, total, "rendering grading previews"))
+            if progress_cb
+            else None
+        ),
     )
-    session.stock = stock
+    if variant == VARIANT_MONO:
+        session.stock = stock
     session.stages.graded = True
-    session.counts["graded"] = len(list(out_dir.glob("*.jpg"))) + len(
-        list(out_dir.glob("*.JPG"))
-    )
+    live = session.output_counts()
+    session.counts["graded"] = live["graded"]
+    session.counts["graded_mono"] = live["graded_mono"]
+    if dual:
+        session.counts["graded_color"] = live["graded_color"]
     save_session(session)
     return [p.name for p in produced]

@@ -7,7 +7,7 @@ import subprocess
 from pathlib import Path
 
 from .config import UserConfig
-from .session import Session, save_session
+from .session import Session, frame_stem, list_jpegs, save_session
 
 
 def _exiftool(cfg: UserConfig) -> str:
@@ -17,25 +17,29 @@ def _exiftool(cfg: UserConfig) -> str:
     return path
 
 
+def _graded_files(session: Session) -> list[Path]:
+    """Every graded JPEG across variants (mono first, then color)."""
+    out: list[Path] = []
+    for directory in session.variant_dirs("graded").values():
+        out.extend(list_jpegs(directory))
+    return out
+
+
 def _targets(session: Session, stems: list[str] | None = None) -> list[Path]:
     """Resolve selected JPEGs, or graded/proof targets. Never tag RAF masters."""
     if stems is not None:
         return _gps_targets(session, stems)
-    graded = sorted(session.graded_dir().glob("*.jpg")) + sorted(
-        session.graded_dir().glob("*.JPG")
-    )
+    graded = _graded_files(session)
     if graded:
         if session.select_stems() is not None:
             targets = {p.stem for p in session.target_raws()}
-            graded = [g for g in graded if g.stem in targets]
+            graded = [g for g in graded if frame_stem(g) in targets]
         if graded:
             return graded
 
     # Time/GPS fixes are needed during culling too, long before a grade exists.
     # Apply to every proof, not just picks, so all displayed dates agree.
-    proofs = sorted(session.proof_neutral_dir().glob("*.jpg")) + sorted(
-        session.proof_neutral_dir().glob("*.JPG")
-    )
+    proofs = list_jpegs(session.proof_neutral_dir())
     if proofs:
         return proofs
     raise FileNotFoundError(
@@ -44,17 +48,30 @@ def _targets(session: Session, stems: list[str] | None = None) -> list[Path]:
 
 
 def _gps_targets(session: Session, stems: list[str]) -> list[Path]:
-    """Resolve selected frame stems to their best available JPEG only."""
+    """Resolve selected frame stems to their best available JPEGs.
+
+    Dual-variant sessions have two graded files per frame (mono + color);
+    both are returned so the policy reaches every variant.
+    """
     wanted = {Path(stem).stem for stem in stems if stem}
     if not wanted:
         return []
-    graded = {p.stem: p for p in sorted(session.graded_dir().glob("*.jpg")) + sorted(session.graded_dir().glob("*.JPG"))}
-    proofs = {p.stem: p for p in sorted(session.proof_neutral_dir().glob("*.jpg")) + sorted(session.proof_neutral_dir().glob("*.JPG"))}
-    targets = [graded.get(stem) or proofs.get(stem) for stem in sorted(wanted)]
-    missing = [stem for stem, target in zip(sorted(wanted), targets) if target is None]
+    graded: dict[str, list[Path]] = {}
+    for path in _graded_files(session):
+        graded.setdefault(frame_stem(path), []).append(path)
+    proofs = {frame_stem(p): p for p in list_jpegs(session.proof_neutral_dir())}
+    targets: list[Path] = []
+    missing: list[str] = []
+    for stem in sorted(wanted):
+        if graded.get(stem):
+            targets.extend(graded[stem])
+        elif stem in proofs:
+            targets.append(proofs[stem])
+        else:
+            missing.append(stem)
     if missing:
         raise FileNotFoundError(f"no proof or graded JPEG for selected frames: {missing}")
-    return [p for p in targets if p is not None]
+    return targets
 
 
 def run_meta(
@@ -119,8 +136,9 @@ def run_meta(
 
     files = _targets(session, selected)
     if clear_keywords:
-        output_dirs = (session.proof_neutral_dir(), session.graded_dir(),
-                       session.export_print_dir(), session.export_web_dir())
+        output_dirs = [session.proof_neutral_dir()]
+        for kind in ("graded", "print", "web"):
+            output_dirs.extend(session.variant_dirs(kind).values())
         files = sorted({p for directory in output_dirs
                         for pattern in ("*.jpg", "*.JPG")
                         for p in directory.glob(pattern)})
@@ -180,7 +198,7 @@ def run_meta(
     if selected is not None and not clear_keywords:
         keyword_groups: dict[tuple[str, ...], list[Path]] = {}
         for p in files:
-            frame_tags = session.frame_keywords.get(p.stem)
+            frame_tags = session.frame_keywords.get(frame_stem(p))
             if frame_tags is not None:
                 keyword_groups.setdefault(tuple(frame_tags), []).append(p)
         for tags, group in keyword_groups.items():
@@ -201,7 +219,7 @@ def run_meta(
         groups: dict[str, list[Path]] = {}
         gps_files = files if gps_stems is None else _gps_targets(session, gps_stems)
         for p in gps_files:
-            gps = session.frame_gps.get(p.stem)
+            gps = session.frame_gps.get(frame_stem(p))
             if gps is None and gps_stems is None:
                 gps = session.gps
             if gps:

@@ -22,8 +22,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from .catalog import (
+    CatalogSchemaError,
     catalog_library,
     catalog_months_by_date,
+    init_catalog,
     neighbor_strip,
     set_cull_mark,
 )
@@ -1949,6 +1951,15 @@ def _do_job(cfg: UserConfig, path: str, op: str, extra: dict) -> None:
 
 def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
     """Build the local HTTP server (separated from serve_forever for tests)."""
+    # Upgrade an older catalog before serving (GSD-320): the cull views need
+    # schema version 4, and an old file would otherwise fail every query.
+    catalog_start_error: str | None = None
+    catalog_path = Path(cfg.catalog_path).expanduser()
+    if catalog_path.is_file():
+        try:
+            init_catalog(catalog_path)
+        except CatalogSchemaError as exc:
+            catalog_start_error = f"catalog cannot be used: {exc}"
 
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -1959,8 +1970,9 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
             body: bytes,
             ctype: str = "application/json",
             headers: dict[str, str] | None = None,
+            status: int = 200,
         ):
-            self.send_response(200)
+            self.send_response(status)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
             for name, value in (headers or {}).items():
@@ -1968,9 +1980,20 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
             self.end_headers()
             self.wfile.write(body)
 
+        def _catalog_blocked(self, path: str) -> bool:
+            if catalog_start_error is None or not path.startswith("/api/"):
+                return False
+            self._send(
+                json.dumps({"ok": False, "error": catalog_start_error}).encode(),
+                status=500,
+            )
+            return True
+
         def do_GET(self):
             u = urllib.parse.urlparse(self.path)
             q = urllib.parse.parse_qs(u.query)
+            if self._catalog_blocked(u.path):
+                return
             if u.path in ("/", "/index.html"):
                 self._send(PAGE.encode(), "text/html; charset=utf-8")
             elif u.path == "/today":
@@ -2068,6 +2091,9 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
                     from . import thumbs
 
                     result = thumbs.thumb_for(cfg, source, rel, edge=edge)
+                except CatalogSchemaError as e:
+                    self.send_error(500, str(e))
+                    return
                 except ValueError as e:
                     self.send_error(400, str(e))
                     return
@@ -2096,6 +2122,9 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
                         page=page,
                         page_size=page_size,
                     )
+                except CatalogSchemaError as e:
+                    self.send_error(500, str(e))
+                    return
                 except ValueError as e:
                     self.send_error(400, str(e))
                     return
@@ -2113,9 +2142,12 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
                 self._send(json.dumps(_detect_cards()).encode())
             elif u.path == "/api/months":
                 src = q.get("source", [""])[0] or None
-                self._send(
-                    json.dumps(catalog_months_by_date(cfg.catalog_path, source=src)).encode()
-                )
+                try:
+                    payload = catalog_months_by_date(cfg.catalog_path, source=src)
+                except CatalogSchemaError as e:
+                    self.send_error(500, str(e))
+                    return
+                self._send(json.dumps(payload).encode())
             elif u.path == "/api/on-this-day":
                 md = (
                     q.get("month_day", [""])[0]
@@ -2131,6 +2163,9 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
                         archive_root=cfg.archive_path(),
                         proxy_root=cfg.proxy_root,
                     )
+                except CatalogSchemaError as e:
+                    self.send_error(500, str(e))
+                    return
                 except ValueError as e:
                     self.send_error(400, str(e))
                     return
@@ -2170,6 +2205,9 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
                         source=src,
                         limit=limit,
                     )
+                except CatalogSchemaError as e:
+                    self.send_error(500, str(e))
+                    return
                 except ValueError as e:
                     self.send_error(400, str(e))
                     return
@@ -2315,6 +2353,8 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
 
         def do_POST(self):
             u = urllib.parse.urlparse(self.path)
+            if self._catalog_blocked(u.path):
+                return
             n = int(self.headers.get("Content-Length", 0))
             try:
                 data = json.loads(self.rfile.read(n) or b"{}")
@@ -2428,6 +2468,9 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
                         state=str(data.get("state") or data.get("mark") or ""),
                         mark_source=str(data.get("mark_source") or "web"),
                     )
+                except CatalogSchemaError as e:
+                    self.send_error(500, str(e))
+                    return
                 except ValueError as e:
                     self.send_error(400, str(e))
                     return

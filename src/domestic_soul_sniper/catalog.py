@@ -431,6 +431,11 @@ def _inspect(path: str | Path) -> tuple[Path, int | None, set[str]]:
                 f"{db_path} has schema version {version}, newer than supported "
                 f"version {SCHEMA_VERSION}"
             )
+        if version < SCHEMA_VERSION:
+            raise CatalogSchemaError(
+                f"{db_path} is schema version {version}; this needs schema "
+                f"version {SCHEMA_VERSION}. Run `photo catalog init` to migrate it first."
+            )
         return db_path, version, tables
     finally:
         conn.close()

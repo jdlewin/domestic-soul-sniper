@@ -283,14 +283,21 @@ def history_row_from_snapshot(
         ),
         "gb_freed": round(float(gb_freed), 3),
         "files": totals["files"],
+        "library_gb": round(totals["bytes"] / 1_000_000_000, 3),
     }
 
 
-def _history_cells(row: dict[str, Any]) -> list[str]:
+def _history_cells(
+    row: dict[str, Any],
+    prev: dict[str, Any] | None = None,
+    library_gb_fallback: float | None = None,
+) -> list[str]:
     day = str(row.get("date", ""))
-    pct = row.get("inventoried_pct")
-    pct_text = "not yet measured" if pct is None else f"{float(pct):.1f}%"
+    batch = row.get("batch")
+    snapshot_text = f"{day} · {batch}" if batch else day
     hashed = int(row.get("hashed_candidates", 0) or 0)
+    prev_hashed = int((prev or {}).get("hashed_candidates", 0) or 0)
+    batch_hashed = max(0, hashed - prev_hashed)
     candidate_files = int(row.get("candidate_files", 0) or 0)
     hashed_text = (
         f"{hashed:,} / {candidate_files:,}" if candidate_files else f"{hashed:,}"
@@ -299,13 +306,28 @@ def _history_cells(row: dict[str, Any]) -> list[str]:
     partial_gb = row.get("duplicate_partial_gb")
     if duplicate_gb is not None:
         duplicate_text = f"{float(duplicate_gb):,.2f} GB"
+        dup_value = float(duplicate_gb)
     elif partial_gb is not None:
         duplicate_text = f"{float(partial_gb):,.2f} GB so far"
+        dup_value = float(partial_gb)
     else:
         duplicate_text = "not yet measured"
+        dup_value = None
+    library_gb = row.get("library_gb") or library_gb_fallback
+    if dup_value is None or not library_gb:
+        pct_lib_text = "not yet measured"
+    else:
+        pct_lib_text = f"{100.0 * dup_value / float(library_gb):.2f}%"
     freed = row.get("gb_freed")
     freed_text = "not tracked" if freed is None else f"{float(freed):,.2f} GB"
-    return [day, pct_text, hashed_text, duplicate_text, freed_text]
+    return [
+        snapshot_text,
+        f"{batch_hashed:,}",
+        hashed_text,
+        duplicate_text,
+        pct_lib_text,
+        freed_text,
+    ]
 
 
 def render_markdown(snapshot: dict[str, Any]) -> str:
@@ -326,6 +348,31 @@ def render_markdown(snapshot: dict[str, Any]) -> str:
         lines.append(f"Scope: source `{source}`.")
     else:
         lines.append("Scope: whole catalog (all sources).")
+    lines.append("")
+
+    lines += [
+        "## Snapshot history",
+        "",
+        (
+            "Append-only: one row per published snapshot, newest first. "
+            "'Hashed this batch' is the increase since the previous row; "
+            "'% of total library' is confirmed duplicate GB ÷ total library GB."
+        ),
+        "",
+        "| snapshot | hashed this batch | hashed candidates | duplicate GB confirmed | % of total library | GB freed |",
+        "| --- | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    if snapshot["history"]:
+        prev_row: dict[str, Any] | None = None
+        library_gb_now = totals["bytes"] / 1_000_000_000
+        rendered: list[str] = []
+        for row in snapshot["history"]:
+            cells = _history_cells(row, prev_row, library_gb_now)
+            rendered.append("| " + " | ".join(cells) + " |")
+            prev_row = row
+        lines += reversed(rendered)
+    else:
+        lines.append("| (no rows yet) | — | — | — | — | — |")
     lines.append("")
 
     lines += [
@@ -364,21 +411,6 @@ def render_markdown(snapshot: dict[str, Any]) -> str:
         lines.append(
             f"| {rest['extension']} | {_count_text(rest['files'])} | {_gb_text(rest['bytes'])} |"
         )
-    lines.append("")
-
-    lines += [
-        "## Snapshot history",
-        "",
-        "Append-only: one row per published snapshot, oldest first.",
-        "",
-        "| date | inventoried % | hashed candidates | duplicate GB | GB freed |",
-        "| --- | ---: | ---: | ---: | ---: |",
-    ]
-    if snapshot["history"]:
-        for row in snapshot["history"]:
-            lines.append("| " + " | ".join(_history_cells(row)) + " |")
-    else:
-        lines.append("| (no rows yet) | — | — | — | — |")
     lines.append("")
 
     if dupes["candidate_files"] == 0:

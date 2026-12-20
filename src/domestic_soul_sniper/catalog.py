@@ -1025,6 +1025,8 @@ def _strip_frame(row: dict[str, Any]) -> dict[str, Any]:
         "relative_path": row["relative_path"],
         "filename": row["filename"],
         "frame_class": row["frame_class"],
+        "folder": row.get("folder"),
+        "size_bytes": int(row.get("size_bytes") or 0),
         "dt": resolved.dt,
         "date_source": resolved.source,
         "confidence": resolved.confidence,

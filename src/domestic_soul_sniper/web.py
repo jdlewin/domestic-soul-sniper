@@ -860,13 +860,23 @@ button{cursor:pointer}button:hover{background:#333}
 .day-panel.selected{border-color:#9ccc9c}
 .day-head{display:flex;justify-content:space-between;padding:8px 10px;border-bottom:1px solid #222;font:600 12px ui-monospace,monospace;text-transform:uppercase;letter-spacing:.12em}
 .day-role{color:#9ccc9c}
-.frame{display:flex;justify-content:space-between;gap:8px;padding:6px 10px;border-bottom:1px solid #161616;font:12px ui-monospace,monospace}
-.frame .fname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.frame .fmeta{color:#aaa;white-space:nowrap}
-.frame.corrected{background:#142514}
-.frame.hit{background:#1d2f44;outline:1px solid #6fa8dc}
-.frame .flag{color:#ffd479}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;padding:10px}
+.card{background:#000;border:1px solid #2a2a2a;border-radius:8px;overflow:hidden;display:flex;flex-direction:column;cursor:pointer}
+.card.corrected{background:#142514;border-color:#3f6a3f}
+.card.hit{outline:1px solid #6fa8dc;box-shadow:0 0 0 2px #1d2f44}
+.card img.thumb{width:100%;height:150px;object-fit:cover;display:block;background:#0a0a0a}
+.badges{display:flex;justify-content:space-between;gap:6px;padding:6px 8px 0;font:600 10px ui-monospace,monospace;letter-spacing:.1em;text-transform:uppercase}
+.state{padding:1px 5px;border-radius:4px;background:#222;color:#ddd}
+.state.corrected{background:#1b3a1b;color:#b7e4b7}
+.date-label{color:#888;font-weight:400;letter-spacing:0;text-transform:none}
+.fname{padding:6px 8px 0;font:12px ui-monospace,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fsub{padding:2px 8px 8px;color:#888;font-size:11px}
 .empty{padding:10px;color:#777;font-size:12px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.86);display:none;align-items:center;justify-content:center;z-index:50;padding:20px}
+.modal.open{display:flex}
+.modal-box{background:#141414;border:1px solid #333;border-radius:8px;max-width:min(1100px,96vw);max-height:94vh;overflow:auto}
+.modal-box img{display:block;max-width:100%;max-height:70vh;margin:0 auto;background:#000}
+.modal-meta{padding:10px 12px;font:12px ui-monospace,monospace;color:#bbb;line-height:1.5}
 @media(max-width:800px){#strip{grid-template-columns:1fr}}
 </style></head><body>
 <header>
@@ -885,6 +895,12 @@ button{cursor:pointer}button:hover{background:#333}
   <div id="otd-result" style="margin-top:8px"></div>
 </div>
 <div id="strip"></div>
+<div id="modal" class="modal" onclick="if(event.target===this)closeModal()">
+  <div class="modal-box">
+    <img id="modal-img" alt="enlarged preview">
+    <div class="modal-meta" id="modal-meta"></div>
+  </div>
+</div>
 <script>
 let SELECTED_MONTH=null, SELECTED_DAY=null;
 const QP=new URLSearchParams(location.search);
@@ -892,6 +908,17 @@ const QDAY=QP.get('day')||'', QFRAME=QP.get('frame')||'';
 function esc(v){return String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));}
 async function api(u){const r=await fetch(u);if(!r.ok)throw new Error(await r.text());return r.json();}
 function setStatus(t){document.getElementById('status').textContent=t;}
+function fmtBytes(n){if(!n)return 'size unknown';if(n>=1048576)return (n/1048576).toFixed(1)+' MB';return Math.round(n/1024)+' KB';}
+function thumbFor(f){return f.thumb||('/api/thumb?source='+encodeURIComponent(f.source)+'&path='+encodeURIComponent(f.relative_path));}
+function largeFor(f){return f.thumb_large||(thumbFor(f)+(thumbFor(f).includes('?')?'&':'?')+'edge=1024');}
+function openModal(el){
+  document.getElementById('modal-img').src=el.dataset.large;
+  document.getElementById('modal-meta').innerHTML=
+    '<b>'+esc(el.dataset.name)+'</b><br>captured '+esc(el.dataset.dt)+'<br>source '+esc(el.dataset.source)+' · '+fmtBytes(+el.dataset.size)+'<br>folder '+esc(el.dataset.folder||'—');
+  document.getElementById('modal').classList.add('open');
+}
+function closeModal(){document.getElementById('modal').classList.remove('open');}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal();});
 async function loadMonths(){
   const d=await api('/api/months');
   const box=document.getElementById('months');
@@ -907,13 +934,15 @@ async function loadMonths(){
     loadMonths();loadStrip('month='+encodeURIComponent(SELECTED_MONTH));
   });
 }
-function frameRow(f){
-  const flag=f.user_corrected?'<span class="flag" title="user corrected">*</span>':'';
+function frameCard(f){
   const hit=QFRAME&&f.relative_path===QFRAME?' hit':'';
-  return `<div class="frame${f.user_corrected?' corrected':''}${hit}">
-    <span class="fname">${flag} ${esc(f.filename)}</span>
-    <span class="fmeta">${esc(f.dt)} · ${esc(f.date_source)}${typeof f.confidence==='number'?' · '+f.confidence.toFixed(2):''}</span>
-  </div>`;
+  const badge=f.user_corrected?'<span class="state corrected" title="user corrected">corrected</span>':'<span class="state">'+esc(f.date_source||'')+'</span>';
+  return `<article class="card${f.user_corrected?' corrected':''}${hit}" onclick="openModal(this)" data-large="${esc(largeFor(f))}" data-name="${esc(f.filename||f.relative_path)}" data-dt="${esc(f.dt||'')}" data-source="${esc(f.source||'')}" data-size="${esc(f.size_bytes||0)}" data-folder="${esc(f.folder||'')}">
+    <img class="thumb" loading="lazy" src="${esc(thumbFor(f))}" alt="${esc(f.filename||f.relative_path)}">
+    <div class="badges">${badge}<span class="date-label">${esc((f.dt||'').slice(11,16))}</span></div>
+    <div class="fname" title="${esc(f.relative_path)}">${esc(f.filename||f.relative_path)}</div>
+    <div class="fsub">${esc((f.dt||'').slice(0,10))} · ${esc(f.source||'')} · ${esc(f.frame_class||'')}</div>
+  </article>`;
 }
 function renderStrip(d){
   const box=document.getElementById('strip');
@@ -921,7 +950,7 @@ function renderStrip(d){
   if(!d.days.length){box.innerHTML='<div class="empty">no dated frames for that selection</div>';return;}
   box.innerHTML=d.days.map(day=>`<section class="day-panel${day.role==='selected'?' selected':''}">
     <div class="day-head"><span class="day-role">${esc(day.role)}</span><span>${esc(day.date)}</span><span>${day.count} files</span></div>
-    ${day.frames.length?day.frames.map(frameRow).join(''):'<div class="empty">no frames</div>'}
+    ${day.frames.length?`<div class="grid">${day.frames.map(frameCard).join('')}</div>`:'<div class="empty">no frames</div>'}
   </section>`).join('');
 }
 async function loadStrip(query){
@@ -988,8 +1017,14 @@ button{cursor:pointer}button:hover{background:#333}
 .fname{padding:6px 8px 0;font:12px ui-monospace,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fsub{padding:2px 8px;color:#888;font-size:11px}
 .flinks{padding:6px 8px 8px;font-size:12px}
+.card img{cursor:pointer}
 .empty .note{padding:6px 0;color:#888;font-size:13px}
 .note.gap{color:#ffcc80}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.86);display:none;align-items:center;justify-content:center;z-index:50;padding:20px}
+.modal.open{display:flex}
+.modal-box{background:#141414;border:1px solid #333;border-radius:8px;max-width:min(1100px,96vw);max-height:94vh;overflow:auto}
+.modal-box img{display:block;max-width:100%;max-height:70vh;margin:0 auto;background:#000}
+.modal-meta{padding:10px 12px;font:12px ui-monospace,monospace;color:#bbb;line-height:1.5}
 </style></head><body>
 <header>
 <strong>On This Day</strong>
@@ -1001,16 +1036,31 @@ button{cursor:pointer}button:hover{background:#333}
 </header>
 <div id="coverage"></div>
 <div id="years"></div>
+<div id="modal" class="modal" onclick="if(event.target===this)closeModal()">
+  <div class="modal-box">
+    <img id="modal-img" alt="enlarged preview">
+    <div class="modal-meta" id="modal-meta"></div>
+  </div>
+</div>
 <script>
 function esc(v){return String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));}
 async function api(u){const r=await fetch(u);if(!r.ok)throw new Error(await r.text());return r.json();}
 function setStatus(t){document.getElementById('status').textContent=t;}
+function fmtBytes(n){if(!n)return 'size unknown';if(n>=1048576)return (n/1048576).toFixed(1)+' MB';return Math.round(n/1024)+' KB';}
+function openModal(el){
+  document.getElementById('modal-img').src=el.dataset.large;
+  document.getElementById('modal-meta').innerHTML=
+    '<b>'+esc(el.dataset.name)+'</b><br>captured '+esc(el.dataset.dt)+'<br>source '+esc(el.dataset.source)+' · '+fmtBytes(+el.dataset.size)+'<br>folder '+esc(el.dataset.folder||'—');
+  document.getElementById('modal').classList.add('open');
+}
+function closeModal(){document.getElementById('modal').classList.remove('open');}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal();});
 function todayInput(){const d=new Date();const p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`;}
 function mdFromInput(v){if(!v)return '';const p=v.split('-');return p[1]+'-'+p[2];}
 function frameCard(f){
-  const thumb=(f.preview&&f.preview.available&&f.links.preview)
-    ? `<img loading="lazy" src="${esc(f.links.preview)}" alt="${esc(f.filename||f.relative_path)}">`
-    : `<div class="noimg">preview: ${esc(f.preview?f.preview.label:'pull from NAS')}</div>`;
+  const small=(f.links&&f.links.thumb)||('/api/thumb?source='+encodeURIComponent(f.source||'')+'&path='+encodeURIComponent(f.relative_path||''));
+  const big=(f.links&&f.links.thumb_large)||(small+'&edge=1024');
+  const thumb=`<img loading="lazy" src="${esc(small)}" alt="${esc(f.filename||f.relative_path)}" onclick="openModal(this)" data-large="${esc(big)}" data-name="${esc(f.filename||f.relative_path)}" data-dt="${esc(f.dt||'')}" data-source="${esc(f.source||'')}" data-size="${esc(f.size_bytes||0)}" data-folder="${esc(f.folder||'')}">`;
   let link='';
   if(f.links.export)link=`<a href="${esc(f.links.export)}" target="_blank">open export</a>`;
   else if(f.links.session)link=`<a href="${esc(f.links.session)}">open session</a>`;
@@ -1868,10 +1918,17 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
         def log_message(self, *a):
             pass
 
-        def _send(self, body: bytes, ctype: str = "application/json"):
+        def _send(
+            self,
+            body: bytes,
+            ctype: str = "application/json",
+            headers: dict[str, str] | None = None,
+        ):
             self.send_response(200)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
+            for name, value in (headers or {}).items():
+                self.send_header(name, value)
             self.end_headers()
             self.wfile.write(body)
 
@@ -1943,6 +2000,38 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
                     self.send_error(404, "no preview for that frame")
                     return
                 self._send(thumb.read_bytes(), "image/jpeg")
+            elif u.path == "/api/thumb":
+                # Catalog-row thumbnail (GSD-320).  The row is looked up by
+                # (source, relative path); no raw filesystem path is accepted.
+                source = q.get("source", [""])[0]
+                rel = q.get("path", [""])[0]
+                if not source or not rel:
+                    self.send_error(400, "source and path are required")
+                    return
+                edge = 320
+                raw_edge = q.get("edge", [""])[0]
+                large = q.get("large", ["0"])[0].lower() in ("1", "true", "yes")
+                if raw_edge:
+                    try:
+                        edge = int(raw_edge)
+                    except ValueError:
+                        self.send_error(400, "edge must be an integer")
+                        return
+                elif large:
+                    edge = 1024
+                try:
+                    from . import thumbs
+
+                    result = thumbs.thumb_for(cfg, source, rel, edge=edge)
+                except ValueError as e:
+                    self.send_error(400, str(e))
+                    return
+                cache_ctl = "no-store" if result["placeholder"] else "public, max-age=86400"
+                self._send(
+                    result["body"],
+                    result["content_type"],
+                    {"Cache-Control": cache_ctl},
+                )
             elif u.path == "/api/cards":
                 self._send(json.dumps(_detect_cards()).encode())
             elif u.path == "/api/months":
@@ -2007,6 +2096,18 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
                 except ValueError as e:
                     self.send_error(400, str(e))
                     return
+                from . import thumbs
+
+                for day in payload.get("days", []):
+                    for frame in day.get("frames", []):
+                        frame["thumb"] = thumbs.thumb_url(
+                            frame["source"], frame["relative_path"]
+                        )
+                        frame["thumb_large"] = thumbs.thumb_url(
+                            frame["source"],
+                            frame["relative_path"],
+                            edge=thumbs.LARGE_EDGE,
+                        )
                 self._send(json.dumps(payload).encode())
             elif u.path == "/api/geocode":
                 global _geocode_last_request

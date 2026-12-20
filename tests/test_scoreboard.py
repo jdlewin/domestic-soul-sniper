@@ -34,6 +34,14 @@ Regenerate it with `photo catalog report --out report.md`; do not edit it by han
 
 Scope: whole catalog (all sources).
 
+## Snapshot history
+
+Append-only: one row per published snapshot, oldest first. 'Hashed this batch' is the increase since the previous row; '% of total library' is confirmed duplicate GB ÷ total library GB.
+
+| snapshot | hashed this batch | hashed candidates | duplicate GB confirmed | % of total library | GB freed |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| (no rows yet) | — | — | — | — | — |
+
 ## Totals
 
 | measure | value |
@@ -53,14 +61,6 @@ All 2 formats by size.
 | --- | ---: | ---: |
 | raf | 2 | 2.00 |
 | jpg | 2 | 1.00 |
-
-## Snapshot history
-
-Append-only: one row per published snapshot, oldest first.
-
-| date | inventoried % | hashed candidates | duplicate GB | GB freed |
-| --- | ---: | ---: | ---: | ---: |
-| (no rows yet) | — | — | — | — |
 
 ## Top 20 folder-months by size
 
@@ -229,10 +229,11 @@ def test_history_row_appends_and_shows_in_report(
             "duplicate_partial_gb": 1.0,
             "gb_freed": 0.0,
             "files": 4,
+            "library_gb": 3.0,
         }
     ]
     markdown = (tmp_path / "report.md").read_text(encoding="utf-8")
-    assert "| 2026-12-18 | 66.7% | 2 / 4 | 1.00 GB so far | 0.00 GB |" in markdown
+    assert "| 2026-12-18 | 2 | 2 / 4 | 1.00 GB so far | 33.33% | 0.00 GB |" in markdown
     assert "(no rows yet)" not in markdown
 
 
@@ -258,7 +259,7 @@ def test_history_shows_full_duplicate_gb_once_every_candidate_is_hashed(
     assert row["duplicate_gb"] == 1.5
     assert result["appended"] is not None
     markdown = result["markdown"]
-    assert "| 2026-12-19 | 66.7% | 4 / 4 | 1.50 GB | 0.00 GB |" in markdown
+    assert "| 2026-12-19 | 4 | 4 / 4 | 1.50 GB | 50.00% | 0.00 GB |" in markdown
     assert "- [x] Hashed" in markdown
     assert "(all 4 candidate files hashed)" in markdown
 

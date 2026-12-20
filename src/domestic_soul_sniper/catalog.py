@@ -36,9 +36,14 @@ from .dates import (
 )
 from .paths import DEFAULT_CATALOG
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 CATALOG_TABLES = ("files", "scan_runs")
+
+#: Durable cull marks stored on the catalog row (GSD-320).  ``keep`` and
+#: ``reject`` are marks; ``None`` (or ``''``) means unmarked/cleared.
+CULL_STATES = ("keep", "reject")
+CULL_CLEAR_WORDS = ("", "clear", "unmarked", "none", "null")
 
 RAW_EXTENSIONS = frozenset(
     {
@@ -260,8 +265,28 @@ CREATE INDEX idx_files_session_ref ON files (session_ref) WHERE session_ref IS N
 CREATE INDEX idx_files_source_folder ON files (source, folder_year_month);
 """
 
+#: v4 adds durable cull marks to every row (GSD-320).  A mark is a plain
+#: database update on one row: ``cull_state`` holds keep/reject/NULL,
+#: ``cull_marked_at`` is the ISO time of the last change (a clear updates it
+#: too, so an older mark from another machine cannot come back on merge), and
+#: ``cull_mark_source`` names where the mark was made (library, onthisday, a
+#: session name).  Rescans and date fixes never touch these three columns.
+_MIGRATION_V4 = """
+ALTER TABLE files ADD COLUMN cull_state TEXT
+    CHECK (cull_state IS NULL OR cull_state IN ('keep', 'reject'));
+ALTER TABLE files ADD COLUMN cull_marked_at TEXT;
+ALTER TABLE files ADD COLUMN cull_mark_source TEXT;
+
+CREATE INDEX idx_files_folder_month_cull_state ON files (folder_year_month, cull_state);
+"""
+
 # Target schema version -> SQL script upgrading from the previous version.
-MIGRATIONS: dict[int, str] = {1: _MIGRATION_V1, 2: _MIGRATION_V2, 3: _MIGRATION_V3}
+MIGRATIONS: dict[int, str] = {
+    1: _MIGRATION_V1,
+    2: _MIGRATION_V2,
+    3: _MIGRATION_V3,
+    4: _MIGRATION_V4,
+}
 
 
 def default_catalog_path() -> Path:
@@ -845,8 +870,9 @@ def _resolved_rows_cte(where: str, params: list[Any]) -> tuple[str, list[Any]]:
     """Sub-select exposing each file's best-available date as ``resolved_dt``."""
     sql = f"""
         SELECT id, source, relative_path, filename, folder, frame_class, is_stub,
-               size_bytes, folder_year_month, corrected_dt, corrected_source, exif_dt,
-               filename_dt, folder_dt, confidence, session_ref,
+               extension, size_bytes, folder_year_month, corrected_dt, corrected_source,
+               exif_dt, filename_dt, folder_dt, confidence, session_ref,
+               cull_state, cull_marked_at, cull_mark_source,
                {SQL_RESOLVED_DT} AS resolved_dt,
                {SQL_RESOLVED_SOURCE} AS resolved_source
         FROM files {where}
@@ -1002,6 +1028,9 @@ def catalog_on_this_day(
                     "date_fallback": not trusted,
                     "confidence": resolved.confidence,
                     "confidence_label": resolved.label,
+                    "cull_state": row["cull_state"] or None,
+                    "cull_marked_at": row["cull_marked_at"],
+                    "cull_mark_source": row["cull_mark_source"],
                 }
             )
         ordered = [groups[key] for key in sorted(groups)]
@@ -1032,6 +1061,9 @@ def _strip_frame(row: dict[str, Any]) -> dict[str, Any]:
         "confidence": resolved.confidence,
         "confidence_label": resolved.label,
         "user_corrected": resolved.source in USER_SOURCES,
+        "cull_state": row.get("cull_state") or None,
+        "cull_marked_at": row.get("cull_marked_at"),
+        "cull_mark_source": row.get("cull_mark_source"),
     }
 
 
@@ -1158,6 +1190,286 @@ def neighbor_strip(
             "month": month_param,
             "selected_day": selected.isoformat(),
             "days": days,
+        }
+    finally:
+        conn.close()
+
+
+def _clean_catalog_relative(relative_path: str) -> str:
+    rel = str(relative_path or "")
+    if not rel or "\x00" in rel or "\\" in rel or len(rel) > 1024:
+        raise ValueError("bad catalog path")
+    parts = rel.split("/")
+    if rel.startswith("/") or any(part in ("", ".", "..") for part in parts):
+        raise ValueError("bad catalog path")
+    return rel
+
+
+def normalize_cull_state(state: str) -> str | None:
+    """Map a mark word to ``keep``, ``reject`` or ``None`` (clear)."""
+    word = str(state or "").strip().lower()
+    if word in CULL_CLEAR_WORDS:
+        return None
+    if word in CULL_STATES:
+        return word
+    raise ValueError("cull state wants keep, reject or clear")
+
+
+def set_cull_mark(
+    path: str | Path | None = None,
+    *,
+    source: str,
+    relative_path: str,
+    state: str,
+    mark_source: str | None = None,
+    marked_at: str | None = None,
+) -> dict[str, Any]:
+    """Store a keep/reject/clear mark on one catalog row (GSD-320).
+
+    A clear sets ``cull_state`` to NULL but still stamps ``cull_marked_at``, so
+    a newer clear beats an older mark when two machines merge.  The row must
+    already exist in the catalog; the catalog is the only path authority.
+    """
+    db_path = Path(path).expanduser() if path is not None else default_catalog_path()
+    _, version, _ = _inspect(db_path)
+    if version is None:
+        raise ValueError("catalog is not initialized")
+    normalized = normalize_cull_state(state)
+    rel = _clean_catalog_relative(relative_path)
+    src = str(source or "").strip()
+    if not src:
+        raise ValueError("source is required")
+    label = str(mark_source or "web").strip()[:64] or "web"
+    stamp = marked_at or utc_now_iso()
+
+    conn = connect(db_path)
+    try:
+        row = conn.execute(
+            "SELECT id FROM files WHERE source = ? AND relative_path = ?",
+            (src, rel),
+        ).fetchone()
+        if row is None:
+            raise ValueError("path is not a catalog row")
+        conn.execute(
+            "UPDATE files SET cull_state = ?, cull_marked_at = ?, cull_mark_source = ? "
+            "WHERE id = ?",
+            (normalized, stamp, label, row["id"]),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return {
+        "source": src,
+        "relative_path": rel,
+        "cull_state": normalized,
+        "cull_marked_at": stamp,
+        "cull_mark_source": label,
+    }
+
+
+def _cull_frame(row: dict[str, Any]) -> dict[str, Any]:
+    resolved = resolve_date(row)
+    trusted = is_trusted_date(resolved) if resolved.dt else False
+    return {
+        "source": row["source"],
+        "relative_path": row["relative_path"],
+        "filename": row["filename"],
+        "folder": row.get("folder"),
+        "frame_class": row["frame_class"],
+        "extension": row.get("extension"),
+        "size_bytes": int(row.get("size_bytes") or 0),
+        "dt": resolved.dt,
+        "date_source": resolved.source,
+        "date_label": date_source_label(resolved.source),
+        "date_trusted": trusted,
+        "date_fallback": resolved.dt is not None and not trusted,
+        "confidence": resolved.confidence,
+        "confidence_label": resolved.label,
+        "user_corrected": resolved.source in USER_SOURCES,
+        "cull_state": row.get("cull_state") or None,
+        "cull_marked_at": row.get("cull_marked_at"),
+        "cull_mark_source": row.get("cull_mark_source"),
+    }
+
+
+_LIBRARY_STATES = ("all", "unmarked", "keep", "reject")
+_LIBRARY_FORMATS = (
+    "raw",
+    "jpeg",
+    "tiff",
+    "png",
+    "heic",
+    "image",
+    "video",
+    "stub",
+    "other",
+)
+LIBRARY_PAGE_SIZE = 60
+LIBRARY_MAX_PAGE_SIZE = 200
+
+
+def catalog_library(
+    path: str | Path | None = None,
+    *,
+    source: str | None = None,
+    month: str | None = None,
+    month_day: str | None = None,
+    filename: str | None = None,
+    frame_class: str | None = None,
+    state: str = "all",
+    page: int = 1,
+    page_size: int = LIBRARY_PAGE_SIZE,
+) -> dict[str, Any]:
+    """Page over the scanned catalog with filters and state counts (GSD-320).
+
+    The same filter runs three times: the total, the counts by cull state for
+    the header line, and one LIMIT/OFFSET page of frames.  A 12k-file month
+    never renders at once.  ``month`` is a folder month (YYYY-MM), ``month_day``
+    is a capture day (MM-DD) across years, ``state`` is all/unmarked/keep/reject.
+    """
+    db_path = Path(path).expanduser() if path is not None else default_catalog_path()
+    try:
+        page = int(page)
+        page_size = int(page_size)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("page and page_size want integers") from exc
+    if page < 1:
+        raise ValueError("page must be >= 1")
+    if page_size < 1 or page_size > LIBRARY_MAX_PAGE_SIZE:
+        raise ValueError(f"page_size must be between 1 and {LIBRARY_MAX_PAGE_SIZE}")
+    state_word = str(state or "all").strip().lower() or "all"
+    if state_word not in _LIBRARY_STATES:
+        raise ValueError("state wants all, unmarked, keep or reject")
+
+    month_param: str | None = None
+    if month:
+        try:
+            parsed = datetime.strptime(month, "%Y-%m")
+        except ValueError as exc:
+            raise ValueError("month wants YYYY-MM") from exc
+        month_param = f"{parsed.year:04d}-{parsed.month:02d}"
+    day_param: str | None = None
+    if month_day:
+        day_param = normalize_month_day(month_day)
+    fmt_param: str | None = None
+    if frame_class:
+        fmt_param = str(frame_class).strip().lower()
+        if fmt_param not in _LIBRARY_FORMATS:
+            raise ValueError("format wants a frame class such as raw or jpeg")
+    name_param: str | None = None
+    if filename and str(filename).strip():
+        name_param = str(filename).strip()[:200]
+
+    filters = {
+        "source": source,
+        "month": month_param,
+        "month_day": day_param,
+        "filename": name_param,
+        "frame_class": fmt_param,
+        "state": state_word,
+    }
+
+    _, version, _ = _inspect(db_path)
+    if version is None:
+        return {
+            "path": str(db_path),
+            "initialized": False,
+            "schema_version": None,
+            "filters": filters,
+            "total": 0,
+            "counts": {"unmarked": 0, "keep": 0, "reject": 0},
+            "page": page,
+            "page_size": page_size,
+            "pages": 0,
+            "has_more": False,
+            "frames": [],
+        }
+
+    conn = connect(db_path)
+    try:
+        sub, params = _resolved_rows_cte("WHERE is_stub = 0", [])
+        clauses: list[str] = []
+        qparams = list(params)
+        if source:
+            clauses.append("source = ?")
+            qparams.append(source)
+        if month_param:
+            clauses.append("folder_year_month = ?")
+            qparams.append(month_param)
+        if day_param:
+            clauses.append("substr(resolved_dt, 6, 5) = ?")
+            qparams.append(day_param)
+        if fmt_param:
+            clauses.append("frame_class = ?")
+            qparams.append(fmt_param)
+        if name_param:
+            escaped = (
+                name_param.lower()
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_")
+            )
+            clauses.append("lower(COALESCE(filename, '')) LIKE ? ESCAPE '\\'")
+            qparams.append(f"%{escaped}%")
+        base_where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+
+        counts_row = conn.execute(
+            f"""
+            SELECT COUNT(*) AS total,
+                   COALESCE(SUM(CASE WHEN cull_state = 'keep' THEN 1 ELSE 0 END), 0) AS keep,
+                   COALESCE(SUM(CASE WHEN cull_state = 'reject' THEN 1 ELSE 0 END), 0) AS reject,
+                   COALESCE(SUM(CASE WHEN cull_state IS NULL OR cull_state NOT IN ('keep', 'reject')
+                       THEN 1 ELSE 0 END), 0) AS unmarked
+            FROM ({sub}) {base_where}
+            """,
+            qparams,
+        ).fetchone()
+        total = int(counts_row["total"])
+        counts = {
+            "unmarked": int(counts_row["unmarked"]),
+            "keep": int(counts_row["keep"]),
+            "reject": int(counts_row["reject"]),
+        }
+
+        page_clauses = list(clauses)
+        page_params = list(qparams)
+        if state_word == "keep":
+            page_clauses.append("cull_state = 'keep'")
+        elif state_word == "reject":
+            page_clauses.append("cull_state = 'reject'")
+        elif state_word == "unmarked":
+            page_clauses.append(
+                "(cull_state IS NULL OR cull_state NOT IN ('keep', 'reject'))"
+            )
+        page_where = ("WHERE " + " AND ".join(page_clauses)) if page_clauses else ""
+        state_total = (
+            total
+            if state_word == "all"
+            else counts[state_word]
+        )
+        pages = (state_total + page_size - 1) // page_size if state_total else 0
+        offset = (page - 1) * page_size
+        rows = conn.execute(
+            f"""
+            SELECT * FROM ({sub}) {page_where}
+            ORDER BY COALESCE(resolved_dt, ''), source, relative_path
+            LIMIT ? OFFSET ?
+            """,
+            [*page_params, page_size, offset],
+        ).fetchall()
+        frames = [_cull_frame(dict(row)) for row in rows]
+        return {
+            "path": str(db_path),
+            "initialized": True,
+            "schema_version": version,
+            "filters": filters,
+            "total": total,
+            "counts": counts,
+            "page": page,
+            "page_size": page_size,
+            "pages": pages,
+            "has_more": offset + len(frames) < state_total,
+            "frames": frames,
         }
     finally:
         conn.close()

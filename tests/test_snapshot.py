@@ -105,8 +105,8 @@ def test_push_then_restore_reproduces_counts_and_month_aggregates(tmp_path: Path
     created = create_snapshot(db, snapshot, snapshot_id="20261218T185500Z")
     manifest = load_manifest(snapshot)
 
-    assert created["schema_version"] == SCHEMA_VERSION == 3
-    assert manifest["schema_version"] == 3
+    assert created["schema_version"] == SCHEMA_VERSION == 4
+    assert manifest["schema_version"] == SCHEMA_VERSION
     assert manifest["merge_protocol"] == "shard-merge-v1"
     assert manifest["counts"] == before_counts
     assert manifest["schema_version"] == SCHEMA_VERSION
@@ -172,7 +172,7 @@ def test_restore_refuses_version_2_snapshot_loudly(tmp_path: Path) -> None:
         restore_snapshot(v2_snap, target)
     message = str(excinfo.value)
     assert "version 2" in message
-    assert "version 3" in message
+    assert f"version {SCHEMA_VERSION}" in message
     assert "refusing" in message.lower()
     assert not target.exists()
 

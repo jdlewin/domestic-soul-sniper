@@ -46,6 +46,8 @@ from .dates import (
     sql_trusted_condition,
 )
 from .session import SESSION_FILENAME, Session, load_session
+from .thumbs import LARGE_EDGE as THUMB_LARGE_EDGE
+from .thumbs import thumb_url
 
 FRAME_STATES = ("finished", "in_session", "needs_date_fix", "backlog")
 
@@ -275,6 +277,12 @@ def _frame_view(
         ),
         "preview": f"/preview?{row_query}" if preview_path is not None else None,
         "export": f"/preview?{row_query}" if export_path is not None else None,
+        # Catalog-row thumbnail (GSD-320): works even when no local preview
+        # exists, pulling the original read-only from the NAS on a cache miss.
+        "thumb": thumb_url(frame["source"], frame["relative_path"]),
+        "thumb_large": thumb_url(
+            frame["source"], frame["relative_path"], edge=THUMB_LARGE_EDGE
+        ),
     }
 
     return {

@@ -227,13 +227,72 @@ and EXIF is never rewritten. `photo web` serves the three-panel neighbor strip
 at `/strip` (with month buckets and an On This Day panel), backed by
 `/api/strip`, `/api/months` and `/api/on-this-day`.
 
+### Thumbnails, catalog cull marks and the library view (GSD-320)
+
+The date strip (`/strip`) and the On This Day mode of the cull page show real
+thumbnails, not text rows. Every frame in those views comes from one endpoint,
+`GET /api/thumb?source=<source>&path=<relative_path>[&edge=320|1024]`, which
+looks the row up in the catalog by `(source, relative_path)`. A path that is
+not a catalog row, or that tries `..`, is a `400` — no filesystem path is ever
+accepted.
+
+Thumbnail cache (never inside a photo tree, so the NAS stays read-only):
+
+- Location: `$DOMESTIC_SOUL_SNIPER_THUMB_CACHE`, else
+  `$XDG_CACHE_HOME/domestic-soul-sniper/thumbs`, else
+  `~/.cache/domestic-soul-sniper/thumbs` (same path on Mac and Linux).
+- Name: `sha256("<source>|<relative_path>|<size_bytes>").jpg` for 320 px,
+  with `-<edge>.jpg` for larger edges; a `.json` sidecar records the source
+  dimensions, method (`resized` or `embedded-preview`), tag, and whether the
+  original came over SSH.
+- Size: long edge ~320 px (or the requested `edge`, max 1024), JPEG quality
+  stepped down (80/70/60/45) until the file is under 200 KB.
+- On a miss: read the original if the scan root is on this machine; otherwise
+  pull it read-only over SSH from `nas_host` (`cat` via `BatchMode=yes` ssh,
+  the jeanine/larry read-only account — never jd's admin login) into the
+  cache's work dir, make the thumb, delete the temp copy. RAW files use the
+  camera's embedded preview (`PreviewImage`, then `JpgFromRaw`); JPG/PNG/TIFF
+  are resized directly with ImageMagick `magick` (macOS falls back to `sips`).
+- Missing or unusable preview: a grey SVG tile with the filename and reason is
+  served (status 200, `Cache-Control: no-store`); the reason is appended to
+  `<cache>/placeholder-log.jsonl`. Never a broken image, never a 500.
+- Eviction: placeholders are not cached, real thumbs are persistent and small
+  (~20-60 KB each). Delete the cache directory to reclaim space; it rebuilds
+  on demand. If it grows too large, delete the oldest files by mtime.
+
+Cull marks live on the catalog row (schema v4): `cull_state` (`keep`,
+`reject`, or NULL), `cull_marked_at` (ISO time of the last change), and
+`cull_mark_source` (`library`, `onthisday`, or a session name). `POST
+/api/cull-mark` with `{source, path, state}` writes one row — `state` is
+`keep`, `reject`, or `clear`. Clearing sets `cull_state` NULL but still
+stamps `cull_marked_at`, so an older mark from another machine cannot come
+back on merge. Rescans, hashing and date fixes never touch these columns.
+Marks ride through snapshots (`FILES_COLUMNS`), and on merge the row with the
+newer `cull_marked_at` wins, even when the newer row is a clear.
+
+The cull page (`/`) gains two modes next to proofs/grading/export:
+
+- **library** — browse the whole scanned catalog 60 rows at a time from
+  `GET /api/library?month=YYYY-MM&month_day=MM-DD&filename=&frame_class=&state=&page=&page_size=`.
+  The header line shows the total and the counts by state (`12,345 scanned ·
+  unmarked 12,000 · keep 200 · reject 145`); counts ignore the state selector.
+  A 12k-file month never renders at once: the next page loads as you reach the
+  bottom. Cards carry keep/reject/clear buttons that post `/api/cull-mark`.
+- **on this day** — MM-DD picker (default today), same card grid, same
+  keep/reject/clear marks, from `/api/on-this-day?month_day=MM-DD`. `/today`
+  now redirects to `/?mode=onthisday` (with `month_day` if given), so there is
+  one On This Day implementation and one style.
+
+Click any card to open a larger preview (1024 px thumb) with filename, capture
+time, source, size and folder. Non-goal: video thumbs are a placeholder tile.
+
 ### On This Day home view (GSD-302)
 
-`photo web` serves the On This Day landing view at `/today` (also linked from
-the cull UI header). It asks the catalog what was captured on one calendar
-day (MM-DD, default today) across every year, and reads only the catalog,
-the archive root and the local proxy cache — so it works from any machine
-with a checkout and SSH to the NAS.
+`photo web` still serves the On This Day view; since GSD-320 it is a mode of
+the cull page at `/?mode=onthisday` and `/today` redirects there. It asks the
+catalog what was captured on one calendar day (MM-DD, default today) across
+every year, and reads only the catalog, the archive root and the local proxy
+cache — so it works from any machine with a checkout and SSH to the NAS.
 
 ```bash
 photo catalog on-this-day            # today's month-day, human summary
@@ -283,7 +342,7 @@ per timestamp under the NAS control folder:
   shards/<source>/<folder>.jsonl.gz  # one shard per (source, folder path)
 ```
 
-`manifest.json` records `schema_version` (currently 3), `app_version`,
+`manifest.json` records `schema_version` (currently 4), `app_version`,
 `created_at`, `counts` (files, images, videos, stubs, bytes, ...),
 `per_extension` totals, month-aggregate digests, the `shards` list with row
 counts, and the sha256 of every blob. Snapshots are immutable: pushing never
@@ -297,7 +356,9 @@ explicit: scan fields come from the most recently updated scan row; user date
 fixes (`user-uniform` / `user-frame`) always win over scan-derived dates (the
 most recent user fix wins a collision); enrichment fields (`sha256`,
 `hashed_at`, `session_ref`, `last_scan_run_id`) keep the latest non-null
-value. Restoring rebuilds `files` strictly from the shards, then copies the
+value; cull marks (`cull_state`, `cull_marked_at`, `cull_mark_source`) come
+from the row with the newer `cull_marked_at`, even when that row is a clear.
+Restoring rebuilds `files` strictly from the shards, then copies the
 `scan_runs` / `scan_chunks` bookkeeping from the verified SQLite backup.
 
 ```bash
@@ -329,7 +390,7 @@ photo catalog restore ~/.local/share/domestic-soul-sniper/snapshots/<snapshot-id
 both month-aggregate digests against the manifest before replacing the target
 path. It refuses to overwrite an existing non-empty catalog unless `--force`
 is passed. It also refuses a snapshot whose `schema_version` differs from the
-running code — a version 2 snapshot on version 3 code fails loudly with a
+running code — an older snapshot on newer code fails loudly with a
 non-zero exit and no database written — instead of loading it quietly.
 
 The control folder `/volume1/Photo Archive/domestic-soul-sniper/` does not

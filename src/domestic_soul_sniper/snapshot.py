@@ -108,6 +108,9 @@ FILES_COLUMNS = (
     "created_at",
     "updated_at",
     "date_confidence_label",
+    "cull_state",
+    "cull_marked_at",
+    "cull_mark_source",
 )
 
 #: Tables copied from the verified SQLite backup (bookkeeping only; the
@@ -488,6 +491,18 @@ def _merge_pair(left: dict[str, Any], right: dict[str, Any]) -> dict[str, Any]:
         winner = max(users, key=_row_rank)
         for field in ("corrected_dt", "corrected_source", "confidence", "date_confidence_label"):
             merged[field] = winner.get(field)
+
+    # Cull marks: the row with the newer cull_marked_at wins, even when the
+    # newer row is a clear (cull_state NULL).  A row that was never marked has
+    # no stamp and cannot beat a stamped one.
+    marked = [row for row in (left, right) if row.get("cull_marked_at")]
+    if marked:
+        winner = max(marked, key=lambda row: str(row.get("cull_marked_at")))
+        for field in ("cull_state", "cull_marked_at", "cull_mark_source"):
+            merged[field] = winner.get(field)
+    else:
+        for field in ("cull_state", "cull_marked_at", "cull_mark_source"):
+            merged[field] = None
     return merged
 
 

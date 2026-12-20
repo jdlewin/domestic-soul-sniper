@@ -353,9 +353,11 @@ def render_markdown(snapshot: dict[str, Any]) -> str:
     lines += [
         "## Snapshot history",
         "",
-        "Append-only: one row per published snapshot, oldest first. "
-        "'Hashed this batch' is the increase since the previous row; "
-        "'% of total library' is confirmed duplicate GB ÷ total library GB.",
+        (
+            "Append-only: one row per published snapshot, newest first. "
+            "'Hashed this batch' is the increase since the previous row; "
+            "'% of total library' is confirmed duplicate GB ÷ total library GB."
+        ),
         "",
         "| snapshot | hashed this batch | hashed candidates | duplicate GB confirmed | % of total library | GB freed |",
         "| --- | ---: | ---: | ---: | ---: | ---: |",
@@ -363,10 +365,12 @@ def render_markdown(snapshot: dict[str, Any]) -> str:
     if snapshot["history"]:
         prev_row: dict[str, Any] | None = None
         library_gb_now = totals["bytes"] / 1_000_000_000
+        rendered: list[str] = []
         for row in snapshot["history"]:
             cells = _history_cells(row, prev_row, library_gb_now)
-            lines.append("| " + " | ".join(cells) + " |")
+            rendered.append("| " + " | ".join(cells) + " |")
             prev_row = row
+        lines += reversed(rendered)
     else:
         lines.append("| (no rows yet) | — | — | — | — | — |")
     lines.append("")

@@ -36,7 +36,7 @@ Scope: whole catalog (all sources).
 
 ## Snapshot history
 
-Append-only: one row per published snapshot, oldest first. 'Hashed this batch' is the increase since the previous row; '% of total library' is confirmed duplicate GB ÷ total library GB.
+Append-only: one row per published snapshot, newest first. 'Hashed this batch' is the increase since the previous row; '% of total library' is confirmed duplicate GB ÷ total library GB.
 
 | snapshot | hashed this batch | hashed candidates | duplicate GB confirmed | % of total library | GB freed |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -264,6 +264,44 @@ def test_history_shows_full_duplicate_gb_once_every_candidate_is_hashed(
     assert "(all 4 candidate files hashed)" in markdown
 
 
+def test_history_table_lists_newest_row_first(fake_catalog: Path, tmp_path: Path) -> None:
+    history = tmp_path / "history.jsonl"
+    out = tmp_path / "report.md"
+    write_report(
+        fake_catalog,
+        out,
+        history_path=history,
+        append_history_day="2026-12-18",
+    )
+    conn = sqlite3.connect(fake_catalog)
+    try:
+        conn.execute("UPDATE files SET sha256 = 'h1' WHERE relative_path LIKE '2003%a.jpg'")
+        conn.execute("UPDATE files SET sha256 = 'h1' WHERE relative_path LIKE '2003%b.jpg'")
+        conn.commit()
+    finally:
+        conn.close()
+    write_report(
+        fake_catalog,
+        out,
+        history_path=history,
+        append_history_day="2026-12-19",
+    )
+
+    assert [row["date"] for row in load_history(history)] == ["2026-12-18", "2026-12-19"]
+    markdown = out.read_text(encoding="utf-8")
+    table_start = markdown.index("## Snapshot history")
+    table_end = markdown.index("## Totals")
+    table = markdown[table_start:table_end]
+    assert table.index("| 2026-12-19 |") < table.index("| 2026-12-18 |")
+    lines = [line for line in table.splitlines() if line.startswith("| 2026-")]
+    assert lines[0].startswith("| 2026-12-19 |")
+    assert lines[1].startswith("| 2026-12-18 |")
+    assert lines[0].split("|")[2].strip() == str(
+        load_history(history)[1]["hashed_candidates"]
+        - load_history(history)[0]["hashed_candidates"]
+    )
+
+
 def test_history_is_append_only_and_rejects_older_dates(tmp_path: Path) -> None:
     history = tmp_path / "history.jsonl"
     append_history(history, {"date": "2026-12-18", "inventoried_pct": 100.0})
@@ -364,7 +402,7 @@ def test_cli_append_history_rewrites_report_and_keeps_order(
     rows = load_history(history)
     assert [row["date"] for row in rows] == ["2026-12-18", "2026-12-19"]
     markdown = out.read_text(encoding="utf-8")
-    assert markdown.index("| 2026-12-18 |") < markdown.index("| 2026-12-19 |")
+    assert markdown.index("| 2026-12-19 |") < markdown.index("| 2026-12-18 |")
 
     assert cli.main(base + ["--history-date", "2026-12-01"]) == 1
     capsys.readouterr()

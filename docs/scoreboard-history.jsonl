@@ -1,2 +1,3 @@
-{"candidate_files": 289778, "date": "2026-12-18", "duplicate_gb": null, "duplicate_partial_gb": 9.413, "files": 358268, "gb_freed": 0.0, "hashed_candidates": 208, "inventoried_pct": 100.0}
-{"candidate_files": 289778, "date": "2026-12-19", "duplicate_gb": null, "duplicate_partial_gb": 347.442, "files": 358268, "gb_freed": 0.0, "hashed_candidates": 1212, "inventoried_pct": 100.0}
+{"batch": "pilot", "candidate_files": 289778, "date": "2026-12-18", "duplicate_gb": null, "duplicate_partial_gb": 9.413, "files": 358268, "gb_freed": 0.0, "hashed_candidates": 208, "inventoried_pct": 100.0}
+{"batch": "batch 1 (18:57 EST)", "candidate_files": 289778, "date": "2026-12-19", "duplicate_gb": null, "duplicate_partial_gb": 347.442, "files": 358268, "gb_freed": 0.0, "hashed_candidates": 1212, "inventoried_pct": 100.0}
+{"batch": "batch 109 (17:25 EST)", "candidate_files": 289778, "date": "2026-12-21", "duplicate_gb": null, "duplicate_partial_gb": 1263.406, "files": 358268, "gb_freed": 0.0, "hashed_candidates": 112379, "inventoried_pct": 100.0, "library_gb": 2962.627}

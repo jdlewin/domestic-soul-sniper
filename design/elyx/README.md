@@ -47,7 +47,7 @@ and uploads them as the `elyx-sessionize-strip` artifact.
 | `metaText1` … `metaText3` | `.range-row .rmeta` |
 
 Token groups `colors` and `lengths` in the `.elyx` file become the
-`--ds-color-*` and `--ds-length-*` custom properties in the page's `:root`
+`--ds-colors-*` and `--ds-lengths-*` custom properties in the page's `:root`
 block, matching `elyx css --prefix ds`. `tests/test_sessionize_design_tokens.py`
 fails if the two token sets drift apart — names AND values (colors are compared
 after normalizing hex / rgba spelling), and it also checks the badge offset
@@ -57,11 +57,14 @@ after normalizing hex / rgba spelling), and it also checks the badge offset
 while dragging a split). They are tokens rather than drawn layers in the static
 sample, so the page and the design still share one value for them.
 
-The strip CSS in web.py was transcribed by hand, because the CLI cannot run on
-this Mac. When the Action's exported stylesheet lands, diff it against that
-block; the layer names become class names, so wiring it in needs a naming pass
-(Elyx layer names cannot be `frame`, and the page uses ids where the design
-uses layer names).
+The strip CSS in `web.py` is now the exported stylesheet mapped through the
+table above: the export's per-index repeats (`.frame01`..`.frame10`,
+`.gapAfter01`..`.gapAfter09`, `.rangeRow1`..`.rangeRow3`) collapse into one
+shared class each, and the wrappers carry the export class names
+(`stripWrap`, `stripRow`, `rangeList`). Page-only wiring stays: cursor,
+hover/drop states, wrapping, overflow ellipsis, and font-family (the export
+does not emit a font family). The snapshot used for the swap is committed in
+`design/elyx/export/` (from Actions run 50915969813).
 
 ## Sample state in the file
 

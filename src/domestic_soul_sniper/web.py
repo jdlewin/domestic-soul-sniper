@@ -1085,32 +1085,38 @@ button.primary{color:#b9e4b9;border-color:#4f8b4f;background:#183018;font-weight
 button:disabled{opacity:.4;cursor:wait}
 #status{color:#aaa;font-size:12px}
 #selinfo{color:#90caf9;font-size:12px}
-/* Sessionizer strip block. Tokens and geometry are transcribed from
-   design/elyx/sessionize-strip.elyx (GSD-309). The elyx CLI cannot run on
-   this Intel Mac, so these values are hand-copied from the .elyx source; the
-   CI job (.github/workflows/elyx.yml) exports the canonical CSS with
-   --prefix ds and the same token names, ready to diff against this block. */
+/* Sessionizer strip block (GSD-309). These rules come from the Elyx CSS
+   export of design/elyx/sessionize-strip.elyx (Actions run 50915969813,
+   artifact elyx-sessionize-strip, copied to design/elyx/export/). Selectors
+   follow the layer map in design/elyx/README.md; the export's per-frame
+   (.frame01..10) and per-range (.rangeRow1..3) repeats collapse to one shared
+   class each. Page-only lines (cursor, wrapping, hover/drop states, overflow
+   ellipsis, font-family) stay as they were; the rest is the export verbatim. */
 :root{
---ds-color-page-bg:#111111;--ds-color-strip-bg:#080808;--ds-color-cell-bg:#000000;--ds-color-thumb-bg:#151515;--ds-color-badge-bg:rgba(0,0,0,.7);--ds-color-text-primary:#eeeeee;--ds-color-text-muted:#aaaaaa;--ds-color-text-dim:#888888;--ds-color-text-faint:#666666;--ds-color-field-bg:#222222;--ds-color-field-border:#444444;--ds-color-divider-strip:#252525;--ds-color-divider-row:#1c1c1c;--ds-color-marker-cut:#ffcc80;--ds-color-accent-selected:#42a5f5;--ds-color-accent-anchor:#fff1a8;--ds-color-gap-hover-bg:#1c1c1c;--ds-color-gap-drop-bg:#2e4b2e;--ds-length-cell-width:118px;--ds-length-cell-height:96px;--ds-length-thumb-height:76px;--ds-length-gap-width:16px;--ds-length-marker-inset:6px;--ds-length-marker-width:5px;--ds-length-rank-width:110px;--ds-length-name-box-width:200px;
+--ds-colors-page-bg:#111111;--ds-colors-strip-bg:#080808;--ds-colors-cell-bg:#000000;--ds-colors-thumb-bg:#151515;--ds-colors-badge-bg:rgba(0,0,0,.7);--ds-colors-text-primary:#eeeeee;--ds-colors-text-muted:#aaaaaa;--ds-colors-text-dim:#888888;--ds-colors-text-faint:#666666;--ds-colors-field-bg:#222222;--ds-colors-field-border:#444444;--ds-colors-divider-strip:#252525;--ds-colors-divider-row:#1c1c1c;--ds-colors-marker-cut:#ffcc80;--ds-colors-accent-selected:#42a5f5;--ds-colors-accent-anchor:#fff1a8;--ds-colors-gap-hover-bg:#1c1c1c;--ds-colors-gap-drop-bg:#2e4b2e;--ds-lengths-cell-width:118px;--ds-lengths-cell-height:96px;--ds-lengths-thumb-height:76px;--ds-lengths-gap-width:16px;--ds-lengths-marker-inset:6px;--ds-lengths-marker-width:5px;--ds-lengths-rank-width:110px;--ds-lengths-name-box-width:200px;
 }
-#strip-wrap{padding:12px 16px;background:var(--ds-color-strip-bg);border-bottom:1px solid var(--ds-color-divider-strip)}
-#strip{display:flex;flex-wrap:wrap;align-items:flex-start}
-.frame{box-sizing:border-box;width:var(--ds-length-cell-width);height:var(--ds-length-cell-height);display:flex;flex-direction:column;border:2px solid transparent;background:var(--ds-color-cell-bg);cursor:pointer;position:relative}
-.frame.selected{border-color:var(--ds-color-accent-selected)}
-.frame.anchor{border-color:var(--ds-color-accent-anchor)}
-.frame canvas,.frame img,.frame .noimg{width:100%;height:var(--ds-length-thumb-height);display:block;background:var(--ds-color-thumb-bg);object-fit:cover}
-.frame .noimg{color:var(--ds-color-text-faint);font:10px/1.2 ui-monospace,monospace;object-fit:initial;display:flex;align-items:center;justify-content:center}
-.frame .fno{position:absolute;top:2px;left:4px;font:600 10px/1.2 ui-monospace,monospace;color:var(--ds-color-text-primary);background:var(--ds-color-badge-bg);padding:0 3px}
-.frame .fdt{width:100%;box-sizing:border-box;padding:2px 4px;text-align:center;font:10px/1.2 ui-monospace,monospace;color:var(--ds-color-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.gap{width:var(--ds-length-gap-width);height:var(--ds-length-cell-height);position:relative;cursor:copy;flex:0 0 var(--ds-length-gap-width)}
-.gap:hover{background:var(--ds-color-gap-hover-bg)}
-.marker{position:absolute;top:0;bottom:0;left:var(--ds-length-marker-inset);width:var(--ds-length-marker-width);background:var(--ds-color-marker-cut);border-radius:2px;cursor:grab}
-.gap.drop .marker,.gap.drop{background:var(--ds-color-gap-drop-bg)}
-#ranges{padding:12px 16px;background:var(--ds-color-page-bg)}
-.range-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid var(--ds-color-divider-row);font:12px/1.2 ui-monospace,monospace}
-.range-row .ranks{color:var(--ds-color-text-dim);flex:0 0 var(--ds-length-rank-width);width:var(--ds-length-rank-width)}
-.range-row .rmeta{color:var(--ds-color-text-muted)}
-.range-row input{box-sizing:border-box;width:var(--ds-length-name-box-width);min-width:var(--ds-length-name-box-width);font:13px/1.2 system-ui,sans-serif;color:var(--ds-color-text-primary);background:var(--ds-color-field-bg);border:1px solid var(--ds-color-field-border);border-radius:6px;padding:6px 10px}
+#strip-wrap,#strip-wrap *,#ranges,#ranges *{box-sizing:border-box}
+.stripWrap{width:100%;display:flex;flex-direction:column;align-items:flex-start;background:var(--ds-colors-strip-bg, rgb(8 8 8 / 1));padding:12px 16px;flex-shrink:0}
+#strip-wrap{border-bottom:1px solid var(--ds-colors-divider-strip)}
+.stripRow{width:100%;display:flex;flex-direction:row;align-items:flex-start;gap:0px;flex-shrink:0}
+#strip{flex-wrap:wrap}
+.frame{width:var(--ds-lengths-cell-width, 118px);height:var(--ds-lengths-cell-height, 96px);display:flex;flex-direction:column;align-items:flex-start;background:var(--ds-colors-cell-bg, rgb(0 0 0 / 1));flex-shrink:0;cursor:pointer;position:relative}
+.frame.anchor{border:2px solid var(--ds-colors-accent-anchor, rgb(255 241 168 / 1))}
+.frame.selected{border:2px solid var(--ds-colors-accent-selected, rgb(66 165 245 / 1))}
+.frame canvas,.frame img,.frame .noimg{width:100%;height:var(--ds-lengths-thumb-height, 76px);background:var(--ds-colors-thumb-bg, rgb(21 21 21 / 1));flex-shrink:0;position:relative;display:block;object-fit:cover}
+.frame .noimg{color:var(--ds-colors-text-faint, rgb(102 102 102 / 1));white-space:pre;font-size:10px;line-height:1.2;font-family:ui-monospace,monospace;display:flex;align-items:center;justify-content:center;object-fit:initial}
+.frame .fno{background:var(--ds-colors-badge-bg, rgb(0 0 0 / 0.7019608));padding:0px 3px;position:absolute;left:4px;top:2px;color:var(--ds-colors-text-primary, rgb(238 238 238 / 1));white-space:pre;font-size:10px;line-height:1.2;font-family:ui-monospace,monospace}
+.frame .fdt{width:100%;display:flex;flex-direction:row;align-items:center;padding:2px 4px;flex-shrink:0;color:var(--ds-colors-text-muted, rgb(170 170 170 / 1));white-space:pre;font-size:10px;line-height:1.2;overflow:hidden;text-overflow:ellipsis;font-family:ui-monospace,monospace}
+.gap{width:var(--ds-lengths-gap-width, 16px);height:var(--ds-lengths-cell-height, 96px);flex-shrink:0;position:relative;cursor:copy;flex:0 0 var(--ds-lengths-gap-width, 16px)}
+.gap:hover{background:var(--ds-colors-gap-hover-bg)}
+.marker{width:var(--ds-lengths-marker-width, 5px);height:var(--ds-lengths-cell-height, 96px);background:var(--ds-colors-marker-cut, rgb(255 204 128 / 1));border-radius:2px;position:absolute;left:var(--ds-lengths-marker-inset, 6px);top:0px;cursor:grab}
+.gap.drop .marker,.gap.drop{background:var(--ds-colors-gap-drop-bg)}
+.rangeList{width:100%;display:flex;flex-direction:column;align-items:flex-start;padding:12px 16px;flex-shrink:0}
+#ranges{background:var(--ds-colors-page-bg)}
+.range-row{width:100%;display:flex;flex-direction:row;align-items:center;gap:10px;padding:6px 0px;flex-shrink:0;flex-wrap:wrap;border-bottom:1px solid var(--ds-colors-divider-row);font-family:ui-monospace,monospace;font-size:12px;line-height:1.2}
+.range-row .ranks{width:var(--ds-lengths-rank-width, 110px);color:var(--ds-colors-text-dim, rgb(136 136 136 / 1));white-space:pre-wrap;font-size:12px;line-height:1.2;flex-shrink:0;flex:0 0 var(--ds-lengths-rank-width, 110px)}
+.range-row .rmeta{color:var(--ds-colors-text-muted, rgb(170 170 170 / 1));white-space:pre;font-size:12px;line-height:1.2;flex-shrink:0}
+.range-row input{width:var(--ds-lengths-name-box-width, 200px);display:flex;flex-direction:row;align-items:center;background:var(--ds-colors-field-bg, rgb(34 34 34 / 1));border:1px solid var(--ds-colors-field-border, rgb(68 68 68 / 1));border-radius:6px;padding:6px 10px;flex-shrink:0;color:var(--ds-colors-text-primary, rgb(238 238 238 / 1));white-space:pre;font-size:13px;line-height:1.2;min-width:var(--ds-lengths-name-box-width, 200px);font-family:system-ui,sans-serif}
 #job{color:#ffcc80;font-size:12px}
 #help{font:11px ui-monospace,monospace;color:#777;padding:0 16px 12px}
 </style></head><body>
@@ -1135,8 +1141,8 @@ button:disabled{opacity:.4;cursor:wait}
 <button id="b-split-after">split after selection</button>
 <button id="b-remove-marker">remove marker at selection start</button>
 </header>
-<div id="strip-wrap"><div id="strip"></div></div>
-<div id="ranges"></div>
+<div id="strip-wrap" class="stripWrap"><div id="strip" class="stripRow"></div></div>
+<div id="ranges" class="rangeList"></div>
 <div id="help">Click a photo to anchor, shift-click to select a range. Click a gap to add a split marker; click the orange marker or drag it to another gap. Rename each range below, then confirm.</div>
 <script>
 let PARENT='', FRAMES=[], CUTS=new Set([0]), NAMES={}, ANCHOR=null, SEL_START=0, SEL_END=0;

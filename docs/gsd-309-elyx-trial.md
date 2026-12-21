@@ -63,17 +63,50 @@ Not verified yet — needs the first Actions run:
 - `elyx render` PNGs, and whether a render catches layout slips that reading
   the source would not.
 
-## Measurement table (fill from the first green Actions run)
+## Round 3 — export swap (Actions run 50915969813)
+
+The GitHub Actions job ran green on Ubuntu 24.04 / Node 24 (`conclusion:
+success`). Snapshot committed under `design/elyx/export/`:
+
+- `diagnostics.json`: 0 errors, 0 warnings.
+- `sessionize-strip.css`: 96 rules, 23 `--ds-*` custom properties referenced.
+- `sessionize-strip.rules.json`: same 95 layer rules as structured data.
+- `sessionize-strip.png` and `sessionize-strip-board.png`: rendered strip.
+
+`web.py` now carries the exported rules mapped through the README table:
+`.stripWrap`, `.stripRow`, `.rangeList` used as-is; `.frame01`..10,
+`.gapAfter01`..09, `.rangeRow1`..3 collapsed to shared classes. Token names
+were aligned to the export (`--ds-colors-*`, `--ds-lengths-*`).
+
+Honest export share (script over the final block):
+
+- 98 of 128 declarations (76.6%) are the export verbatim after the selector map.
+- 23 of 26 tokens are referenced by the export CSS. The other 3
+  (`gap-hover-bg`, `gap-drop-bg`, `marker-inset`) exist in the `.elyx` token
+  blocks but the export emits a literal `6px` for marker inset and no rules
+  for the two interaction states.
+- The 30 page-only declarations are: cursor/position, hover and drop states,
+  flex-wrap, stripRule as border-bottom, root page background, ellipsis
+  overflow, display/object-fit for images, min-width on the input, and
+  font-family (the design carries no font family, so the export emits none).
+
+Fidelity note: the render shows the date caption left-aligned inside the
+cell, so the export's caption flex rule (`align-items:center`) replaces the
+round-2 `text-align:center` page fix; the page now matches the render. The
+export also has no font-weight on the badge text, so the round-1 `600` was
+dropped.
+
+## Measurement table (filled from the green Actions run)
 
 | Measure | Value |
 |---|---|
-| Wall-clock for the design + CSS transcription | see the issue comment |
+| Wall-clock for the design + CSS transcription | rounds 1-2: see the issue comments; round 3 swap: ~8 min |
 | Total tokens | not metered in this shell; wall-clock only |
-| Design iterations | 1 (no CLI loop available on this Mac) |
-| Diagnostics | pending |
-| CSS rules exported | pending |
-| Export vs hand-written CSS in `web.py` | 0% export so far: the block is hand-transcribed from the `.elyx` values |
-| Renders | pending |
+| Design iterations | 1 design round + 1 fix round; round 3 is CSS integration, no design edit |
+| Diagnostics | 0 errors, 0 warnings (run 50915969813) |
+| CSS rules exported | 96 rules, 23 token variables |
+| Export vs hand-written CSS in `web.py` | 98/128 declarations (76.6%) from export verbatim; 23/26 tokens referenced by export |
+| Renders | sessionize-strip.png + sessionize-strip-board.png (committed in design/elyx/export/) |
 
 ## How to read the result
 

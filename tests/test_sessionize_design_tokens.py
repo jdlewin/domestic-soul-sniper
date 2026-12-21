@@ -1,8 +1,9 @@
 """GSD-309: the Sessionizer strip CSS and its Elyx design share one token set.
 
-The strip block in web.py is transcribed from design/elyx/sessionize-strip.elyx
-because the Elyx CLI has no Intel Mac build. These tests keep the two files
-from drifting apart, on names AND values, and keep the .elyx file free of code
+The strip block in web.py now uses the Elyx CSS export (design/elyx/export/),
+mapped to page selectors per design/elyx/README.md, with the design tokens
+from design/elyx/sessionize-strip.elyx. These tests keep the two files from
+drifting apart, on names AND values, and keep the .elyx file free of code
 components.
 """
 
@@ -13,7 +14,7 @@ from domestic_soul_sniper.web import SESSIONIZE_PAGE
 
 ROOT = Path(__file__).resolve().parents[1]
 ELY = ROOT / "design" / "elyx" / "sessionize-strip.elyx"
-VAR_PREFIXES = {"colors": "color", "lengths": "length"}
+VAR_PREFIXES = {"colors": "colors", "lengths": "lengths"}
 
 
 def _elyx_text() -> str:
@@ -95,7 +96,7 @@ def test_elyx_tokens_match_web_py_custom_properties():
 
 def test_every_strip_token_is_used_in_web_py():
     css = _css_tokens()
-    used = {m for m in re.findall(r"var\((--ds-[\w-]+)\)", SESSIONIZE_PAGE)}
+    used = set(re.findall(r"var\((--ds-[\w-]+)", SESSIONIZE_PAGE))
     unused = sorted(set(css) - used)
     assert not unused, f"custom properties declared but not used: {unused}"
 
@@ -103,18 +104,18 @@ def test_every_strip_token_is_used_in_web_py():
 def test_strip_rules_use_the_tokens_not_raw_values():
     lines = SESSIONIZE_PAGE.splitlines()
     want = {
-        ".frame{": ("--ds-length-cell-width", "--ds-length-cell-height", "--ds-color-cell-bg"),
-        ".gap{": ("--ds-length-gap-width", "--ds-length-cell-height"),
-        ".gap:hover{": ("--ds-color-gap-hover-bg",),
-        ".gap.drop": ("--ds-color-gap-drop-bg",),
-        ".marker{": ("--ds-length-marker-width", "--ds-color-marker-cut"),
-        ".range-row input{": ("--ds-length-name-box-width", "--ds-color-field-bg"),
+        ".frame{": ("--ds-lengths-cell-width", "--ds-lengths-cell-height", "--ds-colors-cell-bg"),
+        ".gap{": ("--ds-lengths-gap-width", "--ds-lengths-cell-height"),
+        ".gap:hover{": ("--ds-colors-gap-hover-bg",),
+        ".gap.drop": ("--ds-colors-gap-drop-bg",),
+        ".marker{": ("--ds-lengths-marker-width", "--ds-colors-marker-cut"),
+        ".range-row input{": ("--ds-lengths-name-box-width", "--ds-colors-field-bg"),
     }
     for selector, tokens in want.items():
         rule = next((line for line in lines if line.startswith(selector)), None)
         assert rule, f"missing strip rule {selector}"
         for token in tokens:
-            assert f"var({token})" in rule, f"{selector} does not use {token}"
+            assert f"var({token}" in rule, f"{selector} does not use {token}"
         assert not re.search(r"#[0-9a-fA-F]{3,8}\b", rule), f"raw color in {selector}"
 
 
@@ -127,11 +128,14 @@ def test_badge_and_caption_geometry_match_the_design():
         assert re.search(r"left:\s*4px", body), "design badge left is not 4px"
         assert re.search(r"top:\s*2px", body), "design badge top is not 2px"
     fno_rule = next(line for line in SESSIONIZE_PAGE.splitlines() if line.startswith(".frame .fno{"))
-    assert "top:2px;left:4px" in fno_rule, f"web.py badge position drifted: {fno_rule}"
+    assert "left:4px;top:2px" in fno_rule, f"web.py badge position drifted: {fno_rule}"
     # Every caption in the design centers its text.
     captions = re.findall(r"caption\d+ = frame \{(.*?)\n\s*\}", text, re.DOTALL)
     assert captions, "no caption layer in the design"
     for body in captions:
         assert re.search(r"align-items:\s*\.center", body), "design caption is not centered"
     fdt_rule = next(line for line in SESSIONIZE_PAGE.splitlines() if line.startswith(".frame .fdt{"))
-    assert "text-align:center" in fdt_rule, f"web.py caption alignment drifted: {fdt_rule}"
+    # The export makes the caption a flex row with align-items:center; the
+    # render keeps the date text at the left edge of that row.
+    assert "display:flex;flex-direction:row;align-items:center" in fdt_rule, f"web.py caption layout drifted: {fdt_rule}"
+    assert "text-align:center" not in fdt_rule, f"web.py caption should follow the export flex layout: {fdt_rule}"

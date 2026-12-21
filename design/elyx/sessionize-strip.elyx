@@ -1,0 +1,1007 @@
+// Sessionizer thumbnail strip block — design source for the strip in
+// src/domestic_soul_sniper/web.py (SESSIONIZE_PAGE).
+//
+// Covers only the block under the header: the thumbnail strip in capture
+// order, the split markers in the gaps, and the name box for each range.
+// Native layers and tokens only: no code components, nothing executes on open.
+//
+// Data shapes: docs/gsd-299-sessionizer-backend.md and docs/gsd-300-sessionizer.md
+// (frame.dt, frame.relative_path, proposed:[{start, end, name}]).
+// The sample state below is 10 frames, 3 ranges, splits after frame 4 and 8.
+
+colors = tokens {
+  page-bg: #111111,
+  strip-bg: #080808,
+  cell-bg: #000000,
+  thumb-bg: #151515,
+  badge-bg: #000000B3,
+  text-primary: #EEEEEE,
+  text-muted: #AAAAAA,
+  text-dim: #888888,
+  text-faint: #666666,
+  field-bg: #222222,
+  field-border: #444444,
+  divider-strip: #252525,
+  divider-row: #1C1C1C,
+  marker-cut: #FFCC80,
+  accent-selected: #42A5F5,
+  accent-anchor: #FFF1A8,
+  // Interaction states (gap hover, gap drop while dragging a split).
+  // Not drawn in the static sample below, but kept here so page and design
+  // share one value for them.
+  gap-hover-bg: #1C1C1C,
+  gap-drop-bg: #2E4B2E
+}
+
+lengths = tokens {
+  cell-width: 118px,
+  cell-height: 96px,
+  thumb-height: 76px,
+  gap-width: 16px,
+  marker-inset: 6px,
+  marker-width: 5px,
+  rank-width: 110px,
+  name-box-width: 200px
+}
+
+// The whole block: strip, rule, range list. One board item, 1360px wide.
+sessionizeStrip = frame {
+  doc: "Sessionizer strip. Capture-order thumbnails with split markers in the gaps, then one name box per range. States shown: frame 3 anchor, frame 4 selected, frame 6 has no preview.",
+  meta: {code: "src/domestic_soul_sniper/web.py#SESSIONIZE_PAGE"},
+  width: 1360px,
+  layout: {
+    stack: {
+      direction: .column
+    }
+  },
+  fill: colors.page-bg,
+  children: [stripWrap, stripRule, rangeList],
+
+  stripWrap = frame {
+    width: 100%,
+    layout: {
+      stack: {
+        direction: .column
+      }
+    },
+    padding: [
+      12px,
+      16px
+    ],
+    fill: colors.strip-bg,
+    children: [stripRow],
+
+    // A row of cells and 16px gaps, in capture order. Wrapping on narrow
+    // windows stays a browser behavior; the row here is one line.
+    stripRow = frame {
+      width: 100%,
+      layout: {
+        stack: {
+          direction: .row,
+          align-items: .start,
+          item-gap: 0px
+        }
+      },
+      children: [
+        frame01,
+        gapAfter01,
+        frame02,
+        gapAfter02,
+        frame03,
+        gapAfter03,
+        frame04,
+        gapAfter04,
+        frame05,
+        gapAfter05,
+        frame06,
+        gapAfter06,
+        frame07,
+        gapAfter07,
+        frame08,
+        gapAfter08,
+        frame09,
+        gapAfter09,
+        frame10
+      ],
+
+      frame01 = frame {
+        width: lengths.cell-width,
+        height: lengths.cell-height,
+        layout: {
+          stack: {
+            direction: .column
+          }
+        },
+        fill: colors.cell-bg,
+        children: [thumb01, caption01],
+
+        thumb01 = frame {
+          width: 100%,
+          height: lengths.thumb-height,
+          fill: colors.thumb-bg,
+          children: [badge01],
+
+          badge01 = frame {
+            left: 4px,
+            top: 2px,
+            fill: colors.badge-bg,
+            padding: [
+              0px,
+              3px
+            ],
+            children: [badgeText01],
+
+            badgeText01 = text {
+              contents: "1",
+              font-size: 10,
+              line-height: 1.2,
+              fill: colors.text-primary
+            }
+          }
+        },
+
+        caption01 = frame {
+          width: 100%,
+          layout: {
+            stack: {
+              align-items: .center
+            }
+          },
+          padding: [
+            2px,
+            4px
+          ],
+          children: [captionText01],
+
+          captionText01 = text {
+            contents: "2026-08-13 17:20",
+            font-size: 10,
+            line-height: 1.2,
+            fill: colors.text-muted
+          }
+        }
+      },
+
+      gapAfter01 = frame {
+        width: lengths.gap-width,
+        height: lengths.cell-height
+      },
+
+      frame02 = frame {
+        width: lengths.cell-width,
+        height: lengths.cell-height,
+        layout: {
+          stack: {
+            direction: .column
+          }
+        },
+        fill: colors.cell-bg,
+        children: [thumb02, caption02],
+
+        thumb02 = frame {
+          width: 100%,
+          height: lengths.thumb-height,
+          fill: colors.thumb-bg,
+          children: [badge02],
+
+          badge02 = frame {
+            left: 4px,
+            top: 2px,
+            fill: colors.badge-bg,
+            padding: [
+              0px,
+              3px
+            ],
+            children: [badgeText02],
+
+            badgeText02 = text {
+              contents: "2",
+              font-size: 10,
+              line-height: 1.2,
+              fill: colors.text-primary
+            }
+          }
+        },
+
+        caption02 = frame {
+          width: 100%,
+          layout: {
+            stack: {
+              align-items: .center
+            }
+          },
+          padding: [
+            2px,
+            4px
+          ],
+          children: [captionText02],
+
+          captionText02 = text {
+            contents: "2026-08-13 17:26",
+            font-size: 10,
+            line-height: 1.2,
+            fill: colors.text-muted
+          }
+        }
+      },
+
+      gapAfter02 = frame {
+        width: lengths.gap-width,
+        height: lengths.cell-height
+      },
+
+      // Anchor of the current selection.
+      frame03 = frame {
+        width: lengths.cell-width,
+        height: lengths.cell-height,
+        layout: {
+          stack: {
+            direction: .column
+          }
+        },
+        fill: colors.cell-bg,
+        border: {
+          color: colors.accent-anchor,
+          width: 2px
+        },
+        children: [thumb03, caption03],
+
+        thumb03 = frame {
+          width: 100%,
+          height: lengths.thumb-height,
+          fill: colors.thumb-bg,
+          children: [badge03],
+
+          badge03 = frame {
+            left: 4px,
+            top: 2px,
+            fill: colors.badge-bg,
+            padding: [
+              0px,
+              3px
+            ],
+            children: [badgeText03],
+
+            badgeText03 = text {
+              contents: "3",
+              font-size: 10,
+              line-height: 1.2,
+              fill: colors.text-primary
+            }
+          }
+        },
+
+        caption03 = frame {
+          width: 100%,
+          layout: {
+            stack: {
+              align-items: .center
+            }
+          },
+          padding: [
+            2px,
+            4px
+          ],
+          children: [captionText03],
+
+          captionText03 = text {
+            contents: "2026-08-13 17:33",
+            font-size: 10,
+            line-height: 1.2,
+            fill: colors.text-muted
+          }
+        }
+      },
+
+      gapAfter03 = frame {
+        width: lengths.gap-width,
+        height: lengths.cell-height
+      },
+
+      // Inside the selection, at the end of the first range.
+      frame04 = frame {
+        width: lengths.cell-width,
+        height: lengths.cell-height,
+        layout: {
+          stack: {
+            direction: .column
+          }
+        },
+        fill: colors.cell-bg,
+        border: {
+          color: colors.accent-selected,
+          width: 2px
+        },
+        children: [thumb04, caption04],
+
+        thumb04 = frame {
+          width: 100%,
+          height: lengths.thumb-height,
+          fill: colors.thumb-bg,
+          children: [badge04],
+
+          badge04 = frame {
+            left: 4px,
+            top: 2px,
+            fill: colors.badge-bg,
+            padding: [
+              0px,
+              3px
+            ],
+            children: [badgeText04],
+
+            badgeText04 = text {
+              contents: "4",
+              font-size: 10,
+              line-height: 1.2,
+              fill: colors.text-primary
+            }
+          }
+        },
+
+        caption04 = frame {
+          width: 100%,
+          layout: {
+            stack: {
+              align-items: .center
+            }
+          },
+          padding: [
+            2px,
+            4px
+          ],
+          children: [captionText04],
+
+          captionText04 = text {
+            contents: "2026-08-13 17:44",
+            font-size: 10,
+            line-height: 1.2,
+            fill: colors.text-muted
+          }
+        }
+      },
+
+      // A proposed split: the 156-minute gap between 17:44 and 09:05.
+      gapAfter04 = frame {
+        doc: "Proposed split marker. A gap over the 90-minute threshold gets a marker; the marker is dragged to another gap or clicked to remove it.",
+        width: lengths.gap-width,
+        height: lengths.cell-height,
+        children: [splitMarker04],
+
+        splitMarker04 = shape {
+          type: .rect,
+          left: lengths.marker-inset,
+          top: 0px,
+          width: lengths.marker-width,
+          height: lengths.cell-height,
+          fill: colors.marker-cut,
+          corner-radius: 2px
+        }
+      },
+
+      frame05 = frame {
+        width: lengths.cell-width,
+        height: lengths.cell-height,
+        layout: {
+          stack: {
+            direction: .column
+          }
+        },
+        fill: colors.cell-bg,
+        children: [thumb05, caption05],
+
+        thumb05 = frame {
+          width: 100%,
+          height: lengths.thumb-height,
+          fill: colors.thumb-bg,
+          children: [badge05],
+
+          badge05 = frame {
+            left: 4px,
+            top: 2px,
+            fill: colors.badge-bg,
+            padding: [
+              0px,
+              3px
+            ],
+            children: [badgeText05],
+
+            badgeText05 = text {
+              contents: "5",
+              font-size: 10,
+              line-height: 1.2,
+              fill: colors.text-primary
+            }
+          }
+        },
+
+        caption05 = frame {
+          width: 100%,
+          layout: {
+            stack: {
+              align-items: .center
+            }
+          },
+          padding: [
+            2px,
+            4px
+          ],
+          children: [captionText05],
+
+          captionText05 = text {
+            contents: "2026-08-14 09:05",
+            font-size: 10,
+            line-height: 1.2,
+            fill: colors.text-muted
+          }
+        }
+      },
+
+      gapAfter05 = frame {
+        width: lengths.gap-width,
+        height: lengths.cell-height
+      },
+
+      // A frame whose embedded preview could not be read.
+      frame06 = frame {
+        width: lengths.cell-width,
+        height: lengths.cell-height,
+        layout: {
+          stack: {
+            direction: .column
+          }
+        },
+        fill: colors.cell-bg,
+        children: [thumb06, caption06],
+
+        thumb06 = frame {
+          doc: "No-preview state: the thumb endpoint returns 404 and the cell keeps its size.",
+          width: 100%,
+          height: lengths.thumb-height,
+          fill: colors.thumb-bg,
+          children: [noPreview06, badge06],
+
+          noPreview06 = text {
+            left: 31px,
+            top: 32px,
+            contents: "no preview",
+            font-size: 10,
+            line-height: 1.2,
+            fill: colors.text-faint
+          },
+
+          badge06 = frame {
+            left: 4px,
+            top: 2px,
+            fill: colors.badge-bg,
+            padding: [
+              0px,
+              3px
+            ],
+            children: [badgeText06],
+
+            badgeText06 = text {
+              contents: "6",
+              font-size: 10,
+              line-height: 1.2,
+              fill: colors.text-primary
+            }
+          }
+        },
+
+        caption06 = frame {
+          width: 100%,
+          layout: {
+            stack: {
+              align-items: .center
+            }
+          },
+          padding: [
+            2px,
+            4px
+          ],
+          children: [captionText06],
+
+          captionText06 = text {
+            contents: "2026-08-14 09:12",
+            font-size: 10,
+            line-height: 1.2,
+            fill: colors.text-muted
+          }
+        }
+      },
+
+      gapAfter06 = frame {
+        width: lengths.gap-width,
+        height: lengths.cell-height
+      },
+
+      frame07 = frame {
+        width: lengths.cell-width,
+        height: lengths.cell-height,
+        layout: {
+          stack: {
+            direction: .column
+          }
+        },
+        fill: colors.cell-bg,
+        children: [thumb07, caption07],
+
+        thumb07 = frame {
+          width: 100%,
+          height: lengths.thumb-height,
+          fill: colors.thumb-bg,
+          children: [badge07],
+
+          badge07 = frame {
+            left: 4px,
+            top: 2px,
+            fill: colors.badge-bg,
+            padding: [
+              0px,
+              3px
+            ],
+            children: [badgeText07],
+
+            badgeText07 = text {
+              contents: "7",
+              font-size: 10,
+              line-height: 1.2,
+              fill: colors.text-primary
+            }
+          }
+        },
+
+        caption07 = frame {
+          width: 100%,
+          layout: {
+            stack: {
+              align-items: .center
+            }
+          },
+          padding: [
+            2px,
+            4px
+          ],
+          children: [captionText07],
+
+          captionText07 = text {
+            contents: "2026-08-14 09:21",
+            font-size: 10,
+            line-height: 1.2,
+            fill: colors.text-muted
+          }
+        }
+      },
+
+      gapAfter07 = frame {
+        width: lengths.gap-width,
+        height: lengths.cell-height
+      },
+
+      frame08 = frame {
+        width: lengths.cell-width,
+        height: lengths.cell-height,
+        layout: {
+          stack: {
+            direction: .column
+          }
+        },
+        fill: colors.cell-bg,
+        children: [thumb08, caption08],
+
+        thumb08 = frame {
+          width: 100%,
+          height: lengths.thumb-height,
+          fill: colors.thumb-bg,
+          children: [badge08],
+
+          badge08 = frame {
+            left: 4px,
+            top: 2px,
+            fill: colors.badge-bg,
+            padding: [
+              0px,
+              3px
+            ],
+            children: [badgeText08],
+
+            badgeText08 = text {
+              contents: "8",
+              font-size: 10,
+              line-height: 1.2,
+              fill: colors.text-primary
+            }
+          }
+        },
+
+        caption08 = frame {
+          width: 100%,
+          layout: {
+            stack: {
+              align-items: .center
+            }
+          },
+          padding: [
+            2px,
+            4px
+          ],
+          children: [captionText08],
+
+          captionText08 = text {
+            contents: "2026-08-14 09:31",
+            font-size: 10,
+            line-height: 1.2,
+            fill: colors.text-muted
+          }
+        }
+      },
+
+      // Second proposed split: the 31-minute gap between 09:31 and 10:02.
+      gapAfter08 = frame {
+        width: lengths.gap-width,
+        height: lengths.cell-height,
+        children: [splitMarker08],
+
+        splitMarker08 = shape {
+          type: .rect,
+          left: lengths.marker-inset,
+          top: 0px,
+          width: lengths.marker-width,
+          height: lengths.cell-height,
+          fill: colors.marker-cut,
+          corner-radius: 2px
+        }
+      },
+
+      frame09 = frame {
+        width: lengths.cell-width,
+        height: lengths.cell-height,
+        layout: {
+          stack: {
+            direction: .column
+          }
+        },
+        fill: colors.cell-bg,
+        children: [thumb09, caption09],
+
+        thumb09 = frame {
+          width: 100%,
+          height: lengths.thumb-height,
+          fill: colors.thumb-bg,
+          children: [badge09],
+
+          badge09 = frame {
+            left: 4px,
+            top: 2px,
+            fill: colors.badge-bg,
+            padding: [
+              0px,
+              3px
+            ],
+            children: [badgeText09],
+
+            badgeText09 = text {
+              contents: "9",
+              font-size: 10,
+              line-height: 1.2,
+              fill: colors.text-primary
+            }
+          }
+        },
+
+        caption09 = frame {
+          width: 100%,
+          layout: {
+            stack: {
+              align-items: .center
+            }
+          },
+          padding: [
+            2px,
+            4px
+          ],
+          children: [captionText09],
+
+          captionText09 = text {
+            contents: "2026-08-14 10:02",
+            font-size: 10,
+            line-height: 1.2,
+            fill: colors.text-muted
+          }
+        }
+      },
+
+      gapAfter09 = frame {
+        width: lengths.gap-width,
+        height: lengths.cell-height
+      },
+
+      frame10 = frame {
+        width: lengths.cell-width,
+        height: lengths.cell-height,
+        layout: {
+          stack: {
+            direction: .column
+          }
+        },
+        fill: colors.cell-bg,
+        children: [thumb10, caption10],
+
+        thumb10 = frame {
+          width: 100%,
+          height: lengths.thumb-height,
+          fill: colors.thumb-bg,
+          children: [badge10],
+
+          badge10 = frame {
+            left: 4px,
+            top: 2px,
+            fill: colors.badge-bg,
+            padding: [
+              0px,
+              3px
+            ],
+            children: [badgeText10],
+
+            badgeText10 = text {
+              contents: "10",
+              font-size: 10,
+              line-height: 1.2,
+              fill: colors.text-primary
+            }
+          }
+        },
+
+        caption10 = frame {
+          width: 100%,
+          layout: {
+            stack: {
+              align-items: .center
+            }
+          },
+          padding: [
+            2px,
+            4px
+          ],
+          children: [captionText10],
+
+          captionText10 = text {
+            contents: "2026-08-14 10:07",
+            font-size: 10,
+            line-height: 1.2,
+            fill: colors.text-muted
+          }
+        }
+      }
+    }
+  },
+
+  // Rule between the strip and the range list (border-bottom on #strip-wrap).
+  stripRule = shape {
+    type: .rect,
+    width: 100%,
+    height: 1px,
+    fill: colors.divider-strip
+  },
+
+  rangeList = frame {
+    width: 100%,
+    layout: {
+      stack: {
+        direction: .column
+      }
+    },
+    padding: [
+      12px,
+      16px
+    ],
+    children: [
+      rangeRow1,
+      rowRule1,
+      rangeRow2,
+      rowRule2,
+      rangeRow3,
+      rowRule3
+    ],
+
+    rangeRow1 = frame {
+      width: 100%,
+      layout: {
+        stack: {
+          direction: .row,
+          align-items: .center,
+          item-gap: 10px
+        }
+      },
+      padding: [
+        6px,
+        0px
+      ],
+      children: [rank1, nameBox1, metaText1],
+
+      rank1 = text {
+        width: lengths.rank-width,
+        contents: "#1 frames 1–4",
+        font-size: 12,
+        line-height: 1.2,
+        fill: colors.text-dim
+      },
+
+      nameBox1 = frame {
+        doc: "The range name box. It maps to the text input in web.py; the value is the proposed range name.",
+        width: lengths.name-box-width,
+        layout: {
+          stack: {
+            direction: .row,
+            align-items: .center
+          }
+        },
+        padding: [
+          6px,
+          10px
+        ],
+        fill: colors.field-bg,
+        border: {
+          color: colors.field-border,
+          width: 1px
+        },
+        corner-radius: 6px,
+        children: [nameText1],
+
+        nameText1 = text {
+          contents: "alpha",
+          font-size: 13,
+          line-height: 1.2,
+          fill: colors.text-primary
+        }
+      },
+
+      metaText1 = text {
+        contents: "4 photos · 2026-08-13 17:20 → 17:44",
+        font-size: 12,
+        line-height: 1.2,
+        fill: colors.text-muted
+      }
+    },
+
+    rowRule1 = shape {
+      type: .rect,
+      width: 100%,
+      height: 1px,
+      fill: colors.divider-row
+    },
+
+    rangeRow2 = frame {
+      width: 100%,
+      layout: {
+        stack: {
+          direction: .row,
+          align-items: .center,
+          item-gap: 10px
+        }
+      },
+      padding: [
+        6px,
+        0px
+      ],
+      children: [rank2, nameBox2, metaText2],
+
+      rank2 = text {
+        width: lengths.rank-width,
+        contents: "#2 frames 5–8",
+        font-size: 12,
+        line-height: 1.2,
+        fill: colors.text-dim
+      },
+
+      nameBox2 = frame {
+        width: lengths.name-box-width,
+        layout: {
+          stack: {
+            direction: .row,
+            align-items: .center
+          }
+        },
+        padding: [
+          6px,
+          10px
+        ],
+        fill: colors.field-bg,
+        border: {
+          color: colors.field-border,
+          width: 1px
+        },
+        corner-radius: 6px,
+        children: [nameText2],
+
+        nameText2 = text {
+          contents: "bravo",
+          font-size: 13,
+          line-height: 1.2,
+          fill: colors.text-primary
+        }
+      },
+
+      metaText2 = text {
+        contents: "4 photos · 2026-08-14 09:05 → 09:31",
+        font-size: 12,
+        line-height: 1.2,
+        fill: colors.text-muted
+      }
+    },
+
+    rowRule2 = shape {
+      type: .rect,
+      width: 100%,
+      height: 1px,
+      fill: colors.divider-row
+    },
+
+    rangeRow3 = frame {
+      width: 100%,
+      layout: {
+        stack: {
+          direction: .row,
+          align-items: .center,
+          item-gap: 10px
+        }
+      },
+      padding: [
+        6px,
+        0px
+      ],
+      children: [rank3, nameBox3, metaText3],
+
+      rank3 = text {
+        width: lengths.rank-width,
+        contents: "#3 frames 9–10",
+        font-size: 12,
+        line-height: 1.2,
+        fill: colors.text-dim
+      },
+
+      nameBox3 = frame {
+        width: lengths.name-box-width,
+        layout: {
+          stack: {
+            direction: .row,
+            align-items: .center
+          }
+        },
+        padding: [
+          6px,
+          10px
+        ],
+        fill: colors.field-bg,
+        border: {
+          color: colors.field-border,
+          width: 1px
+        },
+        corner-radius: 6px,
+        children: [nameText3],
+
+        nameText3 = text {
+          contents: "charlie",
+          font-size: 13,
+          line-height: 1.2,
+          fill: colors.text-primary
+        }
+      },
+
+      metaText3 = text {
+        contents: "2 photos · 2026-08-14 10:02 → 10:07",
+        font-size: 12,
+        line-height: 1.2,
+        fill: colors.text-muted
+      }
+    },
+
+    rowRule3 = shape {
+      type: .rect,
+      width: 100%,
+      height: 1px,
+      fill: colors.divider-row
+    }
+  }
+}

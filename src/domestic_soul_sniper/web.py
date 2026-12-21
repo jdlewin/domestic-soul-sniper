@@ -1099,7 +1099,7 @@ button:disabled{opacity:.4;cursor:wait}
 .frame.selected{border-color:var(--ds-color-accent-selected)}
 .frame.anchor{border-color:var(--ds-color-accent-anchor)}
 .frame canvas,.frame img,.frame .noimg{width:100%;height:var(--ds-length-thumb-height);display:block;background:var(--ds-color-thumb-bg);object-fit:cover}
-.frame .noimg{color:var(--ds-color-text-faint);font:10px/1.2 ui-monospace,monospace;object-fit:initial}
+.frame .noimg{color:var(--ds-color-text-faint);font:10px/1.2 ui-monospace,monospace;object-fit:initial;display:flex;align-items:center;justify-content:center}
 .frame .fno{position:absolute;top:2px;left:4px;font:600 10px/1.2 ui-monospace,monospace;color:var(--ds-color-text-primary);background:var(--ds-color-badge-bg);padding:0 3px}
 .frame .fdt{width:100%;box-sizing:border-box;padding:2px 4px;text-align:center;font:10px/1.2 ui-monospace,monospace;color:var(--ds-color-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .gap{width:var(--ds-length-gap-width);height:var(--ds-length-cell-height);position:relative;cursor:copy;flex:0 0 var(--ds-length-gap-width)}

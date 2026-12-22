@@ -41,6 +41,7 @@ and uploads them as the `elyx-sessionize-strip` artifact.
 | `caption01` … `caption10` | `.frame .fdt` |
 | `gapAfter01` … `gapAfter09` | `.gap` (`data-gap`) |
 | `splitMarker04`, `splitMarker08` | `.marker` |
+| `wax03`, `wax04` (the `wax03*` / `wax04*` stroke shapes) | `.wax` overlay on `.frame.selected` (one loop); `.frame.anchor` adds a second pass (`.wax2`) |
 | `rangeRow1` … `rangeRow3` | `.range-row` |
 | `rank1` … `rank3` | `.range-row .ranks` |
 | `nameBox1` … `nameBox3` | `.range-row input` |
@@ -69,5 +70,47 @@ does not emit a font family). The snapshot used for the swap is committed in
 ## Sample state in the file
 
 Ten frames in capture order, 3 ranges, splits after frame 4 and frame 8 (gaps
-over the 90-minute threshold), frame 3 anchor, frame 4 selected, frame 6 with
-no preview. Times are `2026-08-13 17:20` … `2026-08-14 10:07`.
+over the 90-minute threshold), frames 3–4 range-selected (frame 3 also the
+anchor), frame 6 with no preview. Times are `2026-08-13 17:20` …
+`2026-08-14 10:07`.
+
+## Terms: marked, selected, anchor, wax-pencilled
+
+"Marked" on its own is ambiguous in this codebase — three different states
+get called by it — so use the qualified terms:
+
+| Term | What it is | Where | Persistent? |
+|---|---|---|---|
+| **cull-marked** | The tri-state keep / reject / unmarked flag; keep copies a link into `selects/`, reject into `rejects/`. This is the `P`/`X`/`U` cull state and the `cstate` badge. | Cull page (`web.py` library grid) | Yes — stored on disk |
+| **grade-selected** | The transient `[x]` set (Shift-click selects a run) used to choose frames for grading/preview; empty means "all non-rejected". | Cull page (`GRADE_SELECTED`) | No — page state only |
+| **range-selected** | The transient sessionizer selection: every frame from the anchor through the Shift-clicked frame, inclusive. Sample: frames 3–4. | Sessionize strip (`SEL_START`…`SEL_END`) | No — reset on load |
+| **anchor** | The first-clicked frame of a range selection; it stays fixed while Shift-click extends the range. Sample: frame 3 (also range-selected). | Sessionize strip (`ANCHOR`) | No |
+| **wax-pencilled** | **A visual treatment, not a state.** The hand-drawn yellow-green grease-pencil loop drawn over a thumbnail, after the china-marker circles on a photographic contact sheet. Here it visualises *range-selected*: one loop per range-selected frame, a double loop (second pass inside the first) on the anchor. Never write it as a data flag. | Sessionize strip (`wax03`, `wax04`) | No — derived from range-selected/anchor |
+| **split marker** | The orange bar in a *gap* between frames whose following range starts a new session. It marks a cut between frames, not a frame. | Sessionize strip (`.marker`) | Until confirmed |
+
+So in the sample state: frames 3–4 are **range-selected** and therefore
+**wax-pencilled** (frame 3 double-looped because it is the **anchor**); their
+**cull-marked** state is unknown here — the sessionize API (`frame.dt`,
+`frame.relative_path`, `proposed`) does not carry it, and nothing in this
+strip should be read as a keep/reject mark.
+
+### The wax-pencil treatment
+
+`wax04` (single loop) and `wax03` (double loop, anchor) are built from
+native shapes only — no imported asset, per the one-file rule above. Each
+loop is **one continuous rectangular stroke — a single stroke per edge**,
+slightly rotated, with translucent `wax-pencil` / `wax-pencil-deep` fills
+and a light blur, so it reads as one china-marker pass around the frame
+rather than a set of separate lines. Corners overshoot alternately (the
+right stroke runs past the top, the bottom past the left, and so on), as a
+hand-drawn loop does. The anchor's second pass is the same single stroke,
+smaller and rotated the other way, inside the first. The old clean borders
+(`accent-selected` blue, `accent-anchor` pale) and their tokens are gone.
+
+In `web.py` these layers collapse to one overlay per selected frame. The
+practical mapping is a `.wax` span inside `.frame` (absolutely positioned
+over the thumbnail, `pointer-events:none`) whose loop is one inline SVG
+drawn as a mask and tinted with `background: var(--ds-colors-wax-pencil)`
+(so the token stays the single colour source); `.frame.anchor .wax` adds
+the second pass via a `.wax2` span scaled/offset inside the first. The
+single-stroke rectangle in the design is the spec for that SVG path.

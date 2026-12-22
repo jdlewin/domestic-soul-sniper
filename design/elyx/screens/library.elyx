@@ -1,3 +1,5 @@
+use "fonts/Oswald-Medium.ttf"
+
 import "tokens/colors.elyx" as tok
 import "components/controls.elyx" as ctl
 
@@ -168,344 +170,343 @@ libraryView = frame {
 
     content = frame {
       width: 100%,
-      layout: {stack: {direction: .column, item-gap: 12px}},
+      layout: {stack: {direction: .column, item-gap: 16px}},
       padding: [12px, 16px],
-      children: [row1, row2],
+      children: [strip1, strip2]
+    }
+  }
 
-      row1 = frame {
-        width: 100%,
-        layout: {stack: {item-gap: 12px}},
-        children: [card31, card32, card33, card34],
+  strip1 = frame {
+    doc: "Filmstrip row, contact-sheet pattern: top edge spans the row (datestamp + film stock), frames row, bottom edge cells align per frame (arrow + number + timestamp).",
+    width: 860px,
+    layout: {stack: {direction: .column, item-gap: 8px}},
+    fill: tok.colors.strip-bg,
+    corner-radius: 4px,
+    padding: [10px, 12px],
+    children: [topEdge1, framesRow1, bottomEdge1],
 
-        card31 = frame {
-          width: 200px,
-          layout: {stack: {direction: .column}},
-          fill: tok.colors.card-bg,
-          border: tok.colors.border,
-          corner-radius: 8px,
-          overflow: .clip,
-          children: [badges31, thumb31, fname31, fsub31],
+    topEdge1 = frame : ctl.filmTopEdge {
+      edgePrint {
+        contents: "2016-10-24 ⟶ 2021-09-19 · TRI-X PAN · SAFETY FILM · TRI-X PAN · SAFETY FILM"
+      }
+    }
 
-          badges31 = frame {
-            width: 100%,
-            layout: {stack: {}},
-            padding: [6px, 8px],
-            children: state31,
+    framesRow1 = frame {
+      width: 100%,
+      layout: {stack: {item-gap: 12px}},
+      children: [card31, card32, card33, card34]
+    }
 
-            state31 = frame : ctl.badge {}
-          }
+    bottomEdge1 = frame {
+      width: 100%,
+      layout: {stack: {item-gap: 12px}},
+      children: [cell31, cell32, cell33, cell34],
 
-          thumb31 = frame {
-            width: 100%,
-            height: 150px,
-            fill: tok.colors.thumb-bg
-          }
-
-          fname31 = text {
-            fill: tok.colors.text,
-            contents: "2016-10-24 13.01.50.mov",
-            font-size: 11
-          }
-
-          fsub31 = text {
-            fill: tok.colors.text-dim,
-            contents: "2016-10 · 12.0 GB video",
-            font-size: 10
-          }
-        }
-
-        card32 = frame {
-          width: 200px,
-          layout: {stack: {direction: .column}},
-          fill: tok.colors.card-bg,
-          border: tok.colors.border,
-          corner-radius: 8px,
-          overflow: .clip,
-          children: [badges32, thumb32, fname32, fsub32],
-
-          badges32 = frame {
-            width: 100%,
-            layout: {stack: {}},
-            padding: [6px, 8px],
-            children: state32,
-
-            state32 = frame : ctl.badge {
-              fill[0].color: tok.colors.state-session-bg,
-
-              badgeText {
-                fill[0].color: tok.colors.state-session-text,
-                contents: "in_session"
-              }
-            }
-          }
-
-          thumb32 = frame {
-            width: 100%,
-            height: 150px,
-            fill: tok.colors.thumb-bg
-          }
-
-          fname32 = text {
-            fill: tok.colors.text,
-            contents: "DSCF4614.RAF",
-            font-size: 11
-          }
-
-          fsub32 = text {
-            fill: tok.colors.text-dim,
-            contents: "2020-03 · 50.5 MB · X-E3",
-            font-size: 10
-          }
-        }
-
-        card33 = frame {
-          width: 200px,
-          layout: {stack: {direction: .column}},
-          fill: tok.colors.card-bg,
-          border: tok.colors.border,
-          corner-radius: 8px,
-          overflow: .clip,
-          children: [badges33, thumb33, fname33, fsub33],
-
-          badges33 = frame {
-            width: 100%,
-            layout: {stack: {}},
-            padding: [6px, 8px],
-            children: state33,
-
-            state33 = frame : ctl.badge {}
-          }
-
-          thumb33 = frame {
-            width: 100%,
-            height: 150px,
-            fill: tok.colors.thumb-bg
-          }
-
-          fname33 = text {
-            fill: tok.colors.text,
-            contents: "IMG_0773.JPG",
-            font-size: 11
-          }
-
-          fsub33 = text {
-            fill: tok.colors.text-dim,
-            contents: "2021-09 · 0.4 MB",
-            font-size: 10
-          }
-        }
-
-        card34 = frame {
-          width: 200px,
-          layout: {stack: {direction: .column}},
-          fill: tok.colors.card-bg,
-          border: tok.colors.keep-border,
-          corner-radius: 8px,
-          overflow: .clip,
-          children: [badges34, thumb34, fname34, fsub34],
-
-          badges34 = frame {
-            width: 100%,
-            layout: {stack: {}},
-            padding: [6px, 8px],
-            children: state34,
-
-            state34 = frame : ctl.badge {
-              fill[0].color: tok.colors.keep-bg,
-
-              badgeText {
-                fill[0].color: tok.colors.keep-text,
-                contents: "keep"
-              }
-            }
-          }
-
-          thumb34 = frame {
-            width: 100%,
-            height: 150px,
-            fill: tok.colors.thumb-bg
-          }
-
-          fname34 = text {
-            fill: tok.colors.text,
-            contents: "2021-09-19T12-26-34.RAF",
-            font-size: 11
-          }
-
-          fsub34 = text {
-            fill: tok.colors.text-dim,
-            contents: "2021-09 · 50.3 MB · X-E3",
-            font-size: 10
-          }
+      cell31 = frame : ctl.filmBottomCell {
+        edgeTime {
+          contents: "13:01:50-04:00"
         }
       }
 
-      row2 = frame {
-        width: 100%,
-        layout: {stack: {item-gap: 12px}},
-        children: [card35, card36, card37, card38],
-
-        card35 = frame {
-          width: 200px,
-          layout: {stack: {direction: .column}},
-          fill: tok.colors.card-bg,
-          border: tok.colors.border,
-          corner-radius: 8px,
-          overflow: .clip,
-          children: [badges35, thumb35, fname35, fsub35],
-
-          badges35 = frame {
-            width: 100%,
-            layout: {stack: {}},
-            padding: [6px, 8px],
-            children: state35,
-
-            state35 = frame : ctl.badge {}
-          }
-
-          thumb35 = frame {
-            width: 100%,
-            height: 150px,
-            fill: tok.colors.thumb-bg
-          }
-
-          fname35 = text {
-            fill: tok.colors.text,
-            contents: "2003-03-07T15-48-09.JPG",
-            font-size: 11
-          }
-
-          fsub35 = text {
-            fill: tok.colors.text-dim,
-            contents: "2003-03 · 86 KB",
-            font-size: 10
-          }
+      cell32 = frame : ctl.filmBottomCell {
+        edgeTime {
+          contents: "—:—:—"
         }
 
-        card36 = frame {
-          width: 200px,
-          layout: {stack: {direction: .column}},
-          fill: tok.colors.card-bg,
-          border: tok.colors.border,
-          corner-radius: 8px,
-          overflow: .clip,
-          children: [badges36, thumb36, fname36, fsub36],
+        edgeNo {
+          contents: "002"
+        }
+      }
 
-          badges36 = frame {
-            width: 100%,
-            layout: {stack: {}},
-            padding: [6px, 8px],
-            children: state36,
-
-            state36 = frame : ctl.badge {}
-          }
-
-          thumb36 = frame {
-            width: 100%,
-            height: 150px,
-            fill: tok.colors.thumb-bg
-          }
-
-          fname36 = text {
-            fill: tok.colors.text,
-            contents: "2011-06-05-tommy_1.cr2",
-            font-size: 11
-          }
-
-          fsub36 = text {
-            fill: tok.colors.text-dim,
-            contents: "Photo Archive/tommy · 26.5 MB",
-            font-size: 10
-          }
+      cell33 = frame : ctl.filmBottomCell {
+        edgeTime {
+          contents: "—:—:—"
         }
 
-        card37 = frame {
-          width: 200px,
-          layout: {stack: {direction: .column}},
-          fill: tok.colors.card-bg,
-          border: tok.colors.border,
-          corner-radius: 8px,
-          overflow: .clip,
-          children: [badges37, thumb37, fname37, fsub37],
+        edgeNo {
+          contents: "003"
+        }
+      }
 
-          badges37 = frame {
-            width: 100%,
-            layout: {stack: {}},
-            padding: [6px, 8px],
-            children: state37,
-
-            state37 = frame : ctl.badge {
-              fill[0].color: tok.colors.state-needs-bg,
-
-              badgeText {
-                fill[0].color: tok.colors.state-needs-text,
-                contents: "needs_date_fix"
-              }
-            }
-          }
-
-          thumb37 = frame {
-            width: 100%,
-            height: 150px,
-            fill: tok.colors.thumb-bg
-          }
-
-          fname37 = text {
-            fill: tok.colors.text,
-            contents: "1985-scan.tif",
-            font-size: 11
-          }
-
-          fsub37 = text {
-            fill: tok.colors.text-dim,
-            contents: "1969 · 82.9 MB · scan",
-            font-size: 10
-          }
+      cell34 = frame : ctl.filmBottomCell {
+        edgeTime {
+          contents: "12:26:34-04:00"
         }
 
-        card38 = frame {
-          width: 200px,
-          layout: {stack: {direction: .column}},
-          fill: tok.colors.card-bg,
-          border: tok.colors.border,
-          corner-radius: 8px,
-          overflow: .clip,
-          children: [badges38, thumb38, fname38, fsub38],
-
-          badges38 = frame {
-            width: 100%,
-            layout: {stack: {}},
-            padding: [6px, 8px],
-            children: state38,
-
-            state38 = frame : ctl.badge {}
-          }
-
-          thumb38 = frame {
-            width: 100%,
-            height: 150px,
-            fill: tok.colors.thumb-empty,
-            children: thumbText38,
-
-            thumbText38 = text {
-              fill: tok.colors.text-dim,
-              contents: "no preview",
-              font-size: 11
-            }
-          }
-
-          fname38 = text {
-            fill: tok.colors.text,
-            contents: "FullSizeRender.heic",
-            font-size: 11
-          }
-
-          fsub38 = text {
-            fill: tok.colors.text-dim,
-            contents: "2021-09 · 0.3 MB",
-            font-size: 10
-          }
+        edgeNo {
+          contents: "004"
         }
+      }
+    }
+  }
+
+  strip2 = frame {
+    width: 860px,
+    layout: {stack: {direction: .column, item-gap: 8px}},
+    fill: tok.colors.strip-bg,
+    corner-radius: 4px,
+    padding: [10px, 12px],
+    children: [topEdge2, framesRow2, bottomEdge2],
+
+    topEdge2 = frame : ctl.filmTopEdge {
+      edgeRoll {
+        contents: "R02"
+      }
+
+      edgePrint {
+        contents: "1969 ⟶ 2021-09 · TRI-X PAN · SAFETY FILM · TRI-X PAN · SAFETY FILM"
+      }
+    }
+
+    framesRow2 = frame {
+      width: 100%,
+      layout: {stack: {item-gap: 12px}},
+      children: [card35, card36, card37, card38]
+    }
+
+    bottomEdge2 = frame {
+      width: 100%,
+      layout: {stack: {item-gap: 12px}},
+      children: [cell35, cell36, cell37, cell38],
+
+      cell35 = frame : ctl.filmBottomCell {
+        edgeTime {
+          contents: "15:48:09-05:00"
+        }
+
+        edgeNo {
+          contents: "005"
+        }
+      }
+
+      cell36 = frame : ctl.filmBottomCell {
+        edgeTime {
+          contents: "—:—:—"
+        }
+
+        edgeNo {
+          contents: "006"
+        }
+      }
+
+      cell37 = frame : ctl.filmBottomCell {
+        edgeTime {
+          contents: "—:—:—"
+        }
+
+        edgeNo {
+          contents: "007"
+        }
+      }
+
+      cell38 = frame : ctl.filmBottomCell {
+        edgeTime {
+          contents: "—:—:—"
+        }
+
+        edgeNo {
+          contents: "008"
+        }
+      }
+    }
+  }
+
+  card31 = frame {
+    width: 200px,
+    layout: {stack: {direction: .column}},
+    fill: tok.colors.card-bg,
+    border: tok.colors.border,
+    corner-radius: 3px,
+    overflow: .clip,
+    children: thumb31,
+
+    thumb31 = frame {
+      width: 100%,
+      height: 150px,
+      fill: tok.colors.thumb-bg,
+      children: state31,
+
+      state31 = frame : ctl.badge {
+        left: 8px,
+        top: 8px
+      }
+    }
+  }
+
+  card32 = frame {
+    width: 200px,
+    layout: {stack: {direction: .column}},
+    fill: tok.colors.card-bg,
+    border: tok.colors.border,
+    corner-radius: 3px,
+    overflow: .clip,
+    children: thumb32,
+
+    thumb32 = frame {
+      width: 100%,
+      height: 150px,
+      fill: tok.colors.thumb-bg,
+      children: state32,
+
+      state32 = frame : ctl.badge {
+        left: 8px,
+        top: 8px,
+        fill[0].color: tok.colors.state-session-bg,
+
+        badgeText {
+          fill[0].color: tok.colors.state-session-text,
+          contents: "in_session"
+        }
+      }
+    }
+  }
+
+  card33 = frame {
+    width: 200px,
+    layout: {stack: {direction: .column}},
+    fill: tok.colors.card-bg,
+    border: tok.colors.border,
+    corner-radius: 3px,
+    overflow: .clip,
+    children: thumb33,
+
+    thumb33 = frame {
+      width: 100%,
+      height: 150px,
+      fill: tok.colors.thumb-bg,
+      children: state33,
+
+      state33 = frame : ctl.badge {
+        left: 8px,
+        top: 8px
+      }
+    }
+  }
+
+  card34 = frame {
+    width: 200px,
+    layout: {stack: {direction: .column}},
+    fill: tok.colors.card-bg,
+    border: tok.colors.keep-border,
+    corner-radius: 3px,
+    overflow: .clip,
+    children: thumb34,
+
+    thumb34 = frame {
+      width: 100%,
+      height: 150px,
+      fill: tok.colors.thumb-bg,
+      children: state34,
+
+      state34 = frame : ctl.badge {
+        left: 8px,
+        top: 8px,
+        fill[0].color: tok.colors.keep-bg,
+
+        badgeText {
+          fill[0].color: tok.colors.keep-text,
+          contents: "keep"
+        }
+      }
+    }
+  }
+
+  card35 = frame {
+    width: 200px,
+    layout: {stack: {direction: .column}},
+    fill: tok.colors.card-bg,
+    border: tok.colors.border,
+    corner-radius: 3px,
+    overflow: .clip,
+    children: thumb35,
+
+    thumb35 = frame {
+      width: 100%,
+      height: 150px,
+      fill: tok.colors.thumb-bg,
+      children: state35,
+
+      state35 = frame : ctl.badge {
+        left: 8px,
+        top: 8px
+      }
+    }
+  }
+
+  card36 = frame {
+    width: 200px,
+    layout: {stack: {direction: .column}},
+    fill: tok.colors.card-bg,
+    border: tok.colors.border,
+    corner-radius: 3px,
+    overflow: .clip,
+    children: thumb36,
+
+    thumb36 = frame {
+      width: 100%,
+      height: 150px,
+      fill: tok.colors.thumb-bg,
+      children: state36,
+
+      state36 = frame : ctl.badge {
+        left: 8px,
+        top: 8px
+      }
+    }
+  }
+
+  card37 = frame {
+    width: 200px,
+    layout: {stack: {direction: .column}},
+    fill: tok.colors.card-bg,
+    border: tok.colors.border,
+    corner-radius: 3px,
+    overflow: .clip,
+    children: thumb37,
+
+    thumb37 = frame {
+      width: 100%,
+      height: 150px,
+      fill: tok.colors.thumb-bg,
+      children: state37,
+
+      state37 = frame : ctl.badge {
+        left: 8px,
+        top: 8px,
+        fill[0].color: tok.colors.state-needs-bg,
+
+        badgeText {
+          fill[0].color: tok.colors.state-needs-text,
+          contents: "needs_date_fix"
+        }
+      }
+    }
+  }
+
+  card38 = frame {
+    width: 200px,
+    layout: {stack: {direction: .column}},
+    fill: tok.colors.card-bg,
+    border: tok.colors.border,
+    corner-radius: 3px,
+    overflow: .clip,
+    children: thumb38,
+
+    thumb38 = frame {
+      width: 100%,
+      height: 150px,
+      fill: tok.colors.thumb-empty,
+      children: [thumbText38, state38],
+
+      thumbText38 = text {
+        fill: tok.colors.text-dim,
+        contents: "no preview",
+        font-size: 11
+      }
+
+      state38 = frame : ctl.badge {
+        left: 8px,
+        top: 8px
       }
     }
   }

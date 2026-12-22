@@ -1,3 +1,5 @@
+use "fonts/Oswald-Medium.ttf"
+
 import "tokens/colors.elyx" as tok
 import "components/controls.elyx" as ctl
 
@@ -206,344 +208,347 @@ cullProofs = frame {
 
     content = frame {
       width: 100%,
-      layout: {stack: {direction: .column, item-gap: 12px}},
+      layout: {stack: {direction: .column, item-gap: 16px}},
       padding: [12px, 16px],
-      children: [row1, row2],
+      children: [strip1, strip2]
+    }
+  }
 
-      row1 = frame {
-        width: 100%,
-        layout: {stack: {item-gap: 12px}},
-        children: [card1, card2, card3, card4],
+  strip1 = frame {
+    doc: "Filmstrip row, contact-sheet pattern (from library): top edge spans the row (shoot datestamp + stock), frames row, bottom edge cells align per frame (number + timestamp + forward arrow).",
+    width: 860px,
+    layout: {stack: {direction: .column, item-gap: 8px}},
+    fill: tok.colors.strip-bg,
+    corner-radius: 4px,
+    padding: [10px, 12px],
+    children: [topEdge1, framesRow1, bottomEdge1],
 
-        card1 = frame {
-          width: 200px,
-          layout: {stack: {direction: .column}},
-          fill: tok.colors.card-bg,
-          border: tok.colors.keep-border,
-          corner-radius: 8px,
-          overflow: .clip,
-          children: [badges1, thumb1, fname1, fsub1],
+    topEdge1 = frame : ctl.filmTopEdge {
+      edgePrint {
+        contents: "2026-12-09 · ACROS · SAFETY FILM · 2026-12-09 · ACROS · SAFETY FILM"
+      }
+    }
 
-          badges1 = frame {
-            width: 100%,
-            layout: {stack: {}},
-            padding: [6px, 8px],
-            children: state1,
+    framesRow1 = frame {
+      width: 100%,
+      layout: {stack: {item-gap: 12px}},
+      children: [card1, card2, card3, card4],
 
-            state1 = frame : ctl.badge {
-              fill[0].color: tok.colors.keep-bg,
+      card1 = frame {
+        width: 200px,
+        layout: {stack: {direction: .column}},
+        fill: tok.colors.card-bg,
+        border: tok.colors.keep-border,
+        corner-radius: 3px,
+        overflow: .clip,
+        children: thumb1,
 
-              badgeText {
-                fill[0].color: tok.colors.keep-text,
-                contents: "keep"
-              }
+        thumb1 = frame {
+          width: 100%,
+          height: 150px,
+          fill: tok.colors.thumb-bg,
+          children: state1,
+
+          state1 = frame : ctl.badge {
+            left: 8px,
+            top: 8px,
+            fill[0].color: tok.colors.keep-bg,
+
+            badgeText {
+              fill[0].color: tok.colors.keep-text,
+              contents: "keep"
             }
-          }
-
-          thumb1 = frame {
-            width: 100%,
-            height: 150px,
-            fill: tok.colors.thumb-bg
-          }
-
-          fname1 = text {
-            fill: tok.colors.text,
-            contents: "DSCF5807.jpg",
-            font-size: 11
-          }
-
-          fsub1 = text {
-            fill: tok.colors.text-dim,
-            contents: "2026-12-09 17:20 · proof",
-            font-size: 10
-          }
-        }
-
-        card2 = frame {
-          width: 200px,
-          layout: {stack: {direction: .column}},
-          fill: tok.colors.card-bg,
-          border: tok.colors.border,
-          corner-radius: 8px,
-          overflow: .clip,
-          children: [badges2, thumb2, fname2, fsub2],
-
-          badges2 = frame {
-            width: 100%,
-            layout: {stack: {}},
-            padding: [6px, 8px],
-            children: state2,
-
-            state2 = frame : ctl.badge {}
-          }
-
-          thumb2 = frame {
-            width: 100%,
-            height: 150px,
-            fill: tok.colors.thumb-bg
-          }
-
-          fname2 = text {
-            fill: tok.colors.text,
-            contents: "DSCF5808.jpg",
-            font-size: 11
-          }
-
-          fsub2 = text {
-            fill: tok.colors.text-dim,
-            contents: "2026-12-09 17:26 · proof",
-            font-size: 10
-          }
-        }
-
-        card3 = frame {
-          width: 200px,
-          layout: {stack: {direction: .column}},
-          fill: tok.colors.card-bg,
-          border: tok.colors.border,
-          corner-radius: 8px,
-          overflow: .clip,
-          children: [badges3, thumb3, fname3, fsub3],
-
-          badges3 = frame {
-            width: 100%,
-            layout: {stack: {}},
-            padding: [6px, 8px],
-            children: state3,
-
-            state3 = frame : ctl.badge {}
-          }
-
-          thumb3 = frame {
-            width: 100%,
-            height: 150px,
-            fill: tok.colors.thumb-empty,
-            children: thumbText3,
-
-            thumbText3 = text {
-              fill: tok.colors.text-dim,
-              contents: "no preview",
-              font-size: 11
-            }
-          }
-
-          fname3 = text {
-            fill: tok.colors.text,
-            contents: "DSCF5809.jpg",
-            font-size: 11
-          }
-
-          fsub3 = text {
-            fill: tok.colors.text-dim,
-            contents: "2026-12-09 17:33 · proof",
-            font-size: 10
-          }
-        }
-
-        card4 = frame {
-          width: 200px,
-          opacity: 0.55,
-          layout: {stack: {direction: .column}},
-          fill: tok.colors.card-bg,
-          border: tok.colors.reject-border,
-          corner-radius: 8px,
-          overflow: .clip,
-          children: [badges4, thumb4, fname4, fsub4],
-
-          badges4 = frame {
-            width: 100%,
-            layout: {stack: {}},
-            padding: [6px, 8px],
-            children: state4,
-
-            state4 = frame : ctl.badge {
-              fill[0].color: tok.colors.reject-bg,
-
-              badgeText {
-                fill[0].color: tok.colors.reject-text,
-                contents: "reject"
-              }
-            }
-          }
-
-          thumb4 = frame {
-            width: 100%,
-            height: 150px,
-            fill: tok.colors.thumb-bg
-          }
-
-          fname4 = text {
-            fill: tok.colors.text,
-            contents: "DSCF5810.jpg",
-            font-size: 11
-          }
-
-          fsub4 = text {
-            fill: tok.colors.text-dim,
-            contents: "2026-12-09 17:44 · proof",
-            font-size: 10
           }
         }
       }
 
-      row2 = frame {
-        width: 100%,
-        layout: {stack: {item-gap: 12px}},
-        children: [card5, card6, card7, card8],
+      card2 = frame {
+        width: 200px,
+        layout: {stack: {direction: .column}},
+        fill: tok.colors.card-bg,
+        border: tok.colors.border,
+        corner-radius: 3px,
+        overflow: .clip,
+        children: thumb2,
 
-        card5 = frame {
-          width: 200px,
-          layout: {stack: {direction: .column}},
-          fill: tok.colors.card-bg,
-          border: tok.colors.border,
-          corner-radius: 8px,
-          overflow: .clip,
-          children: [badges5, thumb5, fname5, fsub5],
+        thumb2 = frame {
+          width: 100%,
+          height: 150px,
+          fill: tok.colors.thumb-bg,
+          children: state2,
 
-          badges5 = frame {
-            width: 100%,
-            layout: {stack: {}},
-            padding: [6px, 8px],
-            children: state5,
-
-            state5 = frame : ctl.badge {}
+          state2 = frame : ctl.badge {
+            left: 8px,
+            top: 8px
           }
+        }
+      }
 
-          thumb5 = frame {
-            width: 100%,
-            height: 150px,
-            fill: tok.colors.thumb-bg
-          }
+      card3 = frame {
+        width: 200px,
+        layout: {stack: {direction: .column}},
+        fill: tok.colors.card-bg,
+        border: tok.colors.border,
+        corner-radius: 3px,
+        overflow: .clip,
+        children: thumb3,
 
-          fname5 = text {
-            fill: tok.colors.text,
-            contents: "DSCF5811.jpg",
+        thumb3 = frame {
+          width: 100%,
+          height: 150px,
+          fill: tok.colors.thumb-empty,
+          children: [thumbText3, state3],
+
+          thumbText3 = text {
+            fill: tok.colors.text-dim,
+            contents: "no preview",
             font-size: 11
           }
 
-          fsub5 = text {
-            fill: tok.colors.text-dim,
-            contents: "2026-12-09 18:02 · proof",
-            font-size: 10
+          state3 = frame : ctl.badge {
+            left: 8px,
+            top: 8px
           }
         }
+      }
 
-        card6 = frame {
-          width: 200px,
-          layout: {stack: {direction: .column}},
-          fill: tok.colors.card-bg,
-          border: tok.colors.keep-border,
-          corner-radius: 8px,
-          overflow: .clip,
-          children: [badges6, thumb6, fname6, fsub6],
+      card4 = frame {
+        width: 200px,
+        opacity: 0.55,
+        layout: {stack: {direction: .column}},
+        fill: tok.colors.card-bg,
+        border: tok.colors.reject-border,
+        corner-radius: 3px,
+        overflow: .clip,
+        children: thumb4,
 
-          badges6 = frame {
-            width: 100%,
-            layout: {stack: {}},
-            padding: [6px, 8px],
-            children: state6,
+        thumb4 = frame {
+          width: 100%,
+          height: 150px,
+          fill: tok.colors.thumb-bg,
+          children: state4,
 
-            state6 = frame : ctl.badge {
-              fill[0].color: tok.colors.keep-bg,
+          state4 = frame : ctl.badge {
+            left: 8px,
+            top: 8px,
+            fill[0].color: tok.colors.reject-bg,
 
-              badgeText {
-                fill[0].color: tok.colors.keep-text,
-                contents: "keep"
-              }
+            badgeText {
+              fill[0].color: tok.colors.reject-text,
+              contents: "reject"
             }
           }
+        }
+      }
+    }
 
-          thumb6 = frame {
-            width: 100%,
-            height: 150px,
-            fill: tok.colors.thumb-bg
-          }
+    bottomEdge1 = frame {
+      width: 100%,
+      layout: {stack: {item-gap: 12px}},
+      children: [cell1, cell2, cell3, cell4],
 
-          fname6 = text {
-            fill: tok.colors.text,
-            contents: "DSCF5812.jpg",
-            font-size: 11
-          }
-
-          fsub6 = text {
-            fill: tok.colors.text-dim,
-            contents: "2026-12-09 18:09 · proof",
-            font-size: 10
-          }
+      cell1 = frame : ctl.filmBottomCell {
+        edgeNo {
+          contents: "001"
         }
 
-        card7 = frame {
-          width: 200px,
-          layout: {stack: {direction: .column}},
-          fill: tok.colors.card-bg,
-          border: tok.colors.border,
-          corner-radius: 8px,
-          overflow: .clip,
-          children: [badges7, thumb7, fname7, fsub7],
+        edgeTime {
+          contents: "17:20:00-05:00"
+        }
+      }
 
-          badges7 = frame {
-            width: 100%,
-            layout: {stack: {}},
-            padding: [6px, 8px],
-            children: state7,
-
-            state7 = frame : ctl.badge {}
-          }
-
-          thumb7 = frame {
-            width: 100%,
-            height: 150px,
-            fill: tok.colors.thumb-bg
-          }
-
-          fname7 = text {
-            fill: tok.colors.text,
-            contents: "DSCF5814.jpg",
-            font-size: 11
-          }
-
-          fsub7 = text {
-            fill: tok.colors.text-dim,
-            contents: "2026-12-09 18:21 · proof",
-            font-size: 10
-          }
+      cell2 = frame : ctl.filmBottomCell {
+        edgeNo {
+          contents: "002"
         }
 
-        card8 = frame {
-          width: 200px,
-          layout: {stack: {direction: .column}},
-          fill: tok.colors.card-bg,
-          border: tok.colors.border,
-          corner-radius: 8px,
-          overflow: .clip,
-          children: [badges8, thumb8, fname8, fsub8],
+        edgeTime {
+          contents: "17:26:00-05:00"
+        }
+      }
 
-          badges8 = frame {
-            width: 100%,
-            layout: {stack: {}},
-            padding: [6px, 8px],
-            children: state8,
+      cell3 = frame : ctl.filmBottomCell {
+        edgeNo {
+          contents: "003"
+        }
 
-            state8 = frame : ctl.badge {}
+        edgeTime {
+          contents: "17:33:00-05:00"
+        }
+      }
+
+      cell4 = frame : ctl.filmBottomCell {
+        edgeNo {
+          contents: "004"
+        }
+
+        edgeTime {
+          contents: "17:44:00-05:00"
+        }
+      }
+    }
+  }
+
+  strip2 = frame {
+    width: 860px,
+    layout: {stack: {direction: .column, item-gap: 8px}},
+    fill: tok.colors.strip-bg,
+    corner-radius: 4px,
+    padding: [10px, 12px],
+    children: [topEdge2, framesRow2, bottomEdge2],
+
+    topEdge2 = frame : ctl.filmTopEdge {
+      edgeRoll {
+        contents: "R02"
+      }
+
+      edgePrint {
+        contents: "2026-12-09 · ACROS · SAFETY FILM · 2026-12-09 · ACROS · SAFETY FILM"
+      }
+    }
+
+    framesRow2 = frame {
+      width: 100%,
+      layout: {stack: {item-gap: 12px}},
+      children: [card5, card6, card7, card8],
+
+      card5 = frame {
+        width: 200px,
+        layout: {stack: {direction: .column}},
+        fill: tok.colors.card-bg,
+        border: tok.colors.border,
+        corner-radius: 3px,
+        overflow: .clip,
+        children: thumb5,
+
+        thumb5 = frame {
+          width: 100%,
+          height: 150px,
+          fill: tok.colors.thumb-bg,
+          children: state5,
+
+          state5 = frame : ctl.badge {
+            left: 8px,
+            top: 8px
           }
+        }
+      }
 
-          thumb8 = frame {
-            width: 100%,
-            height: 150px,
-            fill: tok.colors.thumb-bg
-          }
+      card6 = frame {
+        width: 200px,
+        layout: {stack: {direction: .column}},
+        fill: tok.colors.card-bg,
+        border: tok.colors.keep-border,
+        corner-radius: 3px,
+        overflow: .clip,
+        children: thumb6,
 
-          fname8 = text {
-            fill: tok.colors.text,
-            contents: "DSCF5815.jpg",
-            font-size: 11
-          }
+        thumb6 = frame {
+          width: 100%,
+          height: 150px,
+          fill: tok.colors.thumb-bg,
+          children: state6,
 
-          fsub8 = text {
-            fill: tok.colors.text-dim,
-            contents: "2026-12-09 18:24 · proof",
-            font-size: 10
+          state6 = frame : ctl.badge {
+            left: 8px,
+            top: 8px,
+            fill[0].color: tok.colors.keep-bg,
+
+            badgeText {
+              fill[0].color: tok.colors.keep-text,
+              contents: "keep"
+            }
           }
+        }
+      }
+
+      card7 = frame {
+        width: 200px,
+        layout: {stack: {direction: .column}},
+        fill: tok.colors.card-bg,
+        border: tok.colors.border,
+        corner-radius: 3px,
+        overflow: .clip,
+        children: thumb7,
+
+        thumb7 = frame {
+          width: 100%,
+          height: 150px,
+          fill: tok.colors.thumb-bg,
+          children: state7,
+
+          state7 = frame : ctl.badge {
+            left: 8px,
+            top: 8px
+          }
+        }
+      }
+
+      card8 = frame {
+        width: 200px,
+        layout: {stack: {direction: .column}},
+        fill: tok.colors.card-bg,
+        border: tok.colors.border,
+        corner-radius: 3px,
+        overflow: .clip,
+        children: thumb8,
+
+        thumb8 = frame {
+          width: 100%,
+          height: 150px,
+          fill: tok.colors.thumb-bg,
+          children: state8,
+
+          state8 = frame : ctl.badge {
+            left: 8px,
+            top: 8px
+          }
+        }
+      }
+    }
+
+    bottomEdge2 = frame {
+      width: 100%,
+      layout: {stack: {item-gap: 12px}},
+      children: [cell5, cell6, cell7, cell8],
+
+      cell5 = frame : ctl.filmBottomCell {
+        edgeNo {
+          contents: "005"
+        }
+
+        edgeTime {
+          contents: "18:02:00-05:00"
+        }
+      }
+
+      cell6 = frame : ctl.filmBottomCell {
+        edgeNo {
+          contents: "006"
+        }
+
+        edgeTime {
+          contents: "18:09:00-05:00"
+        }
+      }
+
+      cell7 = frame : ctl.filmBottomCell {
+        edgeNo {
+          contents: "007"
+        }
+
+        edgeTime {
+          contents: "18:21:00-05:00"
+        }
+      }
+
+      cell8 = frame : ctl.filmBottomCell {
+        edgeNo {
+          contents: "008"
+        }
+
+        edgeTime {
+          contents: "18:24:00-05:00"
         }
       }
     }

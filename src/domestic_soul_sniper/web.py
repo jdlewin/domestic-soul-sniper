@@ -50,6 +50,12 @@ from .session import make_session_dir
 from .status import build_status
 from .tune import PARAMS, load_tune, save_tune
 
+# GSD-328: Oswald Medium (SIL OFL, design/elyx/fonts/Oswald-Medium.ttf) is the
+# filmstrip edge-print font. Missing file -> 404 and the CSS font stack falls
+# back to Arial Narrow / system sans.
+FONT_ROUTE = "/font/Oswald-Medium.ttf"
+FONT_FILE = Path(__file__).resolve().parents[2] / "design" / "elyx" / "fonts" / "Oswald-Medium.ttf"
+
 # view name -> session subdir accessor
 def _view_dir(session: Session, view: str, variant: str | None = None) -> Path:
     """Folder shown for one UI view. graded/print/web follow the variant."""
@@ -83,6 +89,9 @@ PAGE = """<!doctype html>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <style>
+/* Oswald Medium, SIL Open Font License 1.1 — design/elyx/fonts/Oswald-Medium.ttf (edge-print text only) */
+@font-face{font-family:Oswald;src:url(/font/Oswald-Medium.ttf) format("truetype");font-weight:500;font-style:normal;font-display:swap}
+:root{--ds-colors-strip-bg:#080808;--ds-colors-card-bg:#000000;--ds-colors-thumb-bg:#151515;--ds-colors-thumb-empty:#1a1a1a;--ds-colors-text:#eeeeee;--ds-colors-text-secondary:#dddddd;--ds-colors-text-dim:#888888;--ds-colors-border:#2a2a2a;--ds-colors-keep-border:#3f6a3f;--ds-colors-keep-bg:#1b3a1b;--ds-colors-keep-text:#b7e4b7;--ds-colors-reject-border:#5a2a2a;--ds-colors-reject-bg:#3a1b1b;--ds-colors-reject-text:#e4b7b7;--ds-colors-state-session-bg:#1d2f44;--ds-colors-state-session-text:#a8c8ee;--ds-colors-state-needs-bg:#402d12;--ds-colors-state-needs-text:#ffd479;--ds-colors-state-backlog-bg:#2a2a2a;--ds-colors-state-backlog-text:#cccccc}
 body{font-family:system-ui,sans-serif;background:#111;color:#eee;margin:0}
 #layout{display:flex;min-height:100vh}
 #sidebar{width:250px;flex:0 0 250px;background:#151515;border-right:1px solid #333;transition:width .18s,flex-basis .18s;overflow:hidden}
@@ -190,6 +199,36 @@ input{background:#222;color:#eee;border:1px solid #444;border-radius:6px;padding
 #cat-modal .cm-box{background:#141414;border:1px solid #333;border-radius:8px;max-width:min(1100px,96vw);max-height:94vh;overflow:auto}
 #cat-modal img{display:block;max-width:100%;max-height:72vh;margin:0 auto;background:#000}
 #cat-modal .cm-meta{padding:10px 12px;font:12px ui-monospace,monospace;color:#bbb;line-height:1.5}
+/* GSD-328 filmstrip rows: design/elyx/screens/library.elyx + cull-proofs.elyx */
+.film-list{display:flex;flex-direction:column;align-items:flex-start;gap:16px;padding:12px 16px}
+#grid.film-mode{gap:16px;padding:12px 16px;align-items:flex-start}
+.filmstrip{display:flex;flex-direction:column;gap:8px;width:860px;max-width:100%;box-sizing:border-box;background:var(--ds-colors-strip-bg,#080808);border-radius:4px;padding:10px 12px}
+.film-top{display:flex;justify-content:space-between;align-items:center;width:100%}
+.film-print{width:450px;max-width:100%;height:16px;overflow:hidden;white-space:nowrap;text-align:center;color:var(--ds-colors-text-secondary,#ddd);font-family:Oswald,"Arial Narrow",system-ui,sans-serif;font-weight:500;font-size:11px;letter-spacing:.46em;line-height:16px}
+.film-roll{white-space:nowrap;color:var(--ds-colors-text-dim,#888);font-family:Oswald,"Arial Narrow",system-ui,sans-serif;font-weight:500;font-size:10px;letter-spacing:.18em}
+.film-frames{display:flex;gap:12px;align-items:flex-start;width:100%}
+.film-bottom{display:flex;gap:12px;width:100%}
+.film-cell{display:flex;justify-content:space-between;align-items:center;width:200px;flex:0 0 200px;box-sizing:border-box;min-width:0;padding:3px 2px}
+.film-cell .edge-no{width:44px;flex:0 0 44px;color:var(--ds-colors-text,#eee);font-size:11px;letter-spacing:.1em;line-height:1.2;white-space:nowrap}
+.film-cell .edge-time{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;color:var(--ds-colors-text-dim,#888);font-family:"JetBrainsMono NF",ui-monospace,monospace;font-size:11px;line-height:1.2}
+.film-cell .edge-arrow{width:44px;flex:0 0 44px;text-align:right;color:var(--ds-colors-text,#eee);font-size:11px;letter-spacing:.1em;line-height:1.2}
+.fcard,.film-card{position:relative;width:200px;flex:0 0 200px;box-sizing:border-box;display:flex;flex-direction:column;background:var(--ds-colors-card-bg,#000);border:1px solid var(--ds-colors-border,#2a2a2a);border-radius:3px;overflow:hidden;cursor:pointer}
+.fcard.keep,.film-card.keep{border-color:var(--ds-colors-keep-border,#3f6a3f)}
+.fcard.reject,.film-card.reject{border-color:var(--ds-colors-reject-border,#5a2a2a);opacity:.55}
+.fthumb{position:relative;width:100%;height:150px;flex:0 0 150px;overflow:hidden;display:flex;align-items:center;justify-content:center;background:var(--ds-colors-thumb-bg,#151515)}
+.fthumb.empty{background:var(--ds-colors-thumb-empty,#1a1a1a)}
+.fthumb .fempty{color:var(--ds-colors-text-dim,#888);font-size:11px}
+.fthumb img{width:100%;height:150px;object-fit:cover;display:block;background:var(--ds-colors-thumb-bg,#151515)}
+.fbadge{position:absolute;left:8px;top:8px;padding:2px 6px;border-radius:4px;background:var(--ds-colors-state-backlog-bg,#2a2a2a);color:var(--ds-colors-state-backlog-text,#ccc);font-size:10px;line-height:1.2;white-space:nowrap}
+.fbadge.keep{background:var(--ds-colors-keep-bg,#1b3a1b);color:var(--ds-colors-keep-text,#b7e4b7)}
+.fbadge.reject{background:var(--ds-colors-reject-bg,#3a1b1b);color:var(--ds-colors-reject-text,#e4b7b7)}
+.fbadge.session{background:var(--ds-colors-state-session-bg,#1d2f44);color:var(--ds-colors-state-session-text,#a8c8ee)}
+.fbadge.needs{background:var(--ds-colors-state-needs-bg,#402d12);color:var(--ds-colors-state-needs-text,#ffd479)}
+.fcard .cacts{position:absolute;left:0;right:0;bottom:0;display:flex;gap:4px;padding:4px 6px;background:rgba(0,0,0,.78);opacity:0;transition:opacity .12s;pointer-events:none}
+.fcard:hover .cacts,.fcard:focus-within .cacts{opacity:1;pointer-events:auto}
+.fcard .cacts button{padding:1px 6px;font-size:10px;border-radius:4px}
+.film-card .pick-toggle{top:auto;bottom:6px;left:6px;opacity:0;transition:opacity .12s}
+.film-card:hover .pick-toggle,.film-card.focus .pick-toggle,.film-card.grade-selected .pick-toggle{opacity:1}
 </style></head><body>
 <div id="layout">
 <aside id="sidebar">
@@ -438,8 +477,51 @@ function setThumbSize(value){
   render();
 }
 function imgUrl(i){const imageView=MODE==='grading'?'grading':(VIEW==='proofs'&&PREVIEW_STEMS.has(i.stem)?'graded':VIEW);return '/img?path='+encodeURIComponent(SESS)+'&view='+imageView+'&variant='+encodeURIComponent(VARIANT)+'&file='+encodeURIComponent(i.file)+'&_v='+IMAGE_VERSION;}
+function bindFigHandlers(g){
+  g.querySelectorAll('.fig').forEach(el=>{
+    el.onclick=e=>{
+      const n=+el.dataset.n;
+      if(e.shiftKey||e.ctrlKey||e.metaKey){toggleGradeSelection(n,e.shiftKey);return;}
+      FOCUS=n;render();openLight();
+    };
+    el.querySelector('.pick-toggle').onclick=e=>{
+      e.stopPropagation();toggleGradeSelection(+el.dataset.n,e.shiftKey);
+    };
+  });
+}
+function proofFilmCard(i,n){
+  const st=i.state||'';
+  const sel=GRADE_SELECTED.has(i.stem);
+  const badge=st==='keep'?'<span class="fbadge keep">keep</span>':st==='reject'?'<span class="fbadge reject">reject</span>':'<span class="fbadge">backlog</span>';
+  return `<div class="fig film-card ${st}${n===FOCUS?' focus':''}${sel?' grade-selected':''}" data-n="${n}">
+    <div class="fthumb"><img loading="lazy" src="${imgUrl(i)}" alt="${escapeHtml(i.stem)}">${badge}
+    <button type="button" class="pick-toggle" aria-pressed="${sel}" aria-label="${sel?'remove':'select'} ${escapeHtml(i.stem)} for grading" title="select for grading (Shift+click for a range)">[${sel?'x':' '}]</button></div></div>`;
+}
+function renderProofFilm(){
+  const g=document.getElementById('grid');
+  const stock=document.getElementById('stock').selectedOptions[0]?.textContent||'acros';
+  const rows=[];
+  for(let start=0;start<ITEMS.length;start+=FILM_STRIP){
+    const chunk=ITEMS.slice(start,start+FILM_STRIP);
+    const first=chunk[0], last=chunk[chunk.length-1];
+    const roll=filmRollLabel(rows.length+1);
+    const print=filmProofsPrint(first.dt,last.dt,stock);
+    const cells=chunk.map((i,k)=>filmCellHtml(start+k+1,i.dt,i.offset)).join('');
+    rows.push(`<div class="filmstrip"><div class="film-top"><span class="film-print">${escapeHtml(print)}</span><span class="film-roll">${roll}</span></div>
+      <div class="film-frames">${chunk.map((i,k)=>proofFilmCard(i,start+k)).join('')}</div>
+      <div class="film-bottom">${cells}</div></div>`);
+  }
+  g.innerHTML=rows.join('');
+  bindFigHandlers(g);
+  updateGradeSelection();
+  const cur=g.querySelector('.fig.focus');
+  if(cur)cur.scrollIntoView({block:'nearest'});
+  if(FULL)showLight();
+}
 function render(){
   const g=document.getElementById('grid');
+  g.classList.toggle('film-mode',MODE==='proofs');
+  if(MODE==='proofs'){renderProofFilm();return;}
   g.style.setProperty('--thumb-height',`${Math.round(THUMB*220/240)}px`);
   const cols=Math.max(1,Math.floor((g.clientWidth-24+10)/(THUMB+10)));
   const stock=escapeHtml(document.getElementById('stock').selectedOptions[0]?.textContent||'acros');
@@ -470,16 +552,7 @@ function render(){
     rows.push(`<div class="sheet-row" style="grid-template-columns:repeat(${cols},minmax(0,1fr))"><div class="row-note">${edge}</div>${frames}</div>`);
   }
   g.innerHTML=rows.join('');
-  g.querySelectorAll('.fig').forEach(el=>{
-    el.onclick=e=>{
-      const n=+el.dataset.n;
-      if(e.shiftKey||e.ctrlKey||e.metaKey){toggleGradeSelection(n,e.shiftKey);return;}
-      FOCUS=n;render();openLight();
-    };
-    el.querySelector('.pick-toggle').onclick=e=>{
-      e.stopPropagation();toggleGradeSelection(+el.dataset.n,e.shiftKey);
-    };
-  });
+  bindFigHandlers(g);
   updateGradeSelection();
   const cur=g.querySelector('.fig.focus');
   if(cur)cur.scrollIntoView({block:'nearest'});
@@ -686,16 +759,64 @@ function catCard(f,extra){
     <div class="cacts"><button onclick="markCatCard(this,'keep',event)">keep</button><button onclick="markCatCard(this,'reject',event)">reject</button><button onclick="markCatCard(this,'clear',event)">clear</button></div>
   </article>`;
 }
+// --- GSD-328 filmstrip rows (design/elyx/screens/library.elyx + cull-proofs.elyx) ---
+const FILM_STRIP=4, FILM_UNKNOWN_TIME='—:—:—';
+function filmRollLabel(n){return 'R'+String(n).padStart(2,'0');}
+function filmDate(dt){return String(dt||'').slice(0,10);}
+function filmRange(firstDt,lastDt){const a=filmDate(firstDt)||'—', b=filmDate(lastDt)||'—';return a===b?a:a+' ⟶ '+b;}
+function filmEdgePrint(firstDt,lastDt){return filmRange(firstDt,lastDt)+' · TRI-X PAN · SAFETY FILM · TRI-X PAN · SAFETY FILM';}
+function filmProofsPrint(firstDt,lastDt,stock){const r=filmRange(firstDt,lastDt), s=String(stock||'acros').toUpperCase();return r+' · '+s+' · SAFETY FILM · '+r+' · '+s+' · SAFETY FILM';}
+function filmClock(dt,offset){const t=String(dt||'').slice(11,19);return t?t+(offset||''):FILM_UNKNOWN_TIME;}
+function filmCellHtml(index,dt,offset,cls=''){
+  return `<div class="film-cell${cls}"><span class="edge-no">${String(index).padStart(3,'0')}</span><span class="edge-time">${escapeHtml(filmClock(dt,offset))}</span><span class="edge-arrow">⟶</span></div>`;
+}
+function libBadge(f){
+  const st=f.cull_state||'';
+  if(st==='keep')return {cls:'keep',text:'keep'};
+  if(st==='reject')return {cls:'reject',text:'reject'};
+  if(f.session_ref)return {cls:'session',text:'in_session'};
+  if(f.date_trusted===false)return {cls:'needs',text:'needs_date_fix'};
+  return {cls:'',text:'backlog'};
+}
+function filmCard(f,n){
+  const st=f.cull_state||'';
+  const small=thumbUrlFor(f), big=largeUrlFor(f);
+  const badge=libBadge(f);
+  const name=escapeHtml(f.filename||f.relative_path||'');
+  return `<article class="fcard ${escapeHtml(st)}" data-n="${n}" data-source="${escapeHtml(f.source||'')}" data-path="${escapeHtml(f.relative_path||'')}" data-large="${escapeHtml(big)}" data-name="${name}" data-dt="${escapeHtml(f.dt||'')}" data-size="${escapeHtml(f.size_bytes||0)}" data-folder="${escapeHtml(f.folder||'')}" data-session="${escapeHtml(f.session_ref||'')}" data-trusted="${f.date_trusted===false?'0':'1'}">
+    <div class="fthumb"><img loading="lazy" src="${escapeHtml(small)}" alt="${name}" onclick="openCatModal(this.closest('.fcard'))"><span class="fbadge ${badge.cls}">${badge.text}</span>
+      <div class="cacts"><button onclick="markCatCard(this,'keep',event)">keep</button><button onclick="markCatCard(this,'reject',event)">reject</button><button onclick="markCatCard(this,'clear',event)">clear</button></div>
+    </div>
+  </article>`;
+}
+function libFilmStrips(frames){
+  const out=[];
+  for(let start=0;start<frames.length;start+=FILM_STRIP){
+    const chunk=frames.slice(start,start+FILM_STRIP);
+    const first=chunk[0], last=chunk[chunk.length-1];
+    const roll=filmRollLabel(out.length+1);
+    const cells=chunk.map((f,i)=>filmCellHtml(start+i+1,f.dt,'')).join('');
+    out.push(`<div class="filmstrip"><div class="film-top"><span class="film-print">${escapeHtml(filmEdgePrint(first.dt,last.dt))}</span><span class="film-roll">${roll}</span></div>
+      <div class="film-frames">${chunk.map((f,i)=>filmCard(f,start+i+1)).join('')}</div>
+      <div class="film-bottom">${cells}</div></div>`);
+  }
+  return out.join('');
+}
 function applyCatMark(card,state){
   card.classList.remove('keep','reject');
   if(state==='keep')card.classList.add('keep');
   if(state==='reject')card.classList.add('reject');
   const badge=card.querySelector('.cstate');
   if(badge){badge.textContent=state||'unmarked';badge.className='cstate '+(state||'');}
+  const fbadge=card.querySelector('.fbadge');
+  if(fbadge){
+    const b=state==='keep'?{cls:'keep',text:'keep'}:state==='reject'?{cls:'reject',text:'reject'}:libBadge({cull_state:'',session_ref:card.dataset.session,date_trusted:card.dataset.trusted!=='0'});
+    fbadge.textContent=b.text;fbadge.className='fbadge '+b.cls;
+  }
 }
 async function markCatCard(btn,state,ev){
   if(ev)ev.stopPropagation();
-  const card=btn.closest('.ccard');
+  const card=btn.closest('.ccard,.fcard');
   if(!card)return;
   try{
     const d=await api('/api/cull-mark',{method:'POST',headers:{'Content-Type':'application/json'},
@@ -718,7 +839,7 @@ function libQuery(page){
   return p;
 }
 async function loadLibrary(reset){
-  if(reset){CAT_PAGE=1;CAT_DONE=false;CAT_LOCK=false;document.getElementById('cat-grid').innerHTML='<div class="cgrid" id="lib-grid"></div>';}
+  if(reset){CAT_PAGE=1;CAT_DONE=false;CAT_LOCK=false;document.getElementById('cat-grid').innerHTML='<div class="film-list" id="lib-grid"></div>';}
   if(CAT_LOCK||CAT_DONE)return;
   CAT_LOCK=true;
   const grid=document.getElementById('lib-grid');
@@ -727,10 +848,10 @@ async function loadLibrary(reset){
     if(!d.initialized){document.getElementById('cat-grid').innerHTML='<div class="cnote">catalog not initialized — run photo catalog init</div>';document.getElementById('cat-counts').textContent='';return;}
     const c=d.counts||{};
     document.getElementById('cat-counts').textContent=`${Number(d.total).toLocaleString()} scanned · unmarked ${Number(c.unmarked||0).toLocaleString()} · keep ${Number(c.keep||0).toLocaleString()} · reject ${Number(c.reject||0).toLocaleString()}`;
-    grid.insertAdjacentHTML('beforeend',d.frames.map(f=>catCard(f,' · '+escapeHtml(f.frame_class||''))).join(''));
-    if(!d.has_more){CAT_DONE=true;if(d.total)grid.insertAdjacentHTML('beforeend','<div class="cnote" style="grid-column:1/-1">end of results · showing '+grid.querySelectorAll('.ccard').length+' of '+Number(d.total).toLocaleString()+'</div>');}
+    grid.insertAdjacentHTML('beforeend',libFilmStrips(d.frames));
+    if(!d.has_more){CAT_DONE=true;if(d.total)grid.insertAdjacentHTML('beforeend','<div class="cnote">end of results · showing '+grid.querySelectorAll('.fcard').length+' of '+Number(d.total).toLocaleString()+'</div>');}
     CAT_PAGE=d.page+1;
-    document.getElementById('cat-status').textContent=d.total?`showing ${grid.querySelectorAll('.ccard').length} of ${Number(d.total).toLocaleString()}`:'no frames match those filters';
+    document.getElementById('cat-status').textContent=d.total?`showing ${grid.querySelectorAll('.fcard').length} of ${Number(d.total).toLocaleString()}`:'no frames match those filters';
   }catch(e){document.getElementById('cat-status').textContent='library failed: '+e.message;}
   finally{CAT_LOCK=false;}
 }
@@ -774,7 +895,7 @@ document.getElementById('stock').onchange=()=>{
 };
 function move(d){
   if(!ITEMS.length)return;
-  const cols=Math.max(1,Math.floor(document.getElementById('grid').offsetWidth/(THUMB+10)));
+  const cols=MODE==='proofs'?FILM_STRIP:Math.max(1,Math.floor(document.getElementById('grid').offsetWidth/(THUMB+10)));
   if(d==='left')FOCUS=Math.max(0,FOCUS-1);
   if(d==='right')FOCUS=Math.min(ITEMS.length-1,FOCUS+1);
   if(d==='up')FOCUS=Math.max(0,FOCUS-cols);
@@ -2025,6 +2146,17 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
                 self._send(STRIP_PAGE.encode(), "text/html; charset=utf-8")
             elif u.path == "/sessionize":
                 self._send(SESSIONIZE_PAGE.encode(), "text/html; charset=utf-8")
+            elif u.path == FONT_ROUTE:
+                # GSD-328: filmstrip edge-print font. A missing file is a 404 and
+                # the page's font stack falls back to system sans.
+                if not FONT_FILE.is_file():
+                    self.send_error(404, "font file not found")
+                    return
+                self._send(
+                    FONT_FILE.read_bytes(),
+                    "font/ttf",
+                    {"Cache-Control": "public, max-age=86400"},
+                )
             elif u.path == "/api/sessionize":
                 try:
                     from . import sessionize

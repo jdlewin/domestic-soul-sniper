@@ -1,0 +1,45 @@
+import "tokens/colors.elyx" as tok
+import "components/controls.elyx" as ctl
+import "sessionize-strip.elyx" as Strip
+
+// Sessionizer page (/sessionize): pick a parent folder, confirm ranges,
+// create one session per range. The strip block itself lives in
+// sessionize-strip.elyx (GSD-309) and is instanced here unchanged.
+sessionizeScreen = frame {
+  doc: "Sessionizer page. Parent folder on top, the strip block (capture-order thumbnails, split markers, range name boxes) in the middle, create/cancel actions below.",
+  meta: {code: "src/domestic_soul_sniper/web.py#SESSIONIZE_PAGE"},
+  width: 1360px,
+  layout: {stack: {direction: .column, item-gap: 12px}},
+  fill: tok.colors.page-bg,
+  padding: [12px, 16px],
+  children: [sessTitle, stripBlock, sessActions],
+
+  sessTitle = text {
+    fill: tok.colors.text,
+    contents: "Sessionize — /home/jd/Pictures/676_FUJI",
+    font-size: 15
+  }
+
+  stripBlock = frame : Strip.sessionizeStrip {}
+
+  sessActions = frame {
+    layout: {stack: {item-gap: 8px}},
+    children: [btnCreate, btnCancel],
+
+    btnCreate = frame : ctl.button {
+      border[0].color: tok.colors.active-border,
+      fill[0].color: tok.colors.active-bg,
+
+      btnLabel {
+        fill[0].color: tok.colors.active-text,
+        contents: "create shoots"
+      }
+    }
+
+    btnCancel = frame : ctl.button {
+      btnLabel {
+        contents: "cancel"
+      }
+    }
+  }
+}

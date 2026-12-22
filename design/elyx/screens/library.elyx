@@ -1,0 +1,512 @@
+import "tokens/colors.elyx" as tok
+import "components/controls.elyx" as ctl
+
+// Cull UI library mode: catalog-backed cullable library (scanned files, marks on catalog rows, paged filmstrip).
+libraryView = frame {
+  doc: "Cull UI library mode: catalog-backed cullable library (scanned files, marks on catalog rows, paged filmstrip).",
+  meta: {code: "src/domestic_soul_sniper/web.py#PAGE"},
+  width: 1360px,
+  layout: {stack: {}},
+  fill: tok.colors.page-bg,
+  children: [sidebar, mainCol],
+
+  sidebar = frame {
+    width: 250px,
+    layout: {stack: {direction: .column, item-gap: 4px}},
+    fill: tok.colors.sidebar-bg,
+    padding: 12px,
+    children: [sideSearch, shootList],
+
+    sideSearch = frame : ctl.textField {
+      width: 100%,
+
+      fieldText {
+        contents: "search shoots"
+      }
+    }
+
+    shootList = frame {
+      width: 100%,
+      layout: {stack: {direction: .column, item-gap: 4px}},
+      children: [shoot0, shoot1, shoot2, shoot3, shoot4],
+
+      shoot0 = frame : ctl.button {
+        border[0].color: tok.colors.active-border,
+        fill[0].color: tok.colors.active-bg,
+
+        btnLabel {
+          fill[0].color: tok.colors.active-text,
+          contents: "2026-12-09-koland-boys"
+        }
+      }
+
+      shoot1 = frame : ctl.button {
+        btnLabel {
+          contents: "2026-12-06-shoot-1206"
+        }
+      }
+
+      shoot2 = frame : ctl.button {
+        btnLabel {
+          contents: "2026-10-31-676-fuji"
+        }
+      }
+
+      shoot3 = frame : ctl.button {
+        btnLabel {
+          contents: "2026-10-31-color-stock-test"
+        }
+      }
+
+      shoot4 = frame : ctl.button {
+        btnLabel {
+          contents: "2025-11-28-downtown-walk"
+        }
+      }
+    }
+  }
+
+  mainCol = frame {
+    width: 1110px,
+    layout: {stack: {direction: .column}},
+    children: [topbar, panel, content],
+
+    topbar = frame {
+      width: 100%,
+      layout: {stack: {align-items: .center, item-gap: 12px}},
+      fill: tok.colors.header-bg,
+      padding: [10px, 16px],
+      children: [titleText, modeNav],
+
+      titleText = text {
+        fill: tok.colors.text,
+        contents: "domestic-soul-sniper",
+        font-size: 15
+      }
+
+      modeNav = frame {
+        layout: {stack: {item-gap: 6px}},
+        children: [tabProofs, tabGrading, tabExport, tabLibrary, tabOtd],
+
+        tabProofs = frame : ctl.modeTab {
+          tabLabel {
+            contents: "proofs"
+          }
+        }
+
+        tabGrading = frame : ctl.modeTab {
+          tabLabel {
+            contents: "grading"
+          }
+        }
+
+        tabExport = frame : ctl.modeTab {
+          tabLabel {
+            contents: "export"
+          }
+        }
+
+        tabLibrary = frame : ctl.modeTab {
+          border[0].color: tok.colors.tab-active-border,
+          fill[0].color: tok.colors.tab-active-bg,
+
+          tabLabel {
+            fill[0].color: tok.colors.tab-active-text,
+            contents: "library"
+          }
+        }
+
+        tabOtd = frame : ctl.modeTab {
+          tabLabel {
+            contents: "on this day"
+          }
+        }
+      }
+    }
+
+    panel = frame {
+      width: 100%,
+      layout: {stack: {align-items: .center, item-gap: 12px}},
+      fill: tok.colors.panel-bg,
+      padding: [12px, 16px],
+      children: [libTitle, libCounts, libSearch, libMonth, libPageState],
+
+      libTitle = text {
+        fill: tok.colors.text,
+        contents: "Library — whole scanned catalog",
+        font-size: 14
+      }
+
+      libCounts = text {
+        fill: tok.colors.text-dim,
+        contents: "358,268 scanned · 0 picks · 0 rejects · all unmarked",
+        font-size: 12
+      }
+
+      libSearch = frame : ctl.textField {
+        width: 220px,
+
+        fieldText {
+          contents: "search filename"
+        }
+      }
+
+      libMonth = frame : ctl.textField {
+        width: 130px,
+
+        fieldText {
+          contents: "2020-03"
+        }
+      }
+
+      libPageState = text {
+        fill: tok.colors.text-dim,
+        contents: "page 1 · 60 per page",
+        font-size: 11
+      }
+    }
+
+    content = frame {
+      width: 100%,
+      layout: {stack: {direction: .column, item-gap: 12px}},
+      padding: [12px, 16px],
+      children: [row1, row2],
+
+      row1 = frame {
+        width: 100%,
+        layout: {stack: {item-gap: 12px}},
+        children: [card31, card32, card33, card34],
+
+        card31 = frame {
+          width: 200px,
+          layout: {stack: {direction: .column}},
+          fill: tok.colors.card-bg,
+          border: tok.colors.border,
+          corner-radius: 8px,
+          overflow: .clip,
+          children: [badges31, thumb31, fname31, fsub31],
+
+          badges31 = frame {
+            width: 100%,
+            layout: {stack: {}},
+            padding: [6px, 8px],
+            children: state31,
+
+            state31 = frame : ctl.badge {}
+          }
+
+          thumb31 = frame {
+            width: 100%,
+            height: 150px,
+            fill: tok.colors.thumb-bg
+          }
+
+          fname31 = text {
+            fill: tok.colors.text,
+            contents: "2016-10-24 13.01.50.mov",
+            font-size: 11
+          }
+
+          fsub31 = text {
+            fill: tok.colors.text-dim,
+            contents: "2016-10 · 12.0 GB video",
+            font-size: 10
+          }
+        }
+
+        card32 = frame {
+          width: 200px,
+          layout: {stack: {direction: .column}},
+          fill: tok.colors.card-bg,
+          border: tok.colors.border,
+          corner-radius: 8px,
+          overflow: .clip,
+          children: [badges32, thumb32, fname32, fsub32],
+
+          badges32 = frame {
+            width: 100%,
+            layout: {stack: {}},
+            padding: [6px, 8px],
+            children: state32,
+
+            state32 = frame : ctl.badge {
+              fill[0].color: tok.colors.state-session-bg,
+
+              badgeText {
+                fill[0].color: tok.colors.state-session-text,
+                contents: "in_session"
+              }
+            }
+          }
+
+          thumb32 = frame {
+            width: 100%,
+            height: 150px,
+            fill: tok.colors.thumb-bg
+          }
+
+          fname32 = text {
+            fill: tok.colors.text,
+            contents: "DSCF4614.RAF",
+            font-size: 11
+          }
+
+          fsub32 = text {
+            fill: tok.colors.text-dim,
+            contents: "2020-03 · 50.5 MB · X-E3",
+            font-size: 10
+          }
+        }
+
+        card33 = frame {
+          width: 200px,
+          layout: {stack: {direction: .column}},
+          fill: tok.colors.card-bg,
+          border: tok.colors.border,
+          corner-radius: 8px,
+          overflow: .clip,
+          children: [badges33, thumb33, fname33, fsub33],
+
+          badges33 = frame {
+            width: 100%,
+            layout: {stack: {}},
+            padding: [6px, 8px],
+            children: state33,
+
+            state33 = frame : ctl.badge {}
+          }
+
+          thumb33 = frame {
+            width: 100%,
+            height: 150px,
+            fill: tok.colors.thumb-bg
+          }
+
+          fname33 = text {
+            fill: tok.colors.text,
+            contents: "IMG_0773.JPG",
+            font-size: 11
+          }
+
+          fsub33 = text {
+            fill: tok.colors.text-dim,
+            contents: "2021-09 · 0.4 MB",
+            font-size: 10
+          }
+        }
+
+        card34 = frame {
+          width: 200px,
+          layout: {stack: {direction: .column}},
+          fill: tok.colors.card-bg,
+          border: tok.colors.keep-border,
+          corner-radius: 8px,
+          overflow: .clip,
+          children: [badges34, thumb34, fname34, fsub34],
+
+          badges34 = frame {
+            width: 100%,
+            layout: {stack: {}},
+            padding: [6px, 8px],
+            children: state34,
+
+            state34 = frame : ctl.badge {
+              fill[0].color: tok.colors.keep-bg,
+
+              badgeText {
+                fill[0].color: tok.colors.keep-text,
+                contents: "keep"
+              }
+            }
+          }
+
+          thumb34 = frame {
+            width: 100%,
+            height: 150px,
+            fill: tok.colors.thumb-bg
+          }
+
+          fname34 = text {
+            fill: tok.colors.text,
+            contents: "2021-09-19T12-26-34.RAF",
+            font-size: 11
+          }
+
+          fsub34 = text {
+            fill: tok.colors.text-dim,
+            contents: "2021-09 · 50.3 MB · X-E3",
+            font-size: 10
+          }
+        }
+      }
+
+      row2 = frame {
+        width: 100%,
+        layout: {stack: {item-gap: 12px}},
+        children: [card35, card36, card37, card38],
+
+        card35 = frame {
+          width: 200px,
+          layout: {stack: {direction: .column}},
+          fill: tok.colors.card-bg,
+          border: tok.colors.border,
+          corner-radius: 8px,
+          overflow: .clip,
+          children: [badges35, thumb35, fname35, fsub35],
+
+          badges35 = frame {
+            width: 100%,
+            layout: {stack: {}},
+            padding: [6px, 8px],
+            children: state35,
+
+            state35 = frame : ctl.badge {}
+          }
+
+          thumb35 = frame {
+            width: 100%,
+            height: 150px,
+            fill: tok.colors.thumb-bg
+          }
+
+          fname35 = text {
+            fill: tok.colors.text,
+            contents: "2003-03-07T15-48-09.JPG",
+            font-size: 11
+          }
+
+          fsub35 = text {
+            fill: tok.colors.text-dim,
+            contents: "2003-03 · 86 KB",
+            font-size: 10
+          }
+        }
+
+        card36 = frame {
+          width: 200px,
+          layout: {stack: {direction: .column}},
+          fill: tok.colors.card-bg,
+          border: tok.colors.border,
+          corner-radius: 8px,
+          overflow: .clip,
+          children: [badges36, thumb36, fname36, fsub36],
+
+          badges36 = frame {
+            width: 100%,
+            layout: {stack: {}},
+            padding: [6px, 8px],
+            children: state36,
+
+            state36 = frame : ctl.badge {}
+          }
+
+          thumb36 = frame {
+            width: 100%,
+            height: 150px,
+            fill: tok.colors.thumb-bg
+          }
+
+          fname36 = text {
+            fill: tok.colors.text,
+            contents: "2011-06-05-tommy_1.cr2",
+            font-size: 11
+          }
+
+          fsub36 = text {
+            fill: tok.colors.text-dim,
+            contents: "Photo Archive/tommy · 26.5 MB",
+            font-size: 10
+          }
+        }
+
+        card37 = frame {
+          width: 200px,
+          layout: {stack: {direction: .column}},
+          fill: tok.colors.card-bg,
+          border: tok.colors.border,
+          corner-radius: 8px,
+          overflow: .clip,
+          children: [badges37, thumb37, fname37, fsub37],
+
+          badges37 = frame {
+            width: 100%,
+            layout: {stack: {}},
+            padding: [6px, 8px],
+            children: state37,
+
+            state37 = frame : ctl.badge {
+              fill[0].color: tok.colors.state-needs-bg,
+
+              badgeText {
+                fill[0].color: tok.colors.state-needs-text,
+                contents: "needs_date_fix"
+              }
+            }
+          }
+
+          thumb37 = frame {
+            width: 100%,
+            height: 150px,
+            fill: tok.colors.thumb-bg
+          }
+
+          fname37 = text {
+            fill: tok.colors.text,
+            contents: "1985-scan.tif",
+            font-size: 11
+          }
+
+          fsub37 = text {
+            fill: tok.colors.text-dim,
+            contents: "1969 · 82.9 MB · scan",
+            font-size: 10
+          }
+        }
+
+        card38 = frame {
+          width: 200px,
+          layout: {stack: {direction: .column}},
+          fill: tok.colors.card-bg,
+          border: tok.colors.border,
+          corner-radius: 8px,
+          overflow: .clip,
+          children: [badges38, thumb38, fname38, fsub38],
+
+          badges38 = frame {
+            width: 100%,
+            layout: {stack: {}},
+            padding: [6px, 8px],
+            children: state38,
+
+            state38 = frame : ctl.badge {}
+          }
+
+          thumb38 = frame {
+            width: 100%,
+            height: 150px,
+            fill: tok.colors.thumb-empty,
+            children: thumbText38,
+
+            thumbText38 = text {
+              fill: tok.colors.text-dim,
+              contents: "no preview",
+              font-size: 11
+            }
+          }
+
+          fname38 = text {
+            fill: tok.colors.text,
+            contents: "FullSizeRender.heic",
+            font-size: 11
+          }
+
+          fsub38 = text {
+            fill: tok.colors.text-dim,
+            contents: "2021-09 · 0.3 MB",
+            font-size: 10
+          }
+        }
+      }
+    }
+  }
+}

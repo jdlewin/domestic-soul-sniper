@@ -19,12 +19,15 @@ colors = tokens {
   gap-drop-bg: rgb(18.0392%, 29.4118%, 18.0392%),
   wax-pencil: rgb(77.6471%, 85.098%, 19.6078%),
   wax-pencil-deep: rgb(52.9412%, 65.098%, 14.9012%),
-  wax-pencil-pale: rgb(90.5882%, 94.5098%, 58.4318%)
+  wax-pencil-pale: rgb(90.5882%, 94.5098%, 58.4318%),
+  badge-bg: rgba(0, 0, 0, 0.7),
+  accent-selected: #42a5f5,
+  accent-anchor: #fff1a8
 }
 
 lengths = tokens {
   cell-width: 118,
-  cell-height: 108,
+  cell-height: 96,
   thumb-height: 76,
   gap-width: 16,
   marker-inset: 6,
@@ -34,7 +37,7 @@ lengths = tokens {
 }
 
 // The whole block: strip, rule, range list. One board item, 1360px wide.
-sessionizeStrip = frame {
+export sessionizeStrip = frame {
   doc: "Sessionizer strip. Capture-order thumbnails with split markers in the gaps, then one name box per range. Terms: range-selected = the transient sessionizer selection (anchor through shift-click end, frames 3-4 here); anchor = its first-clicked frame (frame 3); wax-pencilled = the hand-drawn grease-pencil loop drawn over a range-selected thumbnail (double loop on the anchor) - a visual treatment, not a stored state; cull-marked (keep/reject) is a different, persistent state from the cull page and is not shown here.",
   meta: {code: "src/domestic_soul_sniper/web.py#SESSIONIZE_PAGE"},
   width: 1360px,

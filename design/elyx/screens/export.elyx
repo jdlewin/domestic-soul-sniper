@@ -1,0 +1,400 @@
+import "tokens/colors.elyx" as tok
+import "components/controls.elyx" as ctl
+
+// Cull UI export mode: print/web packs in mono Acros and color variants, sensitive-data stripping on.
+exportView = frame {
+  doc: "Cull UI export mode: print/web packs in mono Acros and color variants, sensitive-data stripping on.",
+  meta: {code: "src/domestic_soul_sniper/web.py#PAGE"},
+  width: 1360px,
+  layout: {stack: {}},
+  fill: tok.colors.page-bg,
+  children: [sidebar, mainCol],
+
+  sidebar = frame {
+    width: 250px,
+    layout: {stack: {direction: .column, item-gap: 4px}},
+    fill: tok.colors.sidebar-bg,
+    padding: 12px,
+    children: [sideSearch, shootList],
+
+    sideSearch = frame : ctl.textField {
+      width: 100%,
+
+      fieldText {
+        contents: "search shoots"
+      }
+    }
+
+    shootList = frame {
+      width: 100%,
+      layout: {stack: {direction: .column, item-gap: 4px}},
+      children: [shoot0, shoot1, shoot2, shoot3, shoot4],
+
+      shoot0 = frame : ctl.button {
+        border[0].color: tok.colors.active-border,
+        fill[0].color: tok.colors.active-bg,
+
+        btnLabel {
+          fill[0].color: tok.colors.active-text,
+          contents: "2026-12-09-koland-boys"
+        }
+      }
+
+      shoot1 = frame : ctl.button {
+        btnLabel {
+          contents: "2026-12-06-shoot-1206"
+        }
+      }
+
+      shoot2 = frame : ctl.button {
+        btnLabel {
+          contents: "2026-10-31-676-fuji"
+        }
+      }
+
+      shoot3 = frame : ctl.button {
+        btnLabel {
+          contents: "2026-10-31-color-stock-test"
+        }
+      }
+
+      shoot4 = frame : ctl.button {
+        btnLabel {
+          contents: "2025-11-28-downtown-walk"
+        }
+      }
+    }
+  }
+
+  mainCol = frame {
+    width: 1110px,
+    layout: {stack: {direction: .column}},
+    children: [topbar, panel, content],
+
+    topbar = frame {
+      width: 100%,
+      layout: {stack: {align-items: .center, item-gap: 12px}},
+      fill: tok.colors.header-bg,
+      padding: [10px, 16px],
+      children: [titleText, modeNav],
+
+      titleText = text {
+        fill: tok.colors.text,
+        contents: "domestic-soul-sniper",
+        font-size: 15
+      }
+
+      modeNav = frame {
+        layout: {stack: {item-gap: 6px}},
+        children: [tabProofs, tabGrading, tabExport, tabLibrary, tabOtd],
+
+        tabProofs = frame : ctl.modeTab {
+          tabLabel {
+            contents: "proofs"
+          }
+        }
+
+        tabGrading = frame : ctl.modeTab {
+          tabLabel {
+            contents: "grading"
+          }
+        }
+
+        tabExport = frame : ctl.modeTab {
+          border[0].color: tok.colors.tab-active-border,
+          fill[0].color: tok.colors.tab-active-bg,
+
+          tabLabel {
+            fill[0].color: tok.colors.tab-active-text,
+            contents: "export"
+          }
+        }
+
+        tabLibrary = frame : ctl.modeTab {
+          tabLabel {
+            contents: "library"
+          }
+        }
+
+        tabOtd = frame : ctl.modeTab {
+          tabLabel {
+            contents: "on this day"
+          }
+        }
+      }
+    }
+
+    panel = frame {
+      width: 100%,
+      layout: {stack: {align-items: .center, item-gap: 12px}},
+      fill: tok.colors.panel-bg,
+      padding: [12px, 16px],
+      children: [
+        packLabel,
+        btnPrint,
+        btnWeb,
+        varLabel,
+        btnMono,
+        btnColor,
+        btnStrip,
+        btnExport,
+        exportStatus
+      ],
+
+      packLabel = text {
+        fill: tok.colors.text-secondary,
+        contents: "export packs:",
+        font-size: 12
+      }
+
+      btnPrint = frame : ctl.button {
+        border[0].color: tok.colors.active-border,
+        fill[0].color: tok.colors.active-bg,
+
+        btnLabel {
+          fill[0].color: tok.colors.active-text,
+          contents: "print"
+        }
+      }
+
+      btnWeb = frame : ctl.button {
+        btnLabel {
+          contents: "web"
+        }
+      }
+
+      varLabel = text {
+        fill: tok.colors.text-secondary,
+        contents: "variants:",
+        font-size: 12
+      }
+
+      btnMono = frame : ctl.button {
+        border[0].color: tok.colors.active-border,
+        fill[0].color: tok.colors.active-bg,
+
+        btnLabel {
+          fill[0].color: tok.colors.active-text,
+          contents: "mono acros"
+        }
+      }
+
+      btnColor = frame : ctl.button {
+        btnLabel {
+          contents: "color velvia"
+        }
+      }
+
+      btnStrip = frame : ctl.button {
+        border[0].color: tok.colors.active-border,
+        fill[0].color: tok.colors.active-bg,
+
+        btnLabel {
+          fill[0].color: tok.colors.active-text,
+          contents: "strip GPS/serials"
+        }
+      }
+
+      btnExport = frame : ctl.button {
+        btnLabel {
+          contents: "export"
+        }
+      }
+
+      exportStatus = text {
+        fill: tok.colors.text-dim,
+        contents: "picked frames only · strip GPS on",
+        font-size: 11
+      }
+    }
+
+    content = frame {
+      width: 100%,
+      layout: {stack: {direction: .column, item-gap: 12px}},
+      padding: [12px, 16px],
+      children: row1,
+
+      row1 = frame {
+        width: 100%,
+        layout: {stack: {item-gap: 12px}},
+        children: [card21, card22, card23, card24],
+
+        card21 = frame {
+          width: 200px,
+          layout: {stack: {direction: .column}},
+          fill: tok.colors.card-bg,
+          border: tok.colors.border,
+          corner-radius: 8px,
+          overflow: .clip,
+          children: [badges21, thumb21, fname21, fsub21],
+
+          badges21 = frame {
+            width: 100%,
+            layout: {stack: {}},
+            padding: [6px, 8px],
+            children: state21,
+
+            state21 = frame : ctl.badge {
+              fill[0].color: tok.colors.state-finished-bg,
+
+              badgeText {
+                fill[0].color: tok.colors.state-finished-text,
+                contents: "finished"
+              }
+            }
+          }
+
+          thumb21 = frame {
+            width: 100%,
+            height: 150px,
+            fill: tok.colors.thumb-bg
+          }
+
+          fname21 = text {
+            fill: tok.colors.text,
+            contents: "DSCF5807_print.jpg",
+            font-size: 11
+          }
+
+          fsub21 = text {
+            fill: tok.colors.text-dim,
+            contents: "print · mono + color",
+            font-size: 10
+          }
+        }
+
+        card22 = frame {
+          width: 200px,
+          layout: {stack: {direction: .column}},
+          fill: tok.colors.card-bg,
+          border: tok.colors.border,
+          corner-radius: 8px,
+          overflow: .clip,
+          children: [badges22, thumb22, fname22, fsub22],
+
+          badges22 = frame {
+            width: 100%,
+            layout: {stack: {}},
+            padding: [6px, 8px],
+            children: state22,
+
+            state22 = frame : ctl.badge {
+              fill[0].color: tok.colors.state-finished-bg,
+
+              badgeText {
+                fill[0].color: tok.colors.state-finished-text,
+                contents: "finished"
+              }
+            }
+          }
+
+          thumb22 = frame {
+            width: 100%,
+            height: 150px,
+            fill: tok.colors.thumb-bg
+          }
+
+          fname22 = text {
+            fill: tok.colors.text,
+            contents: "DSCF5807_web.jpg",
+            font-size: 11
+          }
+
+          fsub22 = text {
+            fill: tok.colors.text-dim,
+            contents: "web 2048 · mono + color",
+            font-size: 10
+          }
+        }
+
+        card23 = frame {
+          width: 200px,
+          layout: {stack: {direction: .column}},
+          fill: tok.colors.card-bg,
+          border: tok.colors.border,
+          corner-radius: 8px,
+          overflow: .clip,
+          children: [badges23, thumb23, fname23, fsub23],
+
+          badges23 = frame {
+            width: 100%,
+            layout: {stack: {}},
+            padding: [6px, 8px],
+            children: state23,
+
+            state23 = frame : ctl.badge {
+              fill[0].color: tok.colors.state-finished-bg,
+
+              badgeText {
+                fill[0].color: tok.colors.state-finished-text,
+                contents: "finished"
+              }
+            }
+          }
+
+          thumb23 = frame {
+            width: 100%,
+            height: 150px,
+            fill: tok.colors.thumb-bg
+          }
+
+          fname23 = text {
+            fill: tok.colors.text,
+            contents: "DSCF5812_print.jpg",
+            font-size: 11
+          }
+
+          fsub23 = text {
+            fill: tok.colors.text-dim,
+            contents: "print · mono + color",
+            font-size: 10
+          }
+        }
+
+        card24 = frame {
+          width: 200px,
+          layout: {stack: {direction: .column}},
+          fill: tok.colors.card-bg,
+          border: tok.colors.border,
+          corner-radius: 8px,
+          overflow: .clip,
+          children: [badges24, thumb24, fname24, fsub24],
+
+          badges24 = frame {
+            width: 100%,
+            layout: {stack: {}},
+            padding: [6px, 8px],
+            children: state24,
+
+            state24 = frame : ctl.badge {
+              fill[0].color: tok.colors.state-finished-bg,
+
+              badgeText {
+                fill[0].color: tok.colors.state-finished-text,
+                contents: "finished"
+              }
+            }
+          }
+
+          thumb24 = frame {
+            width: 100%,
+            height: 150px,
+            fill: tok.colors.thumb-bg
+          }
+
+          fname24 = text {
+            fill: tok.colors.text,
+            contents: "DSCF5812_web.jpg",
+            font-size: 11
+          }
+
+          fsub24 = text {
+            fill: tok.colors.text-dim,
+            contents: "web 2048 · mono + color",
+            font-size: 10
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,381 @@
+import "tokens/colors.elyx" as tok
+import "components/controls.elyx" as ctl
+
+// Date strip (/strip): month pills, On This Day picker, and Previous/Selected/Next day panels as filmstrip cards.
+dateStrip = frame {
+  doc: "Date strip page. Triangulate a day by its neighbours: month pills on top, then Previous / Selected / Next day panels with the same filmstrip cards as the cull UI.",
+  meta: {code: "src/domestic_soul_sniper/web.py#STRIP_PAGE"},
+  width: 1360px,
+  layout: {stack: {direction: .column, item-gap: 12px}},
+  fill: tok.colors.page-bg,
+  padding: [12px, 16px],
+  children: [monthPills, otdRow, dayPanels],
+
+  monthPills = frame {
+    width: 100%,
+    layout: {stack: {item-gap: 6px}},
+    children: [pill0, pill1, pill2, pill3, pill4, pill5, pill6],
+
+    pill0 = frame : ctl.button {
+      btnLabel {
+        contents: "2014-10 · 2,843"
+      }
+    }
+
+    pill1 = frame : ctl.button {
+      btnLabel {
+        contents: "2015-01 · 2,505"
+      }
+    }
+
+    pill2 = frame : ctl.button {
+      btnLabel {
+        contents: "2016-12 · 539"
+      }
+    }
+
+    pill3 = frame : ctl.button {
+      btnLabel {
+        contents: "2020-03 · 66"
+      }
+    }
+
+    pill4 = frame : ctl.button {
+      border[0].color: tok.colors.active-border,
+      fill[0].color: tok.colors.active-bg,
+
+      btnLabel {
+        fill[0].color: tok.colors.active-text,
+        contents: "2021-09 · 126"
+      }
+    }
+
+    pill5 = frame : ctl.button {
+      btnLabel {
+        contents: "2021-10 · 964"
+      }
+    }
+
+    pill6 = frame : ctl.button {
+      btnLabel {
+        contents: "2022-01 · 153"
+      }
+    }
+  }
+
+  otdRow = frame {
+    layout: {stack: {align-items: .center, item-gap: 8px}},
+    children: [otdLabelT, otdField, btnOtdShow],
+
+    otdLabelT = text {
+      fill: tok.colors.text-secondary,
+      contents: "On This Day (MM-DD)",
+      font-size: 13
+    }
+
+    otdField = frame : ctl.textField {
+      width: 110px,
+
+      fieldText {
+        contents: "12-19"
+      }
+    }
+
+    btnOtdShow = frame : ctl.button {
+      btnLabel {
+        contents: "show"
+      }
+    }
+  }
+
+  dayPanels = frame {
+    width: 100%,
+    layout: {stack: {item-gap: 12px}},
+    children: [panelPrev, panelSel, panelNext],
+
+    panelPrev = frame {
+      width: 430px,
+      layout: {stack: {direction: .column, item-gap: 8px}},
+      fill: tok.colors.card-bg,
+      border: tok.colors.border,
+      corner-radius: 8px,
+      padding: 10px,
+      children: [headpanelPrev, card51],
+
+      headpanelPrev = text {
+        fill: tok.colors.text,
+        contents: "PREVIOUS  2021-09-18  1 FILES",
+        font-size: 12
+      }
+
+      card51 = frame {
+        width: 200px,
+        layout: {stack: {direction: .column}},
+        fill: tok.colors.card-bg,
+        border: tok.colors.border,
+        corner-radius: 8px,
+        overflow: .clip,
+        children: [badges51, thumb51, fname51, fsub51],
+
+        badges51 = frame {
+          width: 100%,
+          layout: {stack: {}},
+          padding: [6px, 8px],
+          children: state51,
+
+          state51 = frame : ctl.badge {}
+        }
+
+        thumb51 = frame {
+          width: 100%,
+          height: 150px,
+          fill: tok.colors.thumb-bg
+        }
+
+        fname51 = text {
+          fill: tok.colors.text,
+          contents: "2021-09-18T18-02-11.jpg",
+          font-size: 11
+        }
+
+        fsub51 = text {
+          fill: tok.colors.text-dim,
+          contents: "prev day · filename",
+          font-size: 10
+        }
+      }
+    }
+
+    panelSel = frame {
+      width: 430px,
+      layout: {stack: {direction: .column, item-gap: 8px}},
+      fill: tok.colors.card-bg,
+      border: tok.colors.keep-border,
+      corner-radius: 8px,
+      padding: 10px,
+      children: [headpanelSel, card52, card53, card54],
+
+      headpanelSel = text {
+        fill: tok.colors.text,
+        contents: "SELECTED  2021-09-19  28 FILES",
+        font-size: 12
+      }
+
+      card52 = frame {
+        width: 200px,
+        layout: {stack: {direction: .column}},
+        fill: tok.colors.card-bg,
+        border: tok.colors.keep-border,
+        corner-radius: 8px,
+        overflow: .clip,
+        children: [badges52, thumb52, fname52, fsub52],
+
+        badges52 = frame {
+          width: 100%,
+          layout: {stack: {}},
+          padding: [6px, 8px],
+          children: state52,
+
+          state52 = frame : ctl.badge {
+            fill[0].color: tok.colors.keep-bg,
+
+            badgeText {
+              fill[0].color: tok.colors.keep-text,
+              contents: "keep"
+            }
+          }
+        }
+
+        thumb52 = frame {
+          width: 100%,
+          height: 150px,
+          fill: tok.colors.thumb-bg
+        }
+
+        fname52 = text {
+          fill: tok.colors.text,
+          contents: "2021-09-19T12-26-34.RAF",
+          font-size: 11
+        }
+
+        fsub52 = text {
+          fill: tok.colors.text-dim,
+          contents: "selected · filename",
+          font-size: 10
+        }
+      }
+
+      card53 = frame {
+        width: 200px,
+        layout: {stack: {direction: .column}},
+        fill: tok.colors.card-bg,
+        border: tok.colors.border,
+        corner-radius: 8px,
+        overflow: .clip,
+        children: [badges53, thumb53, fname53, fsub53],
+
+        badges53 = frame {
+          width: 100%,
+          layout: {stack: {}},
+          padding: [6px, 8px],
+          children: state53,
+
+          state53 = frame : ctl.badge {}
+        }
+
+        thumb53 = frame {
+          width: 100%,
+          height: 150px,
+          fill: tok.colors.thumb-bg
+        }
+
+        fname53 = text {
+          fill: tok.colors.text,
+          contents: "2021-09-19T12-27-46.RAF",
+          font-size: 11
+        }
+
+        fsub53 = text {
+          fill: tok.colors.text-dim,
+          contents: "selected · filename",
+          font-size: 10
+        }
+      }
+
+      card54 = frame {
+        width: 200px,
+        layout: {stack: {direction: .column}},
+        fill: tok.colors.card-bg,
+        border: tok.colors.border,
+        corner-radius: 8px,
+        overflow: .clip,
+        children: [badges54, thumb54, fname54, fsub54],
+
+        badges54 = frame {
+          width: 100%,
+          layout: {stack: {}},
+          padding: [6px, 8px],
+          children: state54,
+
+          state54 = frame : ctl.badge {}
+        }
+
+        thumb54 = frame {
+          width: 100%,
+          height: 150px,
+          fill: tok.colors.thumb-bg
+        }
+
+        fname54 = text {
+          fill: tok.colors.text,
+          contents: "2021-09-19T12-28-50.RAF",
+          font-size: 11
+        }
+
+        fsub54 = text {
+          fill: tok.colors.text-dim,
+          contents: "selected · filename",
+          font-size: 10
+        }
+      }
+    }
+
+    panelNext = frame {
+      width: 430px,
+      layout: {stack: {direction: .column, item-gap: 8px}},
+      fill: tok.colors.card-bg,
+      border: tok.colors.border,
+      corner-radius: 8px,
+      padding: 10px,
+      children: [headpanelNext, card55, card56],
+
+      headpanelNext = text {
+        fill: tok.colors.text,
+        contents: "NEXT  2021-09-20  8 FILES",
+        font-size: 12
+      }
+
+      card55 = frame {
+        width: 200px,
+        layout: {stack: {direction: .column}},
+        fill: tok.colors.card-bg,
+        border: tok.colors.border,
+        corner-radius: 8px,
+        overflow: .clip,
+        children: [badges55, thumb55, fname55, fsub55],
+
+        badges55 = frame {
+          width: 100%,
+          layout: {stack: {}},
+          padding: [6px, 8px],
+          children: state55,
+
+          state55 = frame : ctl.badge {}
+        }
+
+        thumb55 = frame {
+          width: 100%,
+          height: 150px,
+          fill: tok.colors.thumb-bg
+        }
+
+        fname55 = text {
+          fill: tok.colors.text,
+          contents: "2021-09-20T08-47-43.jpg",
+          font-size: 11
+        }
+
+        fsub55 = text {
+          fill: tok.colors.text-dim,
+          contents: "next day · filename",
+          font-size: 10
+        }
+      }
+
+      card56 = frame {
+        width: 200px,
+        opacity: 0.55,
+        layout: {stack: {direction: .column}},
+        fill: tok.colors.card-bg,
+        border: tok.colors.reject-border,
+        corner-radius: 8px,
+        overflow: .clip,
+        children: [badges56, thumb56, fname56, fsub56],
+
+        badges56 = frame {
+          width: 100%,
+          layout: {stack: {}},
+          padding: [6px, 8px],
+          children: state56,
+
+          state56 = frame : ctl.badge {
+            fill[0].color: tok.colors.reject-bg,
+
+            badgeText {
+              fill[0].color: tok.colors.reject-text,
+              contents: "reject"
+            }
+          }
+        }
+
+        thumb56 = frame {
+          width: 100%,
+          height: 150px,
+          fill: tok.colors.thumb-bg
+        }
+
+        fname56 = text {
+          fill: tok.colors.text,
+          contents: "2021-09-20T08-56-59.jpg",
+          font-size: 11
+        }
+
+        fsub56 = text {
+          fill: tok.colors.text-dim,
+          contents: "next day · filename",
+          font-size: 10
+        }
+      }
+    }
+  }
+}

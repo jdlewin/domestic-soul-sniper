@@ -216,14 +216,15 @@ body{font-family:system-ui,sans-serif;background:#2e3440;color:#d8dee9;margin:0}
 #main{min-width:0;flex:1;display:flex;flex-direction:column}
 #controls{position:sticky;top:0;z-index:5;background:#2e3440}
 header{padding:10px 16px;background:#2e3440;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
-#topbar{justify-content:space-between;border-bottom:1px solid #4c566a}
-#task-progress{display:grid;grid-template-columns:minmax(140px,1fr) 150px 42px;gap:8px;align-items:center;width:min(560px,54vw);font-size:12px;color:#c3cad6}
+#topbar{justify-content:flex-start;border-bottom:1px solid #4c566a}
+#b-palette{margin-left:auto}
+#task-progress{display:grid;grid-template-columns:minmax(120px,1fr) 130px 42px;gap:8px;align-items:center;width:min(420px,38vw);font-size:12px;color:#c3cad6}
 #job{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#ebcb8b}
 #progress-track{height:7px;border-radius:5px;background:#434c5e;overflow:hidden}
 #progress-fill{display:block;width:0;height:100%;background:#88c0d0;transition:width .2s}
 #progress-track.indeterminate #progress-fill{width:35%;animation:progress-slide 1.2s ease-in-out infinite alternate}
 #progress-percent{color:#9aa5b5;text-align:right;font:11px "JetBrainsMono NF",ui-monospace,monospace}
-@keyframes progress-slide{from{transform:translateX(0)}to{transform:translateX(185px)}}
+@keyframes progress-slide{from{transform:translateX(0)}to{transform:translateX(85px)}}
 .mode-controls{display:none}
 .mode-controls.active{display:flex}
 select,button{background:#3b4252;color:#d8dee9;border:1px solid #4c566a;border-radius:6px;padding:6px 10px;font-size:14px}
@@ -366,8 +367,6 @@ input{background:#3b4252;color:#d8dee9;border:1px solid #4c566a;border-radius:6p
 <div id="controls">
 <header id="topbar">
 <button id="b-sidebar-toggle" aria-label="collapse shoots sidebar">☰</button>
-<a href="/strip" title="neighbor-day date triangulation strip" style="color:#9ccc9c;font-size:13px">date strip</a>
-<a href="/sessionize" title="split a folder into named sessions" style="color:#9ccc9c;font-size:13px">sessionize</a>
 <button id="b-palette" title="command palette (⌘K / Ctrl-K)" aria-label="open command palette">⌘K</button>
 <button id="b-toggle-right" title="toggle right sidebar" aria-label="toggle right sidebar">▥</button>
 <div id="task-progress" aria-live="polite">

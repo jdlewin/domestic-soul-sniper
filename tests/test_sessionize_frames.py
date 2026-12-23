@@ -562,22 +562,26 @@ def test_http_sessionize_frames_endpoints(
         assert by_rel["IMG_0002.CR2"]["preview"]["width"] == 1616
         assert by_rel["IMG_0003.JPG"]["dt_source"] == "exif"
 
-        # the page endpoint keeps its RAF-only frame list and gains the fields
+        # the page endpoint now shares the one frame list (GSD-333): every
+        # format, same order as the backend, RAF behaviour unchanged.
         qs = urllib.parse.urlencode({"path": str(card)})
         status, body = get("/api/sessionize?" + qs)
         assert status == 200
         page = json.loads(body)
         assert page["gap_minutes"] == 90.0
         assert page["gap_hours"] == 1.5
-        assert page["count"] == 4  # RAF only: 0001 (nested), 0005, 0009, 0010
-        assert all(f["format"] == "RAF" for f in page["frames"])
-        assert all(f["frame_class"] == "raw" for f in page["frames"])
-        assert {f["relative_path"] for f in page["frames"]} == {
+        assert page["count"] == 10
+        assert [f["relative_path"] for f in page["frames"]] == CAPTURE_ORDER
+        assert {f["format"] for f in page["frames"]} == {"RAF", "CR2", "NEF", "JPG"}
+        assert {f["relative_path"] for f in page["frames"] if f["frame_class"] == "raw"} == {
             "DCIM/100FUJI/IMG_0001.RAF",
+            "IMG_0002.CR2",
+            "DCIM/100FUJI/IMG_0004.NEF",
             "IMG_0005.RAF",
             "IMG_0009.RAF",
             "IMG_0010.RAF",
         }
+        assert [p["split_index"] for p in page["proposals"]] == [3, 6]
         assert isinstance(page["gaps"], list) and page["gaps"]
         assert [g["rank"] for g in page["gaps"]] == list(range(1, len(page["gaps"]) + 1))
         assert all("dt_source" in f and "size_bytes" in f for f in page["frames"])

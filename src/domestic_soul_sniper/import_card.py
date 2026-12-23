@@ -15,6 +15,8 @@ from .session import SESSION_FILENAME, Session, load_session, make_session_dir, 
 
 
 RAF_RE = re.compile(r"\.raf$", re.IGNORECASE)
+#: Every still-frame file the sessionizer can list (GSD-333).
+STILL_RE = re.compile(r"\.(?:raf|cr2|nef|jpe?g)$", re.IGNORECASE)
 
 
 def _sha256(path: Path, chunk: int = 1024 * 1024) -> str:
@@ -212,10 +214,20 @@ def list_source_rafs(source: Path) -> list[Path]:
     return sorted(files, key=lambda p: p.name.lower())
 
 
+def list_source_stills(source: Path) -> list[Path]:
+    """Every still frame under ``source`` (RAF, CR2, NEF, JPG), any case."""
+    source = source.expanduser().resolve()
+    if not source.is_dir():
+        raise NotADirectoryError(f"Import source is not a directory: {source}")
+    files = [p for p in source.rglob("*") if p.is_file() and STILL_RE.search(p.name)]
+    return sorted(files, key=lambda p: p.name.lower())
+
+
 def build_dest_name(dt: datetime, camera: str, original_name: str) -> str:
-    stem = Path(original_name).stem
-    # keep original stem only (DSCF6123)
-    return f"{dt.strftime('%Y%m%d_%H%M%S')}_{camera}_{stem}.RAF"
+    path = Path(original_name)
+    # keep original stem only (DSCF6123) and its extension; RAF stays .RAF
+    suffix = path.suffix.upper() or ".RAF"
+    return f"{dt.strftime('%Y%m%d_%H%M%S')}_{camera}_{path.stem}{suffix}"
 
 
 def _copy_hashed(src: Path, dest: Path, chunk: int = 1024 * 1024) -> str:
@@ -269,6 +281,7 @@ def import_photos(
     prompt: bool = True,
     gps: str | None = None,
     only_basenames: list[str] | set[str] | None = None,
+    stills: bool = False,
     color_stock: str | None = None,
     progress: Callable[[int, int, str], None] | None = None,
 ) -> Session:
@@ -286,9 +299,12 @@ def import_photos(
         raise RuntimeError("exiftool is required for import")
 
     source = source.expanduser().resolve()
-    rafs = list_source_rafs(source)
+    # Stills mode (GSD-333): the sessionizer's copied path accepts every frame
+    # the page listed (RAF, CR2, NEF, JPG). The plain import stays RAF-only.
+    rafs = list_source_stills(source) if stills else list_source_rafs(source)
     if not rafs:
-        raise FileNotFoundError(f"No RAF files under {source}")
+        missing = "No still frames" if stills else "No RAF files"
+        raise FileNotFoundError(f"{missing} under {source}")
     if only_basenames:
         want = {n for n in only_basenames}
         rafs = [p for p in rafs if p.name in want]
@@ -384,6 +400,7 @@ def import_photos(
     checksums: dict[str, str] = dict(session.checksums)
     copied = 0
     skipped = 0
+    first_camera = "X-E3"
     log_lines: list[str] = []
     if offset:
         log_lines.append(
@@ -406,6 +423,8 @@ def import_photos(
             or meta.get("Model")
             or meta.get("Camera Model Name")
         )
+        if idx == 1:
+            first_camera = camera
         dest_name = build_dest_name(dt, camera, src.name)
         dest = session.raw_dir() / dest_name
 
@@ -424,10 +443,11 @@ def import_photos(
                         pass
                 continue
             # collision different content
+            suffix = dest.suffix
             stem = dest.stem
             n = 2
             while dest.exists():
-                dest = session.raw_dir() / f"{stem}_{n}.RAF"
+                dest = session.raw_dir() / f"{stem}_{n}{suffix}"
                 n += 1
             dest_name = dest.name
 
@@ -448,7 +468,7 @@ def import_photos(
         "imported_skipped": skipped,
     })
     session.stages.imported = True
-    session.camera = "X-E3"
+    session.camera = first_camera
     save_session(session)
 
     log_path = session.logs_dir() / "import.log"

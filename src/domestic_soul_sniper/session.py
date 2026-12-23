@@ -197,6 +197,10 @@ class Session:
                 (p for p in paths if p.is_file()), key=lambda p: p.name.lower()
             )
         files = sorted(self.raw_dir().glob("*.RAF")) + sorted(self.raw_dir().glob("*.raf"))
+        # Copied stills from the sessionizer's JPG path land in raw/ too (GSD-333).
+        extra_exts = (".cr2", ".CR2", ".nef", ".NEF", ".jpg", ".JPG", ".jpeg", ".JPEG")
+        for ext in extra_exts:
+            files += sorted(self.raw_dir().glob(f"*{ext}"))
         # de-dupe case
         seen: set[str] = set()
         out: list[Path] = []

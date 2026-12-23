@@ -11,6 +11,8 @@ import yaml
 
 SESSION_FILENAME = "session.yaml"
 RAW_DIR = "raw"
+# Still files a session can hold in raw/: camera RAW plus phone photos (GSD-87).
+RAW_SUFFIXES = (".RAF", ".HEIC", ".HEIF")
 PROOF_NEUTRAL_DIR = "proof/neutral"
 SELECTS_DIR = "selects"
 REJECTS_DIR = "rejects"
@@ -196,7 +198,11 @@ class Session:
             return sorted(
                 (p for p in paths if p.is_file()), key=lambda p: p.name.lower()
             )
-        files = sorted(self.raw_dir().glob("*.RAF")) + sorted(self.raw_dir().glob("*.raf"))
+        files = sorted(
+            p
+            for p in self.raw_dir().iterdir()
+            if p.is_file() and p.suffix.upper() in {s.upper() for s in RAW_SUFFIXES}
+        )
         # de-dupe case
         seen: set[str] = set()
         out: list[Path] = []

@@ -17,6 +17,53 @@ def _exiftool(cfg: UserConfig) -> str | None:
     return cfg.tools.get("exiftool") or shutil.which("exiftool")
 
 
+def _sips(cfg: UserConfig) -> str | None:
+    return cfg.tools.get("sips") or shutil.which("sips")
+
+
+def _max_dimension(sips: str, src: Path) -> int:
+    """Longest edge in pixels via ``sips -g``; 0 when it cannot be read."""
+    proc = subprocess.run(
+        [sips, "-g", "pixelWidth", "-g", "pixelHeight", str(src)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    sizes = []
+    for line in (proc.stdout or "").splitlines():
+        if ":" in line:
+            value = line.split(":", 1)[1].strip()
+            if value.isdigit():
+                sizes.append(int(value))
+    return max(sizes) if sizes else 0
+
+
+def convert_phone_photo(
+    src: Path, dest: Path, *, sips: str | None = None, long_edge: int | None = 2048
+) -> Path:
+    """HEIC/HEIF -> JPEG with the Mac's sips tool (GSD-87).
+
+    sips is the only HEIC decoder in this repo, and it only runs on macOS.
+    Raises RuntimeError with that reason when it is missing or fails.
+    """
+    exe = sips or shutil.which("sips")
+    if not exe:
+        raise RuntimeError(
+            "sips is required to decode HEIC photos and only runs on macOS; "
+            "run this step on a Mac or convert the folder to JPEG first"
+        )
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    cmd = [exe, "-s", "format", "jpeg"]
+    # sips -Z upscales small images; only pass it when the source is larger.
+    if long_edge and _max_dimension(exe, src) > long_edge:
+        cmd.extend(["-Z", str(long_edge)])
+    cmd.extend([str(src), "--out", str(dest)])
+    proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    if proc.returncode != 0 or not dest.is_file() or dest.stat().st_size == 0:
+        raise RuntimeError(f"sips failed for {src.name}: {proc.stderr or proc.stdout}")
+    return dest
+
+
 def jpeg_dimensions(path: Path) -> tuple[int, int] | None:
     """(width, height) from a JPEG's SOF marker, or None when it is not one.
 
@@ -104,7 +151,12 @@ def run_proof(
     else:
         raws = session.list_raws()
     if not raws:
-        raise FileNotFoundError(f"No RAF in {session.raw_dir()}")
+        raise FileNotFoundError(f"No photos in {session.raw_dir()}")
+
+    from .import_card import is_phone_photo
+
+    camera_files = [p for p in raws if not is_phone_photo(p)]
+    phone_files = [p for p in raws if is_phone_photo(p)]
 
     out_dir = session.proof_neutral_dir()
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -112,11 +164,20 @@ def run_proof(
     et = _exiftool(cfg)
     if progress_cb:
         progress_cb(0, len(raws), "extracting embedded proofs")
-    produced, missing = extract_previews(raws, out_dir, exiftool=et)
+    if camera_files:
+        produced, missing = extract_previews(camera_files, out_dir, exiftool=et)
+    else:
+        produced, missing = [], []
     if progress_cb:
         progress_cb(len(produced), len(raws), "extracted embedded proofs")
+    sips = _sips(cfg) if phone_files else None
+    for src in phone_files:
+        produced.append(
+            convert_phone_photo(src, out_dir / f"{src.stem}.jpg", sips=sips)
+        )
     (session.logs_dir() / "proof.log").write_text(
-        f"previews: extracted={len(produced)} missing={len(missing)} of {len(raws)}\n",
+        f"previews: extracted={len(produced) - len(phone_files)} "
+        f"phone_sips={len(phone_files)} missing={len(missing)} of {len(raws)}\n",
         encoding="utf-8",
     )
 

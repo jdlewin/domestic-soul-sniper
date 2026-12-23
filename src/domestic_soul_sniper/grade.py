@@ -115,37 +115,73 @@ def run_grade(
         targets = _targets_for_stems(session, stems)
     if not targets:
         raise FileNotFoundError(
-            f"No target RAFs (raw empty or selects matched nothing) in {session.root()}"
+            f"No target photos (raw empty or selects matched nothing) in {session.root()}"
         )
+
+    from .import_card import is_phone_photo
+
+    phone_targets = [p for p in targets if is_phone_photo(p)]
+    camera_targets = [p for p in targets if not is_phone_photo(p)]
 
     dual = session.dual_variant()
     variants = list(VARIANTS) if dual else [VARIANT_MONO]
     cli = cfg.tools.get("rawtherapee-cli")
-    produced_by_variant: dict[str, list[Path]] = {}
-    for variant in variants:
-        out_dir = session.graded_variant_dir(variant)
-        out_dir.mkdir(parents=True, exist_ok=True)
-        pp3_stack = grade_stack(session, stock, variant=variant)
-        log_name = f"grade-{variant}.log" if dual else f"grade-{stock}.log"
-        label = f"grading {variant} frames" if dual else "grading frames"
-        produced = rt.process(
-            inputs=targets,
-            output_dir=out_dir,
-            pp3_files=pp3_stack,
-            cli=cli,
-            jpeg_quality=95,
-            fast=False,
-            log_path=session.logs_dir() / log_name,
-            progress=(
-                (lambda done, total, label=label: progress_cb(done, total, label))
-                if progress_cb
-                else None
-            ),
+    produced_by_variant: dict[str, list[Path]] = {v: [] for v in variants}
+    if camera_targets:
+        for variant in variants:
+            out_dir = session.graded_variant_dir(variant)
+            out_dir.mkdir(parents=True, exist_ok=True)
+            pp3_stack = grade_stack(session, stock, variant=variant)
+            log_name = f"grade-{variant}.log" if dual else f"grade-{stock}.log"
+            label = f"grading {variant} frames" if dual else "grading frames"
+            produced = rt.process(
+                inputs=camera_targets,
+                output_dir=out_dir,
+                pp3_files=pp3_stack,
+                cli=cli,
+                jpeg_quality=95,
+                fast=False,
+                log_path=session.logs_dir() / log_name,
+                progress=(
+                    (lambda done, total, label=label: progress_cb(done, total, label))
+                    if progress_cb
+                    else None
+                ),
+            )
+            produced_by_variant[variant] = produced
+
+    # Phone photos stay colour for now (GSD-87): skip RawTherapee and sips
+    # each HEIC straight to a JPEG in the colour folder (flat folder on a
+    # legacy single-stock session).
+    phone_produced: list[Path] = []
+    if phone_targets:
+        from .proof import _sips, convert_phone_photo
+
+        phone_dir = session.graded_variant_dir(
+            VARIANT_COLOR if dual else VARIANT_MONO
         )
-        produced_by_variant[variant] = produced
+        phone_dir.mkdir(parents=True, exist_ok=True)
+        sips = _sips(cfg)
+        for src in phone_targets:
+            phone_produced.append(
+                convert_phone_photo(
+                    src, phone_dir / f"{src.stem}.jpg", sips=sips, long_edge=None
+                )
+            )
 
     session.stock = stock
-    session.counts["last_graded"] = len(produced_by_variant[VARIANT_MONO])
+    session.counts["last_graded"] = (
+        len(produced_by_variant.get(VARIANT_MONO, [])) + len(phone_produced)
+    )
+    session.counts["graded_phone"] = len(
+        {
+            p.stem
+            for v in variants
+            for p in session.graded_variant_dir(v).glob("*.jpg")
+            if p.stem
+            in {raw.stem for raw in session.list_raws() if is_phone_photo(raw)}
+        }
+    )
     if stems is None:
         session.counts["grade_targets"] = len(targets)
     # A partial regrade must not make the session look only partially graded:
@@ -183,26 +219,46 @@ def run_preview(
         raise ValueError("session has no color_stock; color preview needs a dual-variant session")
     targets = _targets_for_stems(session, stems)
 
+    from .import_card import is_phone_photo
+
+    camera_targets = [p for p in targets if not is_phone_photo(p)]
+    phone_targets = [p for p in targets if is_phone_photo(p)]
+
     pp3_stack = grade_stack(session, stock, variant=variant)
     out_dir = session.graded_variant_dir(variant)
     out_dir.mkdir(parents=True, exist_ok=True)
     dual = session.dual_variant()
     log_name = f"grade-preview-{variant}.log" if dual else "grade-preview.log"
-    produced = rt.process(
-        inputs=targets,
-        output_dir=out_dir,
-        pp3_files=pp3_stack,
-        cli=cfg.tools.get("rawtherapee-cli"),
-        jpeg_quality=85,
-        fast=True,
-        log_path=session.logs_dir() / log_name,
-        chunk_size=5,
-        progress=(
-            (lambda done, total: progress_cb(done, total, "rendering grading previews"))
-            if progress_cb
-            else None
-        ),
-    )
+    produced: list[Path] = []
+    if camera_targets:
+        produced = rt.process(
+            inputs=camera_targets,
+            output_dir=out_dir,
+            pp3_files=pp3_stack,
+            cli=cfg.tools.get("rawtherapee-cli"),
+            jpeg_quality=85,
+            fast=True,
+            log_path=session.logs_dir() / log_name,
+            chunk_size=5,
+            progress=(
+                (lambda done, total: progress_cb(done, total, "rendering grading previews"))
+                if progress_cb
+                else None
+            ),
+        )
+    if phone_targets:
+        # Phone photos stay colour: any preview writes a colour JPEG.
+        from .proof import _sips, convert_phone_photo
+
+        phone_dir = session.graded_variant_dir(VARIANT_COLOR if dual else VARIANT_MONO)
+        phone_dir.mkdir(parents=True, exist_ok=True)
+        sips = _sips(cfg)
+        phone_produced = [
+            convert_phone_photo(src, phone_dir / f"{src.stem}.jpg", sips=sips)
+            for src in phone_targets
+        ]
+        if phone_dir == out_dir:
+            produced = produced + phone_produced
     if variant == VARIANT_MONO:
         session.stock = stock
     session.stages.graded = True

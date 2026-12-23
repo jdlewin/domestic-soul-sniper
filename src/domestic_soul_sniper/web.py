@@ -107,7 +107,7 @@ PAGE = """<!doctype html>
 :root{--ds-colors-page-bg:#2e3440;--ds-colors-header-bg:#2e3440;--ds-colors-panel-bg:#3b4252;--ds-colors-sidebar-bg:#2e3440;--ds-colors-strip-bg:#252b34;--ds-colors-card-bg:#21262f;--ds-colors-thumb-bg:#3b4252;--ds-colors-thumb-empty:#343b48;--ds-colors-text:#d8dee9;--ds-colors-text-secondary:#c3cad6;--ds-colors-text-muted:#9aa5b5;--ds-colors-text-dim:#7b8698;--ds-colors-text-faint:#6e788c;--ds-colors-border:#434c5e;--ds-colors-border-strong:#4c566a;--ds-colors-divider:#3b4252;--ds-colors-field-bg:#3b4252;--ds-colors-field-border:#4c566a;--ds-colors-active-bg:#4c6885;--ds-colors-active-text:#d8dee9;--ds-colors-active-border:#81a1c1;--ds-colors-tab-active-bg:#4c6885;--ds-colors-tab-active-border:#81a1c1;--ds-colors-tab-active-text:#eceff4;--ds-colors-progress-green:#88c0d0;--ds-colors-warn-amber:#ebcb8b;--ds-colors-state-finished-bg:#3f4c38;--ds-colors-state-finished-text:#b5cc9f;--ds-colors-state-session-bg:#3b4a5e;--ds-colors-state-session-text:#a8c4e4;--ds-colors-state-needs-bg:#57492f;--ds-colors-state-needs-text:#ebcb8b;--ds-colors-state-backlog-bg:#3b4252;--ds-colors-state-backlog-text:#c3cad6;--ds-colors-keep-border:#6e8f5e;--ds-colors-keep-inset:#56704d;--ds-colors-keep-bg:#3f4c38;--ds-colors-keep-text:#b5cc9f;--ds-colors-reject-border:#ac5a63;--ds-colors-reject-bg:#4e3439;--ds-colors-reject-text:#e3a6ad;--ds-colors-selected-outline:#81a1c1;--ds-colors-corrected-bg:#2e3a33;--ds-colors-marker-cut:#ebcb8b}
 body{font-family:system-ui,sans-serif;background:#2e3440;color:#d8dee9;margin:0}
 #layout{display:flex;min-height:100vh;background:#2e3440}
-#sidebar{width:250px;flex:0 0 250px;background:#2e3440;border-right:1px solid #4c566a;transition:width .18s,flex-basis .18s;overflow:hidden}
+#sidebar{width:250px;flex:0 0 250px;background:#2e3440;border-right:1px solid #4c566a;transition:width .18s,flex-basis .18s;overflow-y:auto;overflow-x:hidden;position:sticky;top:0;align-self:flex-start;height:100vh}
 #sidebar.collapsed{width:0;flex-basis:0;border:0}
 #sidebar-inner{width:250px;padding:6px 12px 12px;box-sizing:border-box}
 #sidebar-inner input{max-width:100%;box-sizing:border-box}
@@ -494,6 +494,8 @@ input{background:#3b4252;color:#d8dee9;border:1px solid #4c566a;border-radius:6p
 <div class="sz-sub">Split the visible frames into named shoots.</div>
 <div id="sz-selinfo">click a photo, shift-click to select a range</div>
 <div id="sz-folder"></div>
+<button id="sz-use-selected" title="add the shots selected in the center pane to a session">sessionize selected shots</button>
+<div class="sz-sub">Select shots in the center pane first — shift-click a range in a month tab, or [x] shots in a shoot — then load them here.</div>
 <div class="rail-divider"></div>
 <div class="sz-label">mode</div>
 <button id="sz-mode-copied" class="sz-mode active" data-mode="copied">copied — new shoot</button>
@@ -752,6 +754,7 @@ function updateGradeSelection(){
   document.getElementById('b-grade').textContent=MODE==='grading'?(n?`grade ${n} selected`:'grade all'):'grade';
   document.getElementById('b-grade').title=n?`render full-quality grades for the ${n} selected frames`:'render full-quality grades for every picked and undecided frame';
   document.getElementById('b-preview').textContent=MODE==='grading'?(n?`refresh ${n} selected`:'refresh all previews'):'refresh previews';
+  updateSzUseSelected();
 }
 function toggleGradeSelection(n,range=false){
   if(!ITEMS[n])return;
@@ -845,7 +848,7 @@ async function run(op){
   }catch(e){setProgress('start failed: '+e.message);btns.forEach(b=>b.disabled=false);}
 }
 document.getElementById('b-grade').onclick=()=>run('grade');
-document.getElementById('b-create-shoot').onclick=async()=>{
+async function createShootFromSelected(){
   const stems=selectedStems();
   if(!stems.length){setProgress('Select photos with [x] first');return;}
   const name=prompt('Name this shoot (for example: reception):');
@@ -857,7 +860,8 @@ document.getElementById('b-create-shoot').onclick=async()=>{
     selectSession(result.path);GRADE_SELECTED.clear();PREVIEW_STEMS.clear();
     setProgress(`created shoot ${result.name} (${result.count} photos)`,1,1);
   }catch(e){setProgress('create shoot failed: '+e.message);}
-};
+}
+document.getElementById('b-create-shoot').onclick=createShootFromSelected;
 document.getElementById('b-export').onclick=()=>run('export');
 document.getElementById('variant').onchange=e=>{VARIANT=e.target.value;IMAGE_VERSION++;load();};
 document.getElementById('b-meta').onclick=()=>run('meta');
@@ -1744,6 +1748,25 @@ function renderSz(){
   const footer=document.getElementById('sz-footer');
   if(footer)footer.textContent=SZ.frames.length?`${SZ.frames.length} frames · ${szRanges().length} ranges — rename each range, then confirm.`:'';
   document.querySelectorAll('#sessionize-panel .sz-mode').forEach(b=>b.classList.toggle('active',b.dataset.mode===SZ.mode));
+  updateSzUseSelected();
+}
+function updateSzUseSelected(){
+  const b=document.getElementById('sz-use-selected');if(!b)return;
+  const tab=activeTab();
+  if(tab&&tab.kind==='session'){
+    b.textContent=GRADE_SELECTED.size?`create session from ${GRADE_SELECTED.size} selected shots`:'create session from selected shots';
+    return;
+  }
+  b.textContent=LIB_SELECTED.size?`sessionize ${LIB_SELECTED.size} selected shots`:'sessionize selected shots';
+}
+async function szUseSelected(){
+  const tab=activeTab();
+  if(tab&&tab.kind==='session'){
+    if(GRADE_SELECTED.size){await createShootFromSelected();return;}
+    szStatus('select shots with [x] in the shoot, then use this button again');return;
+  }
+  if(MODE==='library'){await runSessionizeVisible();return;}
+  szStatus('open a month tab, select frames, then sessionize them here');
 }
 async function szLoad(parent,selectedPaths){
   SZ.parent=parent;
@@ -1932,6 +1955,7 @@ document.getElementById('lib-hide-session').onchange=e=>{
   if(PALETTE_OPEN)renderPalette();
 };
 document.querySelectorAll('#sessionize-panel .sz-mode').forEach(b=>b.onclick=()=>{SZ.mode=b.dataset.mode;renderSz();});
+document.getElementById('sz-use-selected').onclick=szUseSelected;
 document.getElementById('b-split-before').onclick=()=>{
   if(SZ.anchor===null||SZ.selStart<=0||!SZ.frames.length)return;
   SZ.cuts.add(SZ.selStart);renderSz();

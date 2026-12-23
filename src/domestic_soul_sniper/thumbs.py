@@ -248,6 +248,51 @@ def _resize_jpeg(cfg: UserConfig, src: Path, dest: Path, edge: int) -> bool:
     return False
 
 
+def _ffmpeg_decode(cfg: UserConfig, src: Path, work: Path) -> tuple[Path | None, str | None]:
+    """Decode a HEIC still to a full-size JPEG with ffmpeg.
+
+    ImageMagick on Linux often ships without an HEIC delegate, so HEIC
+    originals cannot go through ``_resize_jpeg`` directly. ffmpeg decodes
+    the HEIF grid to one frame (the tiles are exposed as separate streams,
+    so no filters — a plain first-frame decode composes the grid); the
+    caller then resizes the JPEG with the usual resizer. Returns
+    ``(None, None)`` when ffmpeg is missing or the decode fails, so the
+    caller can fall back to the resizer (e.g. macOS ``sips``).
+    """
+    exe = (cfg.tools or {}).get("ffmpeg") or shutil.which("ffmpeg")
+    if not exe:
+        return None, None
+    dest = work / "heic-decoded.jpg"
+    cmd = [
+        exe,
+        "-y",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-i",
+        str(src),
+        "-frames:v",
+        "1",
+        "-q:v",
+        "2",
+        str(dest),
+    ]
+    try:
+        proc = subprocess.run(
+            cmd, capture_output=True, timeout=RESIZE_TIMEOUT, check=False
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None, None
+    if (
+        proc.returncode == 0
+        and dest.is_file()
+        and dest.stat().st_size > 0
+        and dest.read_bytes()[:2] == JPEG_MAGIC
+    ):
+        return dest, "ffmpeg-heic"
+    return None, None
+
+
 def placeholder_svg(filename: str, reason: str = "") -> bytes:
     """Grey tile that names the frame; shown when no image can be made."""
     name = str(filename or "frame")
@@ -390,10 +435,17 @@ def _make_thumb(
                     source, rel, "no_preview", "no PreviewImage/JpgFromRaw", filename=filename, size_bytes=size_bytes
                 )
             method = "embedded-preview"
+        elif frame_class == "heic":
+            decoded, tag = _ffmpeg_decode(cfg, src, work)
+            if decoded is not None:
+                preview = decoded
+                method = "ffmpeg-heic"
+            else:
+                preview = src
         else:
             preview = src
 
-        dims = proof.jpeg_dimensions(preview) if method == "embedded-preview" or frame_class == "jpeg" else None
+        dims = proof.jpeg_dimensions(preview) if method in ("embedded-preview", "ffmpeg-heic") or frame_class == "jpeg" else None
         width = int(dims[0]) if dims else None
         height = int(dims[1]) if dims else None
         if dims and max(dims) < MIN_SOURCE_EDGE:

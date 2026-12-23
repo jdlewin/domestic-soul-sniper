@@ -61,7 +61,18 @@ def _normalize_color(value: str) -> str:
 def _design_colors() -> dict[str, str]:
     body = re.search(r"export colors = tokens \{(.*?)^\}", COLORS_ELY.read_text(), re.DOTALL | re.MULTILINE).group(1)
     body = re.sub(r"//[^\n]*", "", body)
-    return dict(re.findall(r"^\s*([\w-]+)\s*:\s*(.*?)\s*,?\s*$", body, re.MULTILINE))
+    raw = dict(re.findall(r"^\s*([\w-]+)\s*:\s*(.*?)\s*,?\s*$", body, re.MULTILINE))
+    # Newer designs add semantic aliases such as ``background-primary: page-bg``;
+    # resolve them to the colour token they point at.
+    resolved: dict[str, str] = {}
+    for name in raw:
+        value = raw[name]
+        seen: set[str] = set()
+        while value in raw and value not in seen:
+            seen.add(value)
+            value = raw[value]
+        resolved[name] = value
+    return resolved
 
 
 def _page_tokens() -> dict[str, str]:

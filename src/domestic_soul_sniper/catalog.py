@@ -957,6 +957,119 @@ def catalog_months_by_date(
         conn.close()
 
 
+def catalog_day_counts(
+    path: str | Path | None = None,
+    *,
+    source: str | None = None,
+) -> dict[str, Any]:
+    """Files per calendar month-day (MM-DD) across every year (GSD-329).
+
+    Uses the same best-available resolved date as ``catalog_months_by_date``
+    so the calendar dots and the On This Day summary take one fetch instead
+    of 31 On This Day calls.  Each entry carries the file count and the
+    earliest / latest capture year for that day.
+    """
+    db_path = Path(path).expanduser() if path is not None else default_catalog_path()
+    _, version, _ = _inspect(db_path)
+    if version is None:
+        return {
+            "path": str(db_path),
+            "initialized": False,
+            "schema_version": None,
+            "source": source,
+            "days": {},
+            "earliest_year": None,
+            "latest_year": None,
+        }
+
+    conn = connect(db_path)
+    try:
+        sub, params = _resolved_rows_cte("WHERE is_stub = 0", [])
+        clauses = ["substr(resolved_dt, 6, 5) <> ''"]
+        qparams = list(params)
+        if source is not None:
+            clauses.append("source = ?")
+            qparams.append(source)
+        where = "WHERE " + " AND ".join(clauses)
+        days: dict[str, dict[str, int]] = {}
+        for row in conn.execute(
+            f"""
+            SELECT substr(resolved_dt, 6, 5) AS month_day,
+                COUNT(*) AS files,
+                MIN(CAST(substr(resolved_dt, 1, 4) AS INTEGER)) AS first_year,
+                MAX(CAST(substr(resolved_dt, 1, 4) AS INTEGER)) AS last_year
+            FROM ({sub}) {where}
+            GROUP BY month_day
+            ORDER BY month_day
+            """,
+            qparams,
+        ):
+            days[str(row["month_day"])] = {
+                "files": int(row["files"]),
+                "first": int(row["first_year"]),
+                "last": int(row["last_year"]),
+            }
+        years = [
+            year
+            for day in days.values()
+            for year in (day["first"], day["last"])
+        ]
+        payload: dict[str, Any] = {
+            "path": str(db_path),
+            "initialized": True,
+            "schema_version": version,
+            "source": source,
+            "days": days,
+            "earliest_year": min(years) if years else None,
+            "latest_year": max(years) if years else None,
+        }
+        # The plan called for a simple day -> counts map; keep the day keys
+        # at the top level too so either shape works for callers.
+        for month_day, counts in days.items():
+            payload[month_day] = counts
+        return payload
+    finally:
+        conn.close()
+
+
+def catalog_source_roots(
+    path: str | Path | None = None,
+) -> dict[str, str]:
+    """Latest scanned root path per source (from scan_chunks / scan_runs).
+
+    Feeds the library chrome so sessionize panel can resolve a visible
+    library folder to the absolute parent folder the sessionizer expects.
+    """
+    db_path = Path(path).expanduser() if path is not None else default_catalog_path()
+    _, version, _ = _inspect(db_path)
+    if version is None:
+        return {}
+    conn = connect(db_path)
+    try:
+        roots: dict[str, str] = {}
+        rows = conn.execute(
+            """
+            SELECT source, root_path FROM scan_runs
+            WHERE root_path IS NOT NULL AND root_path <> ''
+            ORDER BY id
+            """
+        ).fetchall()
+        for row in rows:
+            roots[str(row["source"])] = str(row["root_path"])
+        chunk_rows = conn.execute(
+            """
+            SELECT source, root_path FROM scan_chunks
+            WHERE root_path IS NOT NULL AND root_path <> ''
+            ORDER BY id
+            """
+        ).fetchall()
+        for row in chunk_rows:
+            roots[str(row["source"])] = str(row["root_path"])
+        return roots
+    finally:
+        conn.close()
+
+
 def normalize_month_day(month_day: str) -> str:
     """Validate and zero-pad a calendar day given as ``MM-DD``."""
     import re as _re

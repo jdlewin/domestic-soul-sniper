@@ -69,6 +69,8 @@ jobs:
         run: |
           elyx render design/elyx/sessionize-strip.elyx --ref sessionizeStrip --no-system-fonts --max-size 2000 -o design/elyx/build/sessionize-strip.png
           elyx render design/elyx/sessionize-strip.elyx --no-system-fonts --max-size 2000 -o design/elyx/build/sessionize-strip-board.png
+          elyx render design/elyx/screens/library.elyx --no-system-fonts --max-size 2000 -o design/elyx/build/library.png
+          elyx render design/elyx/screens/cull-proofs.elyx --no-system-fonts --max-size 2000 -o design/elyx/build/cull-proofs.png
 
       - name: Upload exports and renders
         uses: actions/upload-artifact@v4

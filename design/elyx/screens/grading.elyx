@@ -5,63 +5,24 @@ import "components/controls.elyx" as ctl
 grading = frame {
   doc: "Cull UI grading mode: film stock + tune sliders over the graded filmstrip (mono Acros + color variants).",
   meta: {code: "src/domestic_soul_sniper/web.py#PAGE"},
-  width: 1360px,
-  layout: {stack: {}},
+  width: 1723px,
+  layout: {stack: {align-items: .stretch}},
   fill: tok.colors.page-bg,
-  children: [sidebar, mainCol],
+  children: [ribbonRail, vDiv1, sidebar, vDiv2, mainCol, vDiv3, rightSidebar],
 
   sidebar = frame {
     width: 250px,
     layout: {stack: {direction: .column, item-gap: 4px}},
     fill: tok.colors.sidebar-bg,
-    padding: 12px,
-    children: [sideSearch, shootList],
+    padding: [6px, 12px, 12px],
+    children: [sideSearch, sideRule, treeGroup],
 
     sideSearch = frame : ctl.textField {
       width: 100%,
+      height: 29px,
 
       fieldText {
-        contents: "search shoots"
-      }
-    }
-
-    shootList = frame {
-      width: 100%,
-      layout: {stack: {direction: .column, item-gap: 4px}},
-      children: [shoot0, shoot1, shoot2, shoot3, shoot4],
-
-      shoot0 = frame : ctl.button {
-        border[0].color: tok.colors.active-border,
-        fill[0].color: tok.colors.active-bg,
-
-        btnLabel {
-          fill[0].color: tok.colors.active-text,
-          contents: "2026-12-09-koland-boys"
-        }
-      }
-
-      shoot1 = frame : ctl.button {
-        btnLabel {
-          contents: "2026-12-06-shoot-1206"
-        }
-      }
-
-      shoot2 = frame : ctl.button {
-        btnLabel {
-          contents: "2026-10-31-676-fuji"
-        }
-      }
-
-      shoot3 = frame : ctl.button {
-        btnLabel {
-          contents: "2026-10-31-color-stock-test"
-        }
-      }
-
-      shoot4 = frame : ctl.button {
-        btnLabel {
-          contents: "2025-11-28-downtown-walk"
-        }
+        contents: "search catalog"
       }
     }
   }
@@ -69,501 +30,578 @@ grading = frame {
   mainCol = frame {
     width: 1110px,
     layout: {stack: {direction: .column}},
-    children: [topbar, panel, content],
+    children: [topbar, content],
 
     topbar = frame {
       width: 100%,
-      layout: {stack: {align-items: .center, item-gap: 12px}},
+      layout: {
+        stack: {
+          justify-content: .space-between,
+          align-items: .center,
+          item-gap: 12px
+        }
+      },
       fill: tok.colors.header-bg,
-      padding: [10px, 16px],
-      children: [titleText, modeNav],
-
-      titleText = text {
-        fill: tok.colors.text,
-        contents: "domestic-soul-sniper",
-        font-size: 15
-      }
-
-      modeNav = frame {
-        layout: {stack: {item-gap: 6px}},
-        children: [tabProofs, tabGrading, tabExport, tabLibrary, tabOtd],
-
-        tabProofs = frame : ctl.modeTab {
-          tabLabel {
-            contents: "proofs"
-          }
-        }
-
-        tabGrading = frame : ctl.modeTab {
-          border[0].color: tok.colors.tab-active-border,
-          fill[0].color: tok.colors.tab-active-bg,
-
-          tabLabel {
-            fill[0].color: tok.colors.tab-active-text,
-            contents: "grading"
-          }
-        }
-
-        tabExport = frame : ctl.modeTab {
-          tabLabel {
-            contents: "export"
-          }
-        }
-
-        tabLibrary = frame : ctl.modeTab {
-          tabLabel {
-            contents: "library"
-          }
-        }
-
-        tabOtd = frame : ctl.modeTab {
-          tabLabel {
-            contents: "on this day"
-          }
-        }
-      }
-    }
-
-    panel = frame {
-      width: 100%,
-      layout: {stack: {align-items: .center, item-gap: 12px}},
-      fill: tok.colors.panel-bg,
-      padding: [12px, 16px],
-      children: [
-        stockLabel,
-        stockField,
-        tuneLabel,
-        slExposure,
-        slContrast,
-        slShadows,
-        btnRefresh,
-        btnGradeAll,
-        btnResetTune
-      ],
-
-      stockLabel = text {
-        fill: tok.colors.text-secondary,
-        contents: "film stock",
-        font-size: 12
-      }
-
-      stockField = frame : ctl.textField {
-        width: 140px,
-
-        fieldText {
-          contents: "acros"
-        }
-      }
-
-      tuneLabel = text {
-        fill: tok.colors.text-secondary,
-        contents: "grade tune:",
-        font-size: 12
-      }
-
-      slExposure = frame : ctl.sliderRow {
-        sliderName {
-          contents: "exposure"
-        }
-
-        sliderValue {
-          contents: "0.0"
-        }
-      }
-
-      slContrast = frame : ctl.sliderRow {
-        sliderName {
-          contents: "contrast"
-        }
-
-        sliderValue {
-          contents: "12"
-        }
-      }
-
-      slShadows = frame : ctl.sliderRow {
-        sliderName {
-          contents: "shadows"
-        }
-
-        sliderValue {
-          contents: "8"
-        }
-      }
-
-      btnRefresh = frame : ctl.button {
-        btnLabel {
-          contents: "refresh previews"
-        }
-      }
-
-      btnGradeAll = frame : ctl.button {
-        btnLabel {
-          contents: "grade all"
-        }
-      }
-
-      btnResetTune = frame : ctl.button {
-        btnLabel {
-          contents: "reset"
-        }
-      }
+      padding: [4px, 16px],
+      children: [btnToggleLeft, tabBar, btnToggleRight]
     }
 
     content = frame {
       width: 100%,
-      layout: {stack: {direction: .column, item-gap: 12px}},
+      layout: {stack: {direction: .column, item-gap: 16px}},
       padding: [12px, 16px],
-      children: [row1, row2],
+      children: [strip1, strip2]
+    }
+  }
 
-      row1 = frame {
-        width: 100%,
-        layout: {stack: {item-gap: 12px}},
-        children: [card11, card12, card13, card14],
+  ribbonRail = frame : ctl.ribbonRail {
+    railGrading {
+      fill[0].color: tok.colors.field-bg,
 
-        card11 = frame {
-          width: 200px,
-          layout: {stack: {direction: .column}},
-          fill: tok.colors.card-bg,
-          border: tok.colors.border,
-          corner-radius: 8px,
-          overflow: .clip,
-          children: [badges11, thumb11, fname11, fsub11],
+      railGradingIcon {
+        fill[0].color: tok.colors.active-text
+      }
+    }
+  }
 
-          badges11 = frame {
-            width: 100%,
-            layout: {stack: {}},
-            padding: [6px, 8px],
-            children: state11,
+  vDiv1 = frame {
+    width: 1px,
+    fill: tok.colors.border-strong
+  }
 
-            state11 = frame : ctl.badge {
-              fill[0].color: tok.colors.state-finished-bg,
+  vDiv2 = frame {
+    width: 1px,
+    fill: tok.colors.border-strong
+  }
 
-              badgeText {
-                fill[0].color: tok.colors.state-finished-text,
-                contents: "finished"
-              }
+  vDiv3 = frame {
+    width: 1px,
+    fill: tok.colors.border-strong
+  }
+
+  rightSidebar = frame {
+    width: 300px,
+    layout: {stack: {direction: .column, item-gap: 8px}},
+    fill: tok.colors.sidebar-bg,
+    padding: 12px,
+    children: [paneIcons, calCard, otdCaption, divider0, gradePanel],
+
+    calCard = frame : ctl.calendarCard {}
+
+    otdCaption = text {
+      width: 100%,
+      fill: tok.colors.text-dim,
+      contents: "On this day — Dec 22 across all years · 8 frames (2003–2025)",
+      font-size: 11
+    }
+
+    divider0 = shape {
+      width: 100%,
+      height: 1px,
+      fill: tok.colors.border-strong,
+      type: .rect
+    }
+  }
+
+  sideRule = shape {
+    width: 100%,
+    height: 1px,
+    fill: tok.colors.border-strong,
+    type: .rect
+  }
+
+  treeGroup = frame : ctl.decadeTree {
+    width: 100%
+  }
+
+  btnToggleLeft = frame : ctl.panelToggleLeft {}
+
+  btnToggleRight = frame : ctl.panelToggleRight {}
+
+  tabBar = frame : ctl.shootTabBar {
+    width: 986px
+  }
+
+  strip1 = frame {
+    width: 1076px,
+    layout: {stack: {direction: .column, item-gap: 8px}},
+    fill: tok.colors.strip-bg,
+    corner-radius: 4px,
+    padding: [10px, 12px],
+    children: [topEdge1, framesRow1, bottomEdge1],
+
+    topEdge1 = frame : ctl.filmTopEdge {
+      width: 1052px,
+
+      edgePrint {
+        contents: "2026-12-09 · ACROS · SAFETY FILM · 2026-12-09 · ACROS · SAFETY FILM"
+      }
+
+      edgeRoll {
+        contents: "R01"
+      }
+    }
+
+    framesRow1 = frame {
+      width: 100%,
+      layout: {stack: {item-gap: 12px}},
+      children: [card11, card12, card13, card14],
+
+      card11 = frame {
+        width: 254px,
+        layout: {stack: {direction: .column}},
+        fill: tok.colors.card-bg,
+        border: tok.colors.border,
+        corner-radius: 3px,
+        overflow: .clip,
+        children: thumb11,
+
+        thumb11 = frame {
+          width: 100%,
+          height: 150px,
+          fill: tok.colors.thumb-bg,
+          children: state11,
+
+          state11 = frame : ctl.badge {
+            left: 8px,
+            top: 8px,
+            fill[0].color: tok.colors.state-finished-bg,
+
+            badgeText {
+              fill[0].color: tok.colors.state-finished-text,
+              contents: "finished"
             }
-          }
-
-          thumb11 = frame {
-            width: 100%,
-            height: 150px,
-            fill: tok.colors.thumb-bg
-          }
-
-          fname11 = text {
-            fill: tok.colors.text,
-            contents: "DSCF5807.jpg",
-            font-size: 11
-          }
-
-          fsub11 = text {
-            fill: tok.colors.text-dim,
-            contents: "graded · mono + color",
-            font-size: 10
-          }
-        }
-
-        card12 = frame {
-          width: 200px,
-          layout: {stack: {direction: .column}},
-          fill: tok.colors.card-bg,
-          border: tok.colors.border,
-          corner-radius: 8px,
-          overflow: .clip,
-          children: [badges12, thumb12, fname12, fsub12],
-
-          badges12 = frame {
-            width: 100%,
-            layout: {stack: {}},
-            padding: [6px, 8px],
-            children: state12,
-
-            state12 = frame : ctl.badge {
-              fill[0].color: tok.colors.state-finished-bg,
-
-              badgeText {
-                fill[0].color: tok.colors.state-finished-text,
-                contents: "finished"
-              }
-            }
-          }
-
-          thumb12 = frame {
-            width: 100%,
-            height: 150px,
-            fill: tok.colors.thumb-bg
-          }
-
-          fname12 = text {
-            fill: tok.colors.text,
-            contents: "DSCF5808.jpg",
-            font-size: 11
-          }
-
-          fsub12 = text {
-            fill: tok.colors.text-dim,
-            contents: "graded · mono + color",
-            font-size: 10
-          }
-        }
-
-        card13 = frame {
-          width: 200px,
-          layout: {stack: {direction: .column}},
-          fill: tok.colors.card-bg,
-          border: tok.colors.border,
-          corner-radius: 8px,
-          overflow: .clip,
-          children: [badges13, thumb13, fname13, fsub13],
-
-          badges13 = frame {
-            width: 100%,
-            layout: {stack: {}},
-            padding: [6px, 8px],
-            children: state13,
-
-            state13 = frame : ctl.badge {
-              fill[0].color: tok.colors.state-needs-bg,
-
-              badgeText {
-                fill[0].color: tok.colors.state-needs-text,
-                contents: "needs_date_fix"
-              }
-            }
-          }
-
-          thumb13 = frame {
-            width: 100%,
-            height: 150px,
-            fill: tok.colors.thumb-bg
-          }
-
-          fname13 = text {
-            fill: tok.colors.text,
-            contents: "DSCF5810.jpg",
-            font-size: 11
-          }
-
-          fsub13 = text {
-            fill: tok.colors.text-dim,
-            contents: "needs date fix",
-            font-size: 10
-          }
-        }
-
-        card14 = frame {
-          width: 200px,
-          layout: {stack: {direction: .column}},
-          fill: tok.colors.card-bg,
-          border: tok.colors.border,
-          corner-radius: 8px,
-          overflow: .clip,
-          children: [badges14, thumb14, fname14, fsub14],
-
-          badges14 = frame {
-            width: 100%,
-            layout: {stack: {}},
-            padding: [6px, 8px],
-            children: state14,
-
-            state14 = frame : ctl.badge {
-              fill[0].color: tok.colors.state-finished-bg,
-
-              badgeText {
-                fill[0].color: tok.colors.state-finished-text,
-                contents: "finished"
-              }
-            }
-          }
-
-          thumb14 = frame {
-            width: 100%,
-            height: 150px,
-            fill: tok.colors.thumb-bg
-          }
-
-          fname14 = text {
-            fill: tok.colors.text,
-            contents: "DSCF5812.jpg",
-            font-size: 11
-          }
-
-          fsub14 = text {
-            fill: tok.colors.text-dim,
-            contents: "graded · mono + color",
-            font-size: 10
           }
         }
       }
 
-      row2 = frame {
-        width: 100%,
-        layout: {stack: {item-gap: 12px}},
-        children: [card15, card16, card17, card18],
+      card12 = frame {
+        width: 254px,
+        layout: {stack: {direction: .column}},
+        fill: tok.colors.card-bg,
+        border: tok.colors.border,
+        corner-radius: 3px,
+        overflow: .clip,
+        children: thumb12,
 
-        card15 = frame {
-          width: 200px,
-          layout: {stack: {direction: .column}},
-          fill: tok.colors.card-bg,
-          border: tok.colors.border,
-          corner-radius: 8px,
-          overflow: .clip,
-          children: [badges15, thumb15, fname15, fsub15],
+        thumb12 = frame {
+          width: 100%,
+          height: 150px,
+          fill: tok.colors.thumb-bg,
+          children: state12,
 
-          badges15 = frame {
-            width: 100%,
-            layout: {stack: {}},
-            padding: [6px, 8px],
-            children: state15,
+          state12 = frame : ctl.badge {
+            left: 8px,
+            top: 8px,
+            fill[0].color: tok.colors.state-finished-bg,
 
-            state15 = frame : ctl.badge {}
-          }
-
-          thumb15 = frame {
-            width: 100%,
-            height: 150px,
-            fill: tok.colors.thumb-bg
-          }
-
-          fname15 = text {
-            fill: tok.colors.text,
-            contents: "DSCF5811.jpg",
-            font-size: 11
-          }
-
-          fsub15 = text {
-            fill: tok.colors.text-dim,
-            contents: "undecided",
-            font-size: 10
-          }
-        }
-
-        card16 = frame {
-          width: 200px,
-          layout: {stack: {direction: .column}},
-          fill: tok.colors.card-bg,
-          border: tok.colors.border,
-          corner-radius: 8px,
-          overflow: .clip,
-          children: [badges16, thumb16, fname16, fsub16],
-
-          badges16 = frame {
-            width: 100%,
-            layout: {stack: {}},
-            padding: [6px, 8px],
-            children: state16,
-
-            state16 = frame : ctl.badge {
-              fill[0].color: tok.colors.state-finished-bg,
-
-              badgeText {
-                fill[0].color: tok.colors.state-finished-text,
-                contents: "finished"
-              }
+            badgeText {
+              fill[0].color: tok.colors.state-finished-text,
+              contents: "finished"
             }
           }
-
-          thumb16 = frame {
-            width: 100%,
-            height: 150px,
-            fill: tok.colors.thumb-bg
-          }
-
-          fname16 = text {
-            fill: tok.colors.text,
-            contents: "DSCF5814.jpg",
-            font-size: 11
-          }
-
-          fsub16 = text {
-            fill: tok.colors.text-dim,
-            contents: "graded · mono + color",
-            font-size: 10
-          }
         }
+      }
 
-        card17 = frame {
-          width: 200px,
-          layout: {stack: {direction: .column}},
-          fill: tok.colors.card-bg,
-          border: tok.colors.border,
-          corner-radius: 8px,
-          overflow: .clip,
-          children: [badges17, thumb17, fname17, fsub17],
+      card13 = frame {
+        width: 254px,
+        layout: {stack: {direction: .column}},
+        fill: tok.colors.card-bg,
+        border: tok.colors.border,
+        corner-radius: 3px,
+        overflow: .clip,
+        children: thumb13,
 
-          badges17 = frame {
-            width: 100%,
-            layout: {stack: {}},
-            padding: [6px, 8px],
-            children: state17,
+        thumb13 = frame {
+          width: 100%,
+          height: 150px,
+          fill: tok.colors.thumb-bg,
+          children: state13,
 
-            state17 = frame : ctl.badge {}
-          }
+          state13 = frame : ctl.badge {
+            left: 8px,
+            top: 8px,
+            fill[0].color: tok.colors.state-needs-bg,
 
-          thumb17 = frame {
-            width: 100%,
-            height: 150px,
-            fill: tok.colors.thumb-bg
-          }
-
-          fname17 = text {
-            fill: tok.colors.text,
-            contents: "DSCF5815.jpg",
-            font-size: 11
-          }
-
-          fsub17 = text {
-            fill: tok.colors.text-dim,
-            contents: "undecided",
-            font-size: 10
-          }
-        }
-
-        card18 = frame {
-          width: 200px,
-          layout: {stack: {direction: .column}},
-          fill: tok.colors.card-bg,
-          border: tok.colors.border,
-          corner-radius: 8px,
-          overflow: .clip,
-          children: [badges18, thumb18, fname18, fsub18],
-
-          badges18 = frame {
-            width: 100%,
-            layout: {stack: {}},
-            padding: [6px, 8px],
-            children: state18,
-
-            state18 = frame : ctl.badge {
-              fill[0].color: tok.colors.state-finished-bg,
-
-              badgeText {
-                fill[0].color: tok.colors.state-finished-text,
-                contents: "finished"
-              }
+            badgeText {
+              fill[0].color: tok.colors.state-needs-text,
+              contents: "needs_date_fix"
             }
           }
+        }
+      }
 
-          thumb18 = frame {
-            width: 100%,
-            height: 150px,
-            fill: tok.colors.thumb-bg
-          }
+      card14 = frame {
+        width: 254px,
+        layout: {stack: {direction: .column}},
+        fill: tok.colors.card-bg,
+        border: tok.colors.border,
+        corner-radius: 3px,
+        overflow: .clip,
+        children: thumb14,
 
-          fname18 = text {
-            fill: tok.colors.text,
-            contents: "DSCF5816.jpg",
-            font-size: 11
-          }
+        thumb14 = frame {
+          width: 100%,
+          height: 150px,
+          fill: tok.colors.thumb-bg,
+          children: state14,
 
-          fsub18 = text {
-            fill: tok.colors.text-dim,
-            contents: "graded · mono + color",
-            font-size: 10
+          state14 = frame : ctl.badge {
+            left: 8px,
+            top: 8px,
+            fill[0].color: tok.colors.state-finished-bg,
+
+            badgeText {
+              fill[0].color: tok.colors.state-finished-text,
+              contents: "finished"
+            }
           }
         }
+      }
+    }
+
+    bottomEdge1 = frame {
+      width: 100%,
+      layout: {stack: {item-gap: 12px}},
+      children: [cell11, cell12, cell13, cell14],
+
+      cell11 = frame : ctl.filmBottomCell {
+        width: 254px,
+
+        edgeNo {
+          contents: "001"
+        }
+
+        edgeTime {
+          contents: "17:20:00-05:00"
+        }
+      }
+
+      cell12 = frame : ctl.filmBottomCell {
+        width: 254px,
+
+        edgeNo {
+          contents: "002"
+        }
+
+        edgeTime {
+          contents: "17:26:00-05:00"
+        }
+      }
+
+      cell13 = frame : ctl.filmBottomCell {
+        width: 254px,
+
+        edgeNo {
+          contents: "003"
+        }
+
+        edgeTime {
+          contents: "17:44:00-05:00"
+        }
+      }
+
+      cell14 = frame : ctl.filmBottomCell {
+        width: 254px,
+
+        edgeNo {
+          contents: "004"
+        }
+
+        edgeTime {
+          contents: "18:09:00-05:00"
+        }
+      }
+    }
+  }
+
+  strip2 = frame {
+    width: 1076px,
+    layout: {stack: {direction: .column, item-gap: 8px}},
+    fill: tok.colors.strip-bg,
+    corner-radius: 4px,
+    padding: [10px, 12px],
+    children: [topEdge2, framesRow2, bottomEdge2],
+
+    topEdge2 = frame : ctl.filmTopEdge {
+      width: 1052px,
+
+      edgePrint {
+        contents: "2026-12-09 · ACROS · SAFETY FILM · 2026-12-09 · ACROS · SAFETY FILM"
+      }
+
+      edgeRoll {
+        contents: "R02"
+      }
+    }
+
+    framesRow2 = frame {
+      width: 100%,
+      layout: {stack: {item-gap: 12px}},
+      children: [card15, card16, card17, card18],
+
+      card15 = frame {
+        width: 254px,
+        layout: {stack: {direction: .column}},
+        fill: tok.colors.card-bg,
+        border: tok.colors.border,
+        corner-radius: 3px,
+        overflow: .clip,
+        children: thumb15,
+
+        thumb15 = frame {
+          width: 100%,
+          height: 150px,
+          fill: tok.colors.thumb-bg,
+          children: state15,
+
+          state15 = frame : ctl.badge {
+            left: 8px,
+            top: 8px
+          }
+        }
+      }
+
+      card16 = frame {
+        width: 254px,
+        layout: {stack: {direction: .column}},
+        fill: tok.colors.card-bg,
+        border: tok.colors.border,
+        corner-radius: 3px,
+        overflow: .clip,
+        children: thumb16,
+
+        thumb16 = frame {
+          width: 100%,
+          height: 150px,
+          fill: tok.colors.thumb-bg,
+          children: state16,
+
+          state16 = frame : ctl.badge {
+            left: 8px,
+            top: 8px,
+            fill[0].color: tok.colors.state-finished-bg,
+
+            badgeText {
+              fill[0].color: tok.colors.state-finished-text,
+              contents: "finished"
+            }
+          }
+        }
+      }
+
+      card17 = frame {
+        width: 254px,
+        layout: {stack: {direction: .column}},
+        fill: tok.colors.card-bg,
+        border: tok.colors.border,
+        corner-radius: 3px,
+        overflow: .clip,
+        children: thumb17,
+
+        thumb17 = frame {
+          width: 100%,
+          height: 150px,
+          fill: tok.colors.thumb-bg,
+          children: state17,
+
+          state17 = frame : ctl.badge {
+            left: 8px,
+            top: 8px
+          }
+        }
+      }
+
+      card18 = frame {
+        width: 254px,
+        layout: {stack: {direction: .column}},
+        fill: tok.colors.card-bg,
+        border: tok.colors.border,
+        corner-radius: 3px,
+        overflow: .clip,
+        children: thumb18,
+
+        thumb18 = frame {
+          width: 100%,
+          height: 150px,
+          fill: tok.colors.thumb-bg,
+          children: state18,
+
+          state18 = frame : ctl.badge {
+            left: 8px,
+            top: 8px,
+            fill[0].color: tok.colors.state-finished-bg,
+
+            badgeText {
+              fill[0].color: tok.colors.state-finished-text,
+              contents: "finished"
+            }
+          }
+        }
+      }
+    }
+
+    bottomEdge2 = frame {
+      width: 100%,
+      layout: {stack: {item-gap: 12px}},
+      children: [cell15, cell16, cell17, cell18],
+
+      cell15 = frame : ctl.filmBottomCell {
+        width: 254px,
+
+        edgeNo {
+          contents: "005"
+        }
+
+        edgeTime {
+          contents: "18:02:00-05:00"
+        }
+      }
+
+      cell16 = frame : ctl.filmBottomCell {
+        width: 254px,
+
+        edgeNo {
+          contents: "006"
+        }
+
+        edgeTime {
+          contents: "18:21:00-05:00"
+        }
+      }
+
+      cell17 = frame : ctl.filmBottomCell {
+        width: 254px,
+
+        edgeNo {
+          contents: "007"
+        }
+
+        edgeTime {
+          contents: "18:24:00-05:00"
+        }
+      }
+
+      cell18 = frame : ctl.filmBottomCell {
+        width: 254px,
+
+        edgeNo {
+          contents: "008"
+        }
+
+        edgeTime {
+          contents: "18:31:00-05:00"
+        }
+      }
+    }
+  }
+
+  gradePanel = frame {
+    width: 100%,
+    layout: {stack: {direction: .column, item-gap: 8px}},
+    children: [
+      gTitle,
+      stockLabel,
+      stockField,
+      slExposure,
+      slContrast,
+      slShadows,
+      btnRefresh,
+      btnGradeAll,
+      btnReset
+    ],
+
+    gTitle = text {
+      fill: tok.colors.text,
+      contents: "Grade tune",
+      font-size: 13
+    }
+
+    stockLabel = text {
+      fill: tok.colors.text-dim,
+      contents: "film stock",
+      font-size: 11,
+      letter-spacing: 12%
+    }
+
+    stockField = frame : ctl.textField {
+      width: 100%,
+
+      fieldText {
+        contents: "acros"
+      }
+    }
+
+    slExposure = frame : ctl.sliderRow {
+      width: 100%,
+
+      sliderName {
+        contents: "exposure"
+      }
+
+      sliderValue {
+        contents: "0.0"
+      }
+    }
+
+    slContrast = frame : ctl.sliderRow {
+      width: 100%,
+
+      sliderName {
+        contents: "contrast"
+      }
+
+      sliderValue {
+        contents: "12"
+      }
+    }
+
+    slShadows = frame : ctl.sliderRow {
+      width: 100%,
+
+      sliderName {
+        contents: "shadows"
+      }
+
+      sliderValue {
+        contents: "8"
+      }
+    }
+
+    btnRefresh = frame : ctl.button {
+      width: 100%,
+
+      btnLabel {
+        contents: "refresh previews"
+      }
+    }
+
+    btnGradeAll = frame : ctl.button {
+      width: 100%,
+      border[0].color: tok.colors.active-border,
+      fill[0].color: tok.colors.active-bg,
+
+      btnLabel {
+        fill[0].color: tok.colors.active-text,
+        contents: "grade all"
+      }
+    }
+
+    btnReset = frame : ctl.button {
+      width: 100%,
+
+      btnLabel {
+        contents: "reset tune"
+      }
+    }
+  }
+
+  paneIcons = frame : ctl.paneIconBar {
+    paneGrading {
+      fill[0].color: tok.colors.field-bg,
+
+      paneGradingIcon {
+        fill[0].color: tok.colors.active-text
       }
     }
   }

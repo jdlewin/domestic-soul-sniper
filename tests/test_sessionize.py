@@ -552,6 +552,11 @@ def test_jpg_card_lists_on_the_page_endpoint(jpg_exiftool, tmp_path: Path, monke
         qs = urllib.parse.urlencode({"path": str(parent), "rel": "../../outside.jpg"})
         status, _body = get("/api/sessionize/thumb?" + qs)
         assert status == 404
+
+        # A missing frame has no preview: the page's placeholder path (404).
+        qs = urllib.parse.urlencode({"path": str(parent), "rel": "DCIM/100MSDCF/GONE.JPG"})
+        status, _body = get("/api/sessionize/thumb?" + qs)
+        assert status == 404
     finally:
         srv.shutdown()
         srv.server_close()
@@ -585,6 +590,59 @@ def test_jpg_card_copied_create_end_to_end(jpg_exiftool, tmp_path: Path) -> None
     assert set(sess.checksums.values()) == src_hashes
     assert sorted(p.name for p in sess.list_raws()) == copied
     assert build_status(sess)["counts"]["raw"] == 3
+    assert _snapshot_tree(parent) == before
+
+
+def test_web_create_from_jpg_card_in_copied_mode(
+    jpg_exiftool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The page's create button (POST /api/sessionize) copies JPG ranges."""
+    parent = tmp_path / "card"
+    _make_jpg_card(parent)
+    monkeypatch.setattr(
+        web, "_allowed_source", lambda p: Path(p).expanduser().resolve()
+    )
+    cfg = _cfg(tmp_path / "archive", tmp_path)
+    before = _snapshot_tree(parent)
+    srv = web.make_server(cfg, port=0)
+    port = srv.server_address[1]
+    thread = threading.Thread(target=srv.serve_forever, daemon=True)
+    thread.start()
+    base = f"http://127.0.0.1:{port}"
+    try:
+        req = urllib.request.Request(
+            base + "/api/sessionize",
+            data=json.dumps({
+                "path": str(parent),
+                "mode": "copied",
+                "ranges": [{"start": 0, "end": 1, "name": "Sony Walk"}],
+            }).encode(),
+            headers={"Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(req, timeout=5) as r:
+            assert r.status == 200
+            job_key = json.loads(r.read())["job"]
+        job: dict = {}
+        deadline = time.time() + 10
+        while time.time() < deadline:
+            qs = urllib.parse.urlencode({"path": job_key})
+            with urllib.request.urlopen(base + "/api/job?" + qs, timeout=5) as r:
+                job = json.loads(r.read())
+            if job.get("state") in ("done", "error"):
+                break
+            time.sleep(0.05)
+        assert job["state"] == "done", job
+        [made] = job["sessions"]
+        assert made["source_mode"] == "copied"
+        assert made["count"] == 2
+        sess = load_session(made["path"])
+        assert sorted(p.name for p in sess.raw_dir().iterdir()) == [
+            "20241226_090000_NEX-5N_DSC01234.JPG",
+            "20241226_090130_NEX-5N_DSC01235.JPG",
+        ]
+    finally:
+        srv.shutdown()
+        srv.server_close()
     assert _snapshot_tree(parent) == before
 
 

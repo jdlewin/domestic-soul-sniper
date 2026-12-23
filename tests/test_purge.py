@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import hashlib
+import os
+import time
 from pathlib import Path
 
 import pytest
 
+from domestic_soul_sniper.config import UserConfig
 from domestic_soul_sniper.purge import delete_rejected, rejected_manifest
 from domestic_soul_sniper.session import Session
 
@@ -34,10 +38,26 @@ def _session(tmp_path: Path) -> Session:
         graded.write_bytes(b"graded")
         (session.export_print_dir() / f"{raw.stem}_print.jpg").write_bytes(b"print")
         (session.export_web_dir() / f"{raw.stem}_web.jpg").write_bytes(b"web")
-        session.checksums[name] = f"hash {name}"
+        session.checksums[name] = hashlib.sha256(raw.read_bytes()).hexdigest()
 
     (session.rejects_dir() / "DSCF1002").touch()
     return session
+
+
+def _cfg(tmp_path: Path) -> UserConfig:
+    return UserConfig(
+        creator="",
+        copyright="",
+        contact="",
+        archive_root=str(tmp_path / "archive"),
+        cooling_off_days=30,
+    )
+
+
+def _age_reject(session: Session, days: float = 40) -> None:
+    """Backdate the reject marker past the cooling-off period."""
+    stamp = time.time() - days * 86400
+    os.utime(session.rejects_dir() / "DSCF1002", (stamp, stamp))
 
 
 def _artifacts(session: Session, stem: str) -> list[Path]:
@@ -58,6 +78,7 @@ def test_manifest_and_delete_rejected_preserve_keepers_and_source(
     source_before = {p.name: p.read_bytes() for p in Path(session.source).iterdir()}
 
     manifest = rejected_manifest(session)
+    _age_reject(session)
 
     assert manifest == {
         "images": 1,
@@ -75,7 +96,7 @@ def test_manifest_and_delete_rejected_preserve_keepers_and_source(
         "derivatives": 4,
     }
 
-    result = delete_rejected(session, expected_files=manifest["files"])
+    result = delete_rejected(session, cfg=_cfg(tmp_path), expected_files=manifest["files"])
 
     assert result["files"] == 5
     assert result["raw"] == 1
@@ -99,7 +120,7 @@ def test_manifest_and_delete_rejected_preserve_keepers_and_source(
 def test_delete_rejected_aborts_when_reviewed_count_is_stale(tmp_path: Path) -> None:
     session = _session(tmp_path)
 
-    with pytest.raises(RuntimeError, match="review again"):
+    with pytest.raises(RuntimeError, match="review the dry run again"):
         delete_rejected(session, expected_files=99)
 
     assert len(_artifacts(session, "DSCF1002")) == 5
@@ -111,7 +132,8 @@ def test_unmatched_reject_marker_does_not_expand_deletion(tmp_path: Path) -> Non
     (session.rejects_dir() / "DSCF9999").touch()
 
     manifest = rejected_manifest(session)
-    result = delete_rejected(session, expected_files=manifest["files"])
+    _age_reject(session)
+    result = delete_rejected(session, cfg=_cfg(tmp_path), expected_files=manifest["files"])
 
     # The original DSCF1002 rejection is still the only matching image.
     assert manifest["files"] == 5

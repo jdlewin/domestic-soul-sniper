@@ -50,10 +50,17 @@ from .home import build_on_this_day_home, format_home_human
 from .import_card import import_photos
 from .meta import run_meta
 from .proof import run_proof
+from .purge import (
+    PURGE_CONFIRM,
+    format_hygiene_human,
+    format_purge_human,
+    hygiene,
+    purge_rejected_masters,
+)
 from .remote_scan import format_scan_remote_human, scan_remote
 from .scanner import format_scan_human, scan_local
 from .scoreboard import ScoreboardError, resolve_history_path, write_report
-from .session import load_session
+from .session import load_session, save_session
 from .snapshot import (
     create_snapshot,
     default_remote_root,
@@ -270,6 +277,47 @@ def build_parser() -> argparse.ArgumentParser:
         help="Canonical NAS RAW tree root (default: config nas_archive_root or sync_remote_root)",
     )
     evict.add_argument("--json", action="store_true", dest="as_json")
+
+    hygiene = sub.add_parser(
+        "hygiene",
+        help="Per-session hygiene: undecided, purge-eligible, kept RAWs (GSD-306)",
+    )
+    hygiene.add_argument("session", type=Path, help="Session directory")
+    hygiene.add_argument("--json", action="store_true", dest="as_json")
+    hygiene.add_argument(
+        "--cooling-off-days",
+        type=int,
+        default=None,
+        help="Set this shoot's cooling-off override in days (saved in session.yaml)",
+    )
+    hygiene.add_argument(
+        "--clear-cooling-off-days",
+        action="store_true",
+        help="Drop this shoot's cooling-off override and use the config value",
+    )
+
+    purge = sub.add_parser(
+        "purge",
+        help="Purge rejected masters after the cooling-off period (GSD-306)",
+    )
+    purge.add_argument("session", type=Path, help="Session directory")
+    purge.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="List every file that would be deleted; delete nothing (default review step)",
+    )
+    purge.add_argument(
+        "--confirm",
+        default=None,
+        help=f"Confirmation word ({PURGE_CONFIRM}) required for a real run",
+    )
+    purge.add_argument(
+        "--expected-files",
+        type=int,
+        default=None,
+        help="Refuse the run if the reviewed file count changed",
+    )
+    purge.add_argument("--json", action="store_true", dest="as_json")
 
     web = sub.add_parser("web", help="Local visual cull UI (proof grid)")
     web.add_argument("--port", type=int, default=8000, help="Port (default: 8000)")
@@ -1381,11 +1429,45 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         if args.command == "status":
-            st = build_status(session)
+            st = build_status(session, cfg=cfg)
             if args.as_json:
                 print(to_json(st))
             else:
                 print(format_human(st))
+            return 0
+
+        if args.command == "hygiene":
+            changed = False
+            if args.clear_cooling_off_days:
+                session.cooling_off_days = None
+                changed = True
+            if args.cooling_off_days is not None:
+                if args.cooling_off_days < 0:
+                    print("error: --cooling-off-days cannot be negative", file=sys.stderr)
+                    return 2
+                session.cooling_off_days = int(args.cooling_off_days)
+                changed = True
+            if changed:
+                save_session(session)
+            report = hygiene(session, cfg=cfg)
+            if args.as_json:
+                print(catalog_to_json(report))
+            else:
+                print(format_hygiene_human(report))
+            return 0
+
+        if args.command == "purge":
+            result = purge_rejected_masters(
+                session,
+                cfg=cfg,
+                confirm=args.confirm,
+                expected_files=args.expected_files,
+                dry_run=bool(args.dry_run),
+            )
+            if args.as_json:
+                print(catalog_to_json(result))
+            else:
+                print(format_purge_human(result))
             return 0
 
         if args.command == "sync":

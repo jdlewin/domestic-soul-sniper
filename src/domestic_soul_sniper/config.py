@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import shutil
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -104,7 +105,7 @@ def _as_float(value: Any, default: float) -> float:
         out = float(value)
     except (TypeError, ValueError):
         return default
-    return out if out == out and out not in (float("inf"), float("-inf")) else default
+    return out if math.isfinite(out) else default
 
 
 def load_config(path: Path = CONFIG_PATH) -> UserConfig | None:

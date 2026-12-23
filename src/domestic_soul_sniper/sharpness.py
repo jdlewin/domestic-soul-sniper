@@ -1,7 +1,7 @@
 """Machine sharpness hints for catalog rows (GSD-88).
 
 The score is the variance of a 3x3 Laplacian edge filter on a grayscale copy
-scaled to a fixed 512 px square.  Sharp frames keep strong edges and score
+scaled so its long edge is at most 512 px with the photo shape kept.  Sharp frames keep strong edges and score
 higher; soft, out-of-focus or shaken frames score low.  It is a hint only:
 a person still marks keep or reject, and scoring never changes a cull mark.
 
@@ -18,6 +18,7 @@ the catalog row so a score can be traced back to the tool that made it.
 from __future__ import annotations
 
 import math
+import re
 import shutil
 import subprocess
 import tempfile
@@ -36,6 +37,24 @@ SCORE_LONG_EDGE = 512
 SCORE_TIMEOUT = 30.0
 FFMPEG_EDGE = 512
 NATIVE_EDGE = 512
+
+#: Frame classes a camera or phone writes as still photos.  Video rows are
+#: skipped: the score means nothing for them and decoding is slow.
+SCORABLE_FRAME_CLASSES = frozenset({"raw", "jpeg", "tiff", "png", "heic", "image"})
+
+
+def soft_threshold_for(cfg: UserConfig | None) -> float:
+    """The soft line from config, or the catalog default when absent."""
+    value = getattr(cfg, "sharpness_soft_threshold", None) if cfg is not None else None
+    if value is None:
+        return float(SHARPNESS_SOFT_THRESHOLD)
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return float(SHARPNESS_SOFT_THRESHOLD)
+    if not math.isfinite(number):
+        return float(SHARPNESS_SOFT_THRESHOLD)
+    return number
 
 
 class SharpnessError(Exception):
@@ -144,17 +163,77 @@ def laplacian_variance(raw: bytes, width: int, height: int) -> float:
     return max(0.0, total_sq / count - mean * mean)
 
 
-def _ffmpeg_score(exe: str, image: Path, runner: Any) -> float:
+def _ffprobe_exe(ffmpeg_exe: str, cfg: UserConfig | None) -> str | None:
+    found = _which("ffprobe", cfg)
+    if found:
+        return found
+    sibling = Path(ffmpeg_exe).with_name("ffprobe")
+    return str(sibling) if sibling.is_file() else None
+
+
+def _image_size(
+    ffmpeg_exe: str, image: Path, cfg: UserConfig | None, runner: Any
+) -> tuple[int, int] | None:
+    """Width and height as stored, or None when ffprobe cannot tell us."""
+    probe = _ffprobe_exe(ffmpeg_exe, cfg)
+    if not probe:
+        return None
+    cmd = [
+        probe,
+        "-v",
+        "error",
+        "-select_streams",
+        "v:0",
+        "-show_entries",
+        "stream=width,height",
+        "-of",
+        "csv=p=0",
+        str(image),
+    ]
+    try:
+        proc = runner(cmd, capture_output=True, timeout=SCORE_TIMEOUT, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if getattr(proc, "returncode", 1) != 0:
+        return None
+    stdout = getattr(proc, "stdout", b"")
+    text = stdout.decode("utf-8", "replace") if isinstance(stdout, bytes) else str(stdout)
+    numbers = re.findall(r"\d+", text)
+    if len(numbers) < 2:
+        return None
+    width, height = int(numbers[0]), int(numbers[1])
+    if width < 2 or height < 2:
+        return None
+    return width, height
+
+
+def _fit_dims(width: int, height: int, edge: int) -> tuple[int, int]:
+    """Long edge capped at ``edge``, shape kept (like ImageMagick ``512x512>``)."""
+    longest = max(width, height)
+    if longest <= edge:
+        return width, height
+    scale = edge / longest
+    return max(2, round(width * scale)), max(2, round(height * scale))
+
+
+def _ffmpeg_score(
+    exe: str, image: Path, runner: Any, *, cfg: UserConfig | None = None
+) -> float:
+    width = height = FFMPEG_EDGE
+    size = _image_size(exe, image, cfg, runner)
+    if size is not None:
+        width, height = _fit_dims(size[0], size[1], FFMPEG_EDGE)
     cmd = [
         exe,
         "-v",
         "error",
+        "-noautorotate",
         "-i",
         str(image),
         "-frames:v",
         "1",
         "-vf",
-        f"scale={FFMPEG_EDGE}:{FFMPEG_EDGE}:flags=bilinear,format=gray",
+        f"scale={width}:{height}:flags=bilinear,format=gray",
         "-f",
         "rawvideo",
         "-",
@@ -167,7 +246,7 @@ def _ffmpeg_score(exe: str, image: Path, runner: Any) -> float:
         raw = raw.encode("latin-1", "replace")
     if not raw:
         raise SharpnessError(f"ffmpeg produced no pixels: {_proc_detail(proc, 'ffmpeg')}")
-    return laplacian_variance(raw, FFMPEG_EDGE, FFMPEG_EDGE)
+    return laplacian_variance(raw, width, height)
 
 
 def _proc_detail(proc: Any, label: str) -> str:
@@ -204,7 +283,7 @@ def score_image(
     exe = _tool_exe("ffmpeg", cfg, which)
     if exe:
         try:
-            score = _ffmpeg_score(str(exe), path, runner)
+            score = _ffmpeg_score(str(exe), path, runner, cfg=cfg)
         except (OSError, subprocess.SubprocessError, SharpnessError) as exc:
             tried.append(f"ffmpeg: {exc}")
         else:
@@ -310,6 +389,9 @@ def score_catalog(
         raise ValueError("limit wants an integer") from exc
     if limit < 1 or limit > 2000:
         raise ValueError("limit must be between 1 and 2000")
+    if frame_class and str(frame_class).strip().lower() == "video":
+        raise ValueError("sharpness scores photos, not video")
+    threshold = soft_threshold_for(cfg)
     backend = scoring_backend(cfg, which=which)
     if backend is None:
         raise SharpnessUnavailable(
@@ -343,6 +425,8 @@ def score_catalog(
         for frame in frames:
             if len(results) >= limit:
                 break
+            if (frame.get("frame_class") or "") not in SCORABLE_FRAME_CLASSES:
+                continue
             if not rescore and frame.get("sharpness") is not None:
                 continue
             seen += 1
@@ -396,7 +480,7 @@ def score_catalog(
         "limit": limit,
         "rescore": bool(rescore),
         "backend": backend[0],
-        "soft_threshold": SHARPNESS_SOFT_THRESHOLD,
+        "soft_threshold": threshold,
         "attempted": seen,
         "scored": len(results),
         "failed": failures,

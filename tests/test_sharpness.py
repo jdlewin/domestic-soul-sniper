@@ -10,6 +10,7 @@ import json
 import shutil
 import sqlite3
 import subprocess
+import tempfile
 import threading
 import urllib.error
 import urllib.request
@@ -423,6 +424,80 @@ def test_web_library_sort_and_looks_soft_badge(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
+
+
+def test_ffmpeg_keeps_photo_shape_and_uses_probed_size() -> None:
+    assert sharpness._fit_dims(1024, 768, 512) == (512, 384)
+    assert sharpness._fit_dims(800, 1200, 512) == (341, 512)
+    assert sharpness._fit_dims(100, 80, 512) == (100, 80)
+
+    with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as handle:
+        handle.write(b"\xff\xd8x")
+        path = Path(handle.name)
+    cmds: list[list[str]] = []
+    raw = _gray(512, 384, 0, amplitude=255)
+
+    def runner(cmd, **kwargs):
+        cmds.append(list(cmd))
+        if str(cmd[0]).endswith("ffprobe"):
+            return SimpleNamespace(returncode=0, stdout=b"1024,768\n", stderr=b"")
+        return SimpleNamespace(returncode=0, stdout=raw, stderr=b"")
+
+    try:
+        score = sharpness._ffmpeg_score(
+            "/usr/local/bin/ffmpeg", path, runner, cfg=UserConfig(tools={"ffprobe": "/usr/local/bin/ffprobe"})
+        )
+    finally:
+        path.unlink()
+    assert score == round(sharpness.laplacian_variance(raw, 512, 384), 3)
+    scale = next(arg for arg in cmds[-1] if str(arg).startswith("scale="))
+    assert scale.startswith("scale=512:384:"), "shape kept, not stretched to a square"
+
+
+def test_configured_soft_line_reaches_summary_and_video_is_skipped(tmp_path: Path, monkeypatch) -> None:
+    root = tmp_path / "nas" / SOURCE
+    for index, rel in enumerate(FIXTURE_PATHS):
+        target = root / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(b"\xff\xd8" + b"x" * (200 + index))
+    clip = root / "2021/2021-09/2021-09-21T10-00-00_clip.mp4"
+    clip.write_bytes(b"\x00" * 512)
+    db = tmp_path / "catalog.db"
+    init_catalog(db)
+    scan_local(root, db, source=SOURCE)
+    assert catalog_library(db, frame_class="video")["total"] == 1
+
+    cfg = UserConfig(
+        catalog_path=str(db),
+        archive_root=str(tmp_path / "archive"),
+        tools={},
+        sharpness_soft_threshold=42.0,
+    )
+    calls: list[str] = []
+
+    def fake_score_row(cfg_, row, **kwargs):
+        calls.append(row["relative_path"])
+        return {"score": 50.0, "backend": "ffmpeg", "used": "preview"}
+
+    monkeypatch.setattr(sharpness, "score_row", fake_score_row)
+    monkeypatch.setattr(sharpness, "scoring_backend", lambda cfg, which=None: ("ffmpeg", "/f"))
+    payload = sharpness.score_catalog(cfg, db_path=db, limit=10)
+    assert payload["soft_threshold"] == 42.0
+    assert payload["scored"] == 4
+    assert all(not name.endswith(".mp4") for name in calls)
+    summary = sharpness.format_score_summary(payload)
+    assert "soft<42.0" in summary
+    with pytest.raises(ValueError, match="photos, not video"):
+        sharpness.score_catalog(cfg, db_path=db, frame_class="video")
+
+
+def test_config_reader_keeps_float_finite_and_defaults(tmp_path: Path) -> None:
+    from domestic_soul_sniper import config as config_module
+
+    assert config_module._as_float("55", 100.0) == 55.0
+    assert config_module._as_float("nan", 100.0) == 100.0
+    assert config_module._as_float("inf", 100.0) == 100.0
+    assert config_module._as_float(None, 100.0) == 100.0
 
 
 def test_cli_catalog_sharpness_json_and_human(

@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import base64
+import shutil
+import subprocess
 import sys
 from datetime import date
 from pathlib import Path
@@ -142,3 +145,74 @@ def test_export_writes_print_and_web_for_phone_grade(tmp_path: Path) -> None:
     assert (session.export_web_dir() / "20261222_090000_iPhone-15-Pro_IMG_0001_web.jpg").is_file()
     assert session.counts["export_print"] == 1
     assert session.counts["export_web"] == 1
+
+
+def test_export_web_falls_back_to_sips_when_no_magick(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """This Mac has no ImageMagick: web export must use sips, not copy at full size."""
+    session = Session(name="phone", date="2026-12-22", path=str(tmp_path / "session"))
+    session.ensure_dirs()
+    graded = session.graded_variant_dir("mono") / "20261222_090000_iPhone-15-Pro_IMG_0001.jpg"
+    graded.parent.mkdir(parents=True, exist_ok=True)
+    graded.write_bytes(b"graded jpeg")
+    monkeypatch.setattr(export, "_magick", lambda cfg: None)
+    cfg = _cfg(tmp_path, sips=_fake_sips(tmp_path), exiftool="")
+
+    export.run_export(cfg, session, strip=False)
+
+    assert (session.export_web_dir() / "20261222_090000_iPhone-15-Pro_IMG_0001_web.jpg").is_file()
+    assert session.counts["export_web_fullres_fallback"] == 0
+
+
+TINY_PNG = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAFklEQVR4nGP8//8/AzGAiShVI1Ah"
+    "AG2zBAf0sX7bAAAAAElFTkSuQmCC"
+)
+
+
+@pytest.mark.skipif(not shutil.which("sips"), reason="sips is macOS-only")
+def test_real_sips_end_to_end_heic_phone_session(tmp_path: Path) -> None:
+    """Real HEIC through import -> proof -> grade -> export with macOS sips.
+
+    Skipped where sips is missing (CI on Linux).  Tiny synthetic pixels, so
+    it is a tool-path check: every stage must emit a real JPEG.
+    """
+    sips = shutil.which("sips")
+    assert sips
+    seed = tmp_path / "seed.png"
+    seed.write_bytes(TINY_PNG)
+    heic = tmp_path / "phone" / "IMG_0001.HEIC"
+    heic.parent.mkdir(parents=True)
+    subprocess.run(
+        [sips, "-s", "format", "heic", str(seed), "--out", str(heic)],
+        capture_output=True,
+        check=True,
+    )
+
+    session = import_card.import_photos(
+        _cfg(tmp_path, sips=sips, exiftool="/usr/bin/true"),
+        tmp_path / "phone",
+        name="phone-e2e",
+        shoot_date=date(2026, 12, 22),
+        prompt=False,
+    )
+    raw = session.list_raws()[0]
+    assert raw.suffix == ".HEIC"
+
+    proof.run_proof(_cfg(tmp_path, sips=sips, exiftool="/usr/bin/true"), session, use_rt_fallback=False)
+    proof_out = session.proof_neutral_dir() / f"{raw.stem}.jpg"
+    assert proof_out.read_bytes()[:2] == b"\xff\xd8"
+
+    grade.run_grade(_cfg(tmp_path, sips=sips, exiftool="/usr/bin/true"), session)
+    graded = session.graded_variant_dir("color") / f"{raw.stem}.jpg"
+    assert graded.read_bytes()[:2] == b"\xff\xd8"
+
+    export.run_export(
+        _cfg(tmp_path, sips=sips, exiftool="/usr/bin/true"),
+        session,
+        strip=False,
+    )
+    assert (session.export_print_variant_dir("color") / f"{raw.stem}_print.jpg").is_file()
+    assert (session.export_web_variant_dir("color") / f"{raw.stem}_web.jpg").is_file()
+    assert session.counts["export_web_fullres_fallback"] == 0

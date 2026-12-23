@@ -1,6 +1,8 @@
 # GSD-87 — HEIC/phone pipeline, advanced retouching (scoping notes)
 
-**State:** blocked on a scope decision. Nothing built yet.
+**State:** phone half built on branch `agent/gsd-87` (HEIC import, sips
+proofs, colour-only grade, sips web export). Retouching is still not built
+and stays a separate job.
 
 ## What the ticket says
 
@@ -26,33 +28,66 @@ the same thing: reframe into a scoped issue before work starts.
   engine is a global PP3 profile; there is no healing, cloning or local
   adjustment support.
 
-## The decision JD needs to make
+## What the code did before this build
 
-Pick one, and say which half of the title it covers:
+(Listed above under "What the code does today" — kept as the starting
+point for the record.)
 
-1. **Phone intake only.** Take HEIC/JPG from a phone folder into a normal
-   session, make proofs via sips or ImageMagick, export web + print. No
-   new look engine, no colour stock. Cheapest path to real value: the
-   13.5k NAS HEICs become viewable and exportable.
-2. **Phone intake plus a phone grade.** As above, but add a grade step
-   for non-RAF files. Sets a new look question (do phone shots get ACROS
-   or stay colour?) and needs a second engine beside RawTherapee.
-3. **Retouching only.** A local-edit workflow on existing RAF sessions.
-   This is a separate project, not an extension of the phone pipeline.
+## The decision taken (2026-12-23, Larry's plan comment)
 
-## Open questions
+The phone photo half only, in three steps:
 
-- Do phone files get the ACROS look, or stay colour?
-- Do HEIC files stay where they are on the NAS and get imported in place,
-  or get converted to JPEG once and then treated like normal JPGs?
-- Is retouching its own ticket, split off from this one?
+1. Import takes HEIC folders (the iPhone photo format).
+2. Proofs come from `sips`, the Mac's own image tool.
+3. Export web and print.
 
-## Cost guess
+Phone photos stay colour for now. Retouching is a separate, bigger job.
 
-Option 1 looks like a day: extend the import filter, add a decode helper,
-test on a small phone folder. Options 2 and 3 are bigger and need a look
-decision first.
+## What is built (branch `agent/gsd-87`)
 
-## Work done so far
+- **Import** (`import_card.py`): `list_source_rafs()` now also accepts
+  `.heic` / `.heif`, so a phone folder becomes a normal session and keeps
+  the source extension in `raw/` (e.g.
+  `20261222_090000_iPhone-15-Pro_IMG_0001.HEIC`). `Session.list_raws()`
+  lists `RAW_SUFFIXES = (".RAF", ".HEIC", ".HEIF")`. JPG is deliberately
+  not matched: Fuji cards carry a camera JPG next to each RAF and taking
+  both would double every camera frame.
+- **Proof** (`proof.py`): `convert_phone_photo()` decodes HEIC/HEIF to a
+  JPEG with macOS `sips` (max 2048 px on the long edge, never upscales).
+  Camera RAFs still use the embedded preview path. A missing `sips` raises
+  one clear error naming the macOS limit.
+- **Grade** (`grade.py`): `run_grade()` sends phone files to `sips` straight
+  to a full-res colour JPEG in the colour variant folder; RawTherapee never
+  sees them. A phone-only session therefore lands one file per frame in
+  `graded/color/` (dual layout) or `graded/` (legacy single-look layout).
+  `run_preview()` does the same for phone frames.
+- **Export** (`export.py`): print is the graded JPEG copy as before; web
+  resize now falls back to `sips` (`_resize_long_edge_sips`) when
+  ImageMagick is missing, which is the case on this Mac. Before this, web
+  files were full-res copies with a warning.
+- **Tests** (`tests/test_phone_pipeline.py`): fake-sips unit tests for
+  import, proof, colour-only grade and export, plus a real-sips end-to-end
+  HEIC test that is skipped where `sips` is absent. The full suite passes
+  on macOS (1 pre-existing failure in `test_lifecycle_purge.py` also fails
+  on the parent commit).
 
-This file only. No code changes.
+## Open questions / blockers
+
+- **sips only runs on macOS.** Any phone step run on the Linux box needs
+  ImageMagick with HEIC (libheif) built in, or the folder converted to
+  JPEG first. Not solved here.
+- **JPEG-only phone folders are not imported.** Many phone exports are
+  plain JPG. If JD wants them, an explicit `--phone` import flag is the
+  safe way (auto-matching JPG would double camera cards).
+- **Phone default look fields:** a phone session still records the normal
+  defaults (`stock=acros`, `color_stock=pro-neg-hi`). The grade step
+  ignores `stock` for phone files, so they stay colour. Worth tidying if
+  phone sessions become common.
+- Retouching has no home in the repo; needs its own ticket and scope.
+- Proof long edge for phone files is 2048 (same number as the web export
+  edge). JD to pick a different size if wanted.
+
+## Cost guess (kept from scoping)
+
+Option 1 was the day-sized slice and is the one built. Options 2 (phone
+look) and 3 (retouching) remain open.

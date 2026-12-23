@@ -133,8 +133,10 @@ body{font-family:system-ui,sans-serif;background:#2e3440;color:#d8dee9;margin:0}
 #right-rail{width:300px;flex:0 0 300px;background:#2e3440;border-left:1px solid #4c566a;padding:12px;box-sizing:border-box;display:flex;flex-direction:column;gap:8px;overflow:auto;max-height:100vh;position:sticky;top:0}
 #right-rail.collapsed{display:none}
 .rail-divider{height:1px;background:#4c566a;margin:2px 0}
-#pane-icons{display:flex;justify-content:flex-end;gap:6px}
-.pane-icon{border:0;background:transparent;color:#7b8698;border-radius:5px;padding:5px 7px;font-size:14px;cursor:pointer}
+#pane-icons{display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap}
+.pane-icon{border:0;background:transparent;color:#7b8698;border-radius:5px;padding:5px 7px;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.pane-icon .pglyph{font-size:13px}
+.pane-icon.library-only[hidden]{display:none}
 .pane-icon.active,#pane-icon:hover{background:#3b4252;color:#d8dee9}
 .cal-card{background:#2e3440;border:1px solid #434c5e;border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
 .cal-head{display:flex;justify-content:space-between;align-items:center;width:100%}
@@ -477,11 +479,11 @@ input{background:#3b4252;color:#d8dee9;border:1px solid #4c566a;border-radius:6p
 <div id="light"><div id="lightmeta"></div><img id="lightimg"><div id="lightcap"></div></div>
 </main>
 <aside id="right-rail" aria-label="calendar and sessionize rail">
-<div id="pane-icons">
-<button class="pane-icon" data-pane="proofs" title="proofs view">⚑</button>
-<button class="pane-icon" data-pane="grading" title="grading view">◐</button>
-<button class="pane-icon" data-pane="export" title="export view">⇪</button>
-<button class="pane-icon" data-pane="sessionize" title="sessionize panel">✂</button>
+<div id="pane-icons" aria-label="quick view switcher">
+<button class="pane-icon" data-pane="proofs" title="switch to proofs view"><span class="pglyph">⚑</span><span>proofs</span></button>
+<button class="pane-icon" data-pane="grading" title="switch to grading view"><span class="pglyph">◐</span><span>grading</span></button>
+<button class="pane-icon" data-pane="export" title="switch to export view"><span class="pglyph">⇪</span><span>export</span></button>
+<button class="pane-icon library-only" data-pane="sessionize" title="open the sessionize panel (library only)"><span class="pglyph">✂</span><span>sessionize</span></button>
 </div>
 <div id="calendar-card" class="cal-card">
 <div class="cal-head">
@@ -492,7 +494,7 @@ input{background:#3b4252;color:#d8dee9;border:1px solid #4c566a;border-radius:6p
 <div id="cal-grid"></div>
 </div>
 <div id="otd-caption"></div>
-<div class="rail-divider"></div>
+<div class="rail-divider" id="sz-divider"></div>
 <div id="sessionize-panel" class="sz-panel">
 <div class="sz-title">Sessionize</div>
 <div class="sz-sub">Split the visible frames into named shoots.</div>
@@ -566,12 +568,13 @@ function renderSessionList(){
 }
 function selectSession(path){
   SESS=path;FOCUS=0;GRADE_SELECTED.clear();PREVIEW_STEMS.clear();SELECT_ANCHOR=0;
-  renderSessionList();renderShootTabs();load();loadTune();
+  renderSessionList();renderShootTabs();renderCatalogTree();load();loadTune();
 }
 async function setMode(mode){
   clearTimeout(TUNE_PREVIEW_TIMER);
   MODE=mode;
   updateRailChrome(mode);
+  renderCatalogTree();
   document.querySelectorAll('.mode-tab').forEach(b=>b.classList.toggle('active',b.dataset.mode===mode));
   if(mode==='library'||mode==='onthisday'){
     document.querySelectorAll('.mode-controls').forEach(el=>el.classList.remove('active'));
@@ -1320,7 +1323,17 @@ const SZ_DEFAULT_NAMES=['alpha','bravo','charlie','delta','echo','foxtrot','golf
 const MONTH_NAMES=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 function updateRailChrome(mode){
   document.querySelectorAll('#ribbon-rail .rail-btn').forEach(b=>b.classList.toggle('active',b.dataset.rail===mode));
-  document.querySelectorAll('#pane-icons .pane-icon').forEach(b=>b.classList.toggle('active',b.dataset.pane===mode||(mode==='onthisday'&&b.dataset.pane==='library')));
+  const szOn=mode==='library';
+  document.querySelectorAll('#pane-icons .pane-icon').forEach(b=>{
+    b.classList.toggle('active',b.dataset.pane===mode||(mode==='onthisday'&&b.dataset.pane==='library')||(szOn&&b.dataset.pane==='sessionize'));
+  });
+  // The Sessionize panel only works on visible library frames, so it is hidden
+  // in every other view instead of sitting there as dead controls.
+  const szPanel=document.getElementById('sessionize-panel'), szDiv=document.getElementById('sz-divider');
+  if(szPanel)szPanel.style.display=szOn?'':'none';
+  if(szDiv)szDiv.style.display=szOn?'':'none';
+  const szBtn=document.querySelector('#pane-icons .pane-icon[data-pane="sessionize"]');
+  if(szBtn)szBtn.hidden=!szOn;
 }
 function renderShootTabs(){
   const box=document.getElementById('shoot-tabs');
@@ -1353,31 +1366,52 @@ function renderCatalogTree(){
   const nowD=new Date();
   const curDecade=Math.floor(nowD.getFullYear()/10)*10+'s';
   const curYear=String(nowD.getFullYear());
-  // The active month is the filter, else this calendar month when the catalog
-  // has it, else the newest catalog month that is not in the future. Its
-  // decade and year start open so the tree never loads fully collapsed.
+  // In library/on this day the active month is the month filter. In the session
+  // views the tree follows the open shoot's month instead, and highlights no
+  // month when the catalog does not hold that month. The decade and year that
+  // hold the focus month start open so the tree never loads fully collapsed.
+  const libView=(MODE==='library'||MODE==='onthisday');
+  const openShoot=libView?null:(SESSIONS||[]).find(s=>s.path===SESS);
+  const shootMonth=openShoot&&/^\\d{4}-\\d{2}/.test(String(openShoot.date||''))?String(openShoot.date).slice(0,7):'';
   let active=(document.getElementById('lib-month')?.value||'').trim();
-  if(!/^\\d{4}-\\d{1,2}$/.test(active)){
+  if(!/^\\d{4}-\\d{1,2}$/.test(active))active='';
+  let focus='';
+  if(libView){
+    if(!active){
+      const nowKey=`${curYear}-${String(nowD.getMonth()+1).padStart(2,'0')}`;
+      const latestPast=keys.find(k=>k<=nowKey);
+      active=byMonth[nowKey]!==undefined?nowKey:(latestPast||keys[0]||'');
+    }
+    focus=active;
+  }else if(shootMonth && byMonth[shootMonth]!==undefined){
+    // A shoot is open: highlight its month.
+    focus=shootMonth;
+    active=shootMonth;
+  }
+  if(!focus){
+    // No shoot month in the catalog: open the default branch but highlight
+    // no month, so the tree never points at an unrelated month.
     const nowKey=`${curYear}-${String(nowD.getMonth()+1).padStart(2,'0')}`;
     const latestPast=keys.find(k=>k<=nowKey);
-    active=byMonth[nowKey]!==undefined?nowKey:(latestPast||keys[0]||'');
+    focus=byMonth[nowKey]!==undefined?nowKey:(latestPast||keys[0]||'');
+    if(libView||!openShoot)active=focus;
   }
-  const activeYear=active?active.slice(0,4):'';
+  const activeYear=focus?focus.slice(0,4):'';
   const activeDecade=activeYear?(Math.floor(Number(activeYear)/10)*10)+'s':'';
   let html='';
   Object.keys(decades).sort().reverse().forEach(dec=>{
     const open=TREE_OPEN[dec]!==undefined?TREE_OPEN[dec]:(dec===activeDecade||(!activeDecade&&dec===curDecade));
     const decTotal=decades[dec].reduce((n,y)=>n+years[y].reduce((a,k)=>a+byMonth[k],0),0);
-    html+=`<button class="tree-row decade" data-decade="${escAttr(dec)}" data-open="${open?'1':'0'}"><span class="chev">${open?'⌄':'›'}</span><span class="tlabel">${escHtml(dec)}</span><span class="tcount">${decTotal.toLocaleString()}</span></button>`;
+    html+=`<button class="tree-row decade" data-decade="${escAttr(dec)}" data-open="${open?'1':'0'}" aria-expanded="${open?'true':'false'}" title="${open?'hide':'show'} years in ${escAttr(dec)}"><span class="chev">${open?'▾':'▸'}</span><span class="tlabel">${escHtml(dec)}</span><span class="tcount">${decTotal.toLocaleString()}</span></button>`;
     if(!open)return;
     decades[dec].forEach(y=>{
       const yOpen=TREE_OPEN[y]!==undefined?TREE_OPEN[y]:(y===activeYear||(!activeYear&&y===curYear));
       const yTotal=years[y].reduce((a,k)=>a+byMonth[k],0);
-      html+=`<button class="tree-row year" data-year="${escAttr(y)}" data-open="${yOpen?'1':'0'}"><span class="chev">${yOpen?'⌄':'›'}</span><span class="tlabel">${escHtml(y)}</span><span class="tcount">${yTotal.toLocaleString()}</span></button>`;
+      html+=`<button class="tree-row year" data-year="${escAttr(y)}" data-open="${yOpen?'1':'0'}" aria-expanded="${yOpen?'true':'false'}" title="${yOpen?'hide':'show'} months in ${escAttr(y)}"><span class="chev">${yOpen?'▾':'▸'}</span><span class="tlabel">${escHtml(y)}</span><span class="tcount">${yTotal.toLocaleString()}</span></button>`;
       if(!yOpen)return;
       years[y].forEach(k=>{
         const activeCls=(k===active)?' active':'';
-        html+=`<button class="tree-row month${activeCls}" data-month="${escAttr(k)}"><span class="tlabel">${escHtml(k)}</span><span class="tcount">${byMonth[k].toLocaleString()}</span></button>`;
+        html+=`<button class="tree-row month${activeCls}" data-month="${escAttr(k)}" title="open ${escAttr(k)} in library"><span class="tlabel">${escHtml(k)}</span><span class="tcount">${byMonth[k].toLocaleString()}</span></button>`;
       });
     });
   });
@@ -1725,8 +1759,11 @@ document.getElementById('palette').addEventListener('click',e=>{if(e.target===e.
 document.getElementById('b-palette').onclick=openPalette;
 document.getElementById('b-toggle-right').onclick=()=>document.getElementById('right-rail').classList.toggle('collapsed');
 document.querySelectorAll('#ribbon-rail .rail-btn').forEach(b=>b.onclick=()=>setMode(b.dataset.rail));
-document.querySelectorAll('#pane-icons .pane-icon').forEach(b=>b.onclick=()=>{
-  if(b.dataset.pane==='sessionize'){document.getElementById('sessionize-panel').scrollIntoView({block:'nearest'});return;}
+document.querySelectorAll('#pane-icons .pane-icon').forEach(b=>b.onclick=async()=>{
+  if(b.dataset.pane==='sessionize'){
+    if(MODE!=='library')await setMode('library');
+    document.getElementById('sessionize-panel').scrollIntoView({block:'nearest'});return;
+  }
   setMode(b.dataset.pane);
 });
 document.getElementById('cal-prev').onclick=()=>{CAL_MONTH--;if(CAL_MONTH<0){CAL_MONTH=11;CAL_YEAR--;}renderCalendar();};

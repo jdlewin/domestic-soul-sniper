@@ -211,29 +211,35 @@ const vm=require('vm'), fs=require('fs');
 vm.runInThisContext(fs.readFileSync(process.argv[2],'utf8'),{filename:'page.js'});
 const cfg=JSON.parse(fs.readFileSync(process.argv[3],'utf8'));
 vm.runInThisContext('CAT_MONTHS='+JSON.stringify(cfg.months)+';DAY_COUNTS='+JSON.stringify(cfg.days)+';');
+if(cfg.pre) vm.runInThisContext(cfg.pre);
 vm.runInThisContext('renderCatalogTree();renderCalendar();');
 process.stdout.write(JSON.stringify({
   tree: els['catalog-tree'] ? els['catalog-tree'].innerHTML : '',
   cal: els['cal-grid'] ? els['cal-grid'].innerHTML : '',
+  panel: els['sessionize-panel'] ? els['sessionize-panel'].style.display : undefined,
+  szdiv: els['sz-divider'] ? els['sz-divider'].style.display : undefined,
 }));
 """
 
 
-def _render_page(tmp_path: Path, months: list, days: dict) -> dict:
+def _render_page(tmp_path: Path, months: list, days: dict, pre: str | None = None) -> dict:
     node = shutil.which("node")
     if node is None:
         pytest.skip("node is not installed on this box")
     script = re.search(r"<script>(.*)</script>", PAGE, re.DOTALL).group(1)
     (tmp_path / "page.js").write_text(script)
     (tmp_path / "shim.js").write_text(_SHIM)
-    (tmp_path / "data.json").write_text(json.dumps({"months": months, "days": days}))
+    data = {"months": months, "days": days}
+    if pre:
+        data["pre"] = pre
+    (tmp_path / "data.json").write_text(json.dumps(data))
     result = subprocess.run(
         [node, str(tmp_path / "shim.js"), str(tmp_path / "page.js"), str(tmp_path / "data.json")],
         capture_output=True, text=True, check=False,
     )
     assert result.returncode == 0, result.stderr
     out = json.loads(result.stdout)
-    return {"tree": out["tree"], "cal": out["cal"]}
+    return {"tree": out["tree"], "cal": out["cal"], "panel": out.get("panel"), "szdiv": out.get("szdiv")}
 
 
 def test_tree_opens_the_active_month_branch_and_calendar_draws_dots(tmp_path: Path) -> None:
@@ -269,6 +275,39 @@ def test_tree_opens_the_active_month_branch_and_calendar_draws_dots(tmp_path: Pa
     assert len(cells) == 42
     dots = re.findall(r'data-md="(\d{2}-\d{2})"[^>]*><span>\d+</span><span class="cal-dot"', out["cal"])
     assert sorted(set(dots)) == ["12-05", "12-23"]
+
+
+def test_tree_follows_the_open_shoot_month_not_an_unrelated_one(tmp_path: Path) -> None:
+    months = [
+        {"month": "2022-01", "files": 10},
+        {"month": "2020-03", "files": 4},
+    ]
+    days = {"01-15": {"files": 10, "first": 2022, "last": 2022}}
+    # A 2020-03 shoot is open in proofs mode: the tree must not highlight 2022-01.
+    pre = (
+        "SESSIONS=[{path:'/s/skate',date:'2020-03-26',name:'skateboard-test',raw:4}];"
+        "SESS='/s/skate';setMode=async()=>{};MODE='proofs';"
+    )
+    out = _render_page(tmp_path, months, days, pre=pre)
+    rows = re.findall(r'class="tree-row (decade|year|month)( active)?"[^>]*>.*?tlabel">([^<]*)<', out["tree"])
+    assert ("month", " active", "2020-03") in rows
+    assert ("month", " active", "2022-01") not in rows
+
+
+def test_tree_highlights_no_month_when_the_shoot_month_is_absent(tmp_path: Path) -> None:
+    months = [{"month": "2022-01", "files": 10}]
+    pre = "SESSIONS=[{path:'/s/skate',date:'2019-07-04',name:'old',raw:1}];SESS='/s/skate';MODE='proofs';"
+    out = _render_page(tmp_path, months, {}, pre=pre)
+    assert 'tree-row month active' not in out["tree"]
+    assert 'tree-row month' in out["tree"]
+
+
+def test_sessionize_panel_is_hidden_outside_library(tmp_path: Path) -> None:
+    months = [{"month": "2021-12", "files": 40}]
+    proofs = _render_page(tmp_path, months, {}, pre="MODE='proofs';updateRailChrome('proofs');")
+    assert proofs["panel"] == "none" and proofs["szdiv"] == "none"
+    library = _render_page(tmp_path, months, {}, pre="MODE='library';updateRailChrome('library');")
+    assert library["panel"] == "" and library["szdiv"] == ""
 
 
 def test_mono_font_route_serves_jetbrains_and_404s_when_missing(

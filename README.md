@@ -44,6 +44,7 @@ photo catalog on-this-day [MM-DD] [--day MM-DD] [--db PATH] [--source SHARE] [--
 photo catalog strip       [--db PATH] [--source SHARE] [--month YYYY-MM] [--day YYYY-MM-DD] [--json]
 photo catalog correct     [--db PATH] --offset SECONDS (--month YYYY-MM | --path PREFIX... | --session DIR) [--source SHARE] [--json]
 photo catalog correct     [--db PATH] --frame PATH --corrected-dt ISO [--confidence 0..1] [--session DIR] [--json]
+photo catalog sharpness   [--db PATH] [--source SHARE] [--month YYYY-MM] [--month-day MM-DD] [--filename TEXT] [--format CLASS] [--state STATE] [--limit N] [--rescore] [--json]
 photo catalog snapshot    [--db PATH] [--push | --pull] [--out PATH] [--snapshot ID] [--root PATH] [--host HOST] [--remote-root PATH] [--json]
 photo catalog restore <snapshot> [--db PATH] [--snapshots-dir PATH] [--force] [--json]
 photo hygiene <session> [--json] [--cooling-off-days N | --clear-cooling-off-days]
@@ -287,6 +288,25 @@ The cull page (`/`) gains two modes next to proofs/grading/export:
 
 Click any card to open a larger preview (1024 px thumb) with filename, capture
 time, source, size and folder. Non-goal: video thumbs are a placeholder tile.
+
+### Machine sharpness hints (GSD-88)
+
+A suggestion, never an auto-reject: a person still marks keep or reject.
+`photo catalog sharpness` scores proof images in bites (same filters as the
+library plus `--limit`, default 60; rows already scored are skipped unless
+`--rescore`). `sharpness.py` tries ImageMagick (`magick`/`convert`) first and
+falls back to `ffmpeg` on machines without it (this Mac). The score is the
+variance of a 3x3 Laplacian edge filter on a grayscale copy scaled to 512 px
+(ImageMagick fx `standard_deviation`, squared to 8-bit pixel units). Higher is
+sharper. The session `proof/neutral` JPEG is used when local; otherwise the
+same 1024 px preview the library shows is materialised through `thumbs.py`.
+
+Scores live on the catalog row (schema v5): `sharpness`, `sharpness_at`,
+`sharpness_backend`; rescans keep them and snapshots carry them (newest
+`sharpness_at` wins on merge). The library accepts `sort=date|softest|sharpest`
+(unscored rows last) and shows a **looks soft** badge when the score is under
+`sharpness_soft_threshold` in config (default 100.0 — a starting guess for JD
+to tune, not a verdict). A badge never changes a cull mark.
 
 ### Library chrome, calendar/sessionize rail and command palette (GSD-329)
 

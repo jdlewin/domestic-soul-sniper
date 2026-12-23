@@ -61,6 +61,11 @@ from .remote_scan import format_scan_remote_human, scan_remote
 from .scanner import format_scan_human, scan_local
 from .scoreboard import ScoreboardError, resolve_history_path, write_report
 from .session import load_session, save_session
+from .sharpness import (
+    SharpnessError,
+    format_score_summary,
+    score_catalog,
+)
 from .snapshot import (
     create_snapshot,
     default_remote_root,
@@ -596,6 +601,28 @@ def build_parser() -> argparse.ArgumentParser:
     cat_strip.add_argument("--day", default=None, help="Selected day YYYY-MM-DD")
     cat_strip.add_argument("--limit", type=int, default=48, help="Max frames per day")
     cat_strip.add_argument("--json", action="store_true", dest="as_json")
+
+    cat_sharpness = catalog_sub.add_parser(
+        "sharpness",
+        help="Score proof sharpness for catalog rows and store the hint (GSD-88)",
+    )
+    cat_sharpness.add_argument("--db", type=Path, default=None, help="Catalog DB path")
+    cat_sharpness.add_argument("--source", default=None, help="Filter by source share")
+    cat_sharpness.add_argument("--month", default=None, help="Folder month YYYY-MM")
+    cat_sharpness.add_argument("--month-day", dest="month_day", default=None, help="Capture day MM-DD")
+    cat_sharpness.add_argument("--filename", default=None, help="Part of the file name")
+    cat_sharpness.add_argument("--format", dest="format", default=None, help="Frame class, e.g. jpeg")
+    cat_sharpness.add_argument(
+        "--state", default="all", choices=("all", "unmarked", "keep", "reject"),
+        help="Filter by cull state (default: all)",
+    )
+    cat_sharpness.add_argument(
+        "--limit", type=int, default=60, help="Max rows to score this run (default: 60)"
+    )
+    cat_sharpness.add_argument(
+        "--rescore", action="store_true", help="Score rows that already have a score"
+    )
+    cat_sharpness.add_argument("--json", action="store_true", dest="as_json")
 
     cat_correct = catalog_sub.add_parser(
         "correct",
@@ -1138,6 +1165,31 @@ def main(argv: list[str] | None = None) -> int:
                     print(catalog_to_json(result))
                 else:
                     print(format_correction_human(result))
+                return 0
+            if args.catalog_command == "sharpness":
+                cfg = load_config() or UserConfig(catalog_path=str(db_path))
+                if not args.db:
+                    db_path = Path(cfg.catalog_path).expanduser()
+                try:
+                    payload = score_catalog(
+                        cfg,
+                        db_path=db_path,
+                        source=args.source,
+                        month=args.month,
+                        month_day=args.month_day,
+                        filename=args.filename,
+                        frame_class=getattr(args, "format", None),
+                        state=args.state,
+                        limit=args.limit,
+                        rescore=bool(args.rescore),
+                    )
+                except (SharpnessError, ValueError) as exc:
+                    print(f"error: {exc}", file=sys.stderr)
+                    return 2
+                if args.as_json:
+                    print(catalog_to_json(payload))
+                else:
+                    print(format_score_summary(payload))
                 return 0
             if args.catalog_command == "snapshot":
                 cfg = load_config() or UserConfig()

@@ -105,7 +105,7 @@ def test_push_then_restore_reproduces_counts_and_month_aggregates(tmp_path: Path
     created = create_snapshot(db, snapshot, snapshot_id="20261218T185500Z")
     manifest = load_manifest(snapshot)
 
-    assert created["schema_version"] == SCHEMA_VERSION == 4
+    assert created["schema_version"] == SCHEMA_VERSION >= 4
     assert manifest["schema_version"] == SCHEMA_VERSION
     assert manifest["merge_protocol"] == "shard-merge-v1"
     assert manifest["counts"] == before_counts

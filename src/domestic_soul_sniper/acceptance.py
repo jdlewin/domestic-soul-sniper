@@ -13,8 +13,9 @@ from __future__ import annotations
 
 import json
 import time
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from .config import UserConfig, load_config
 from .purge import (
@@ -388,7 +389,6 @@ def _stage_purge(
     session: Session, *, cfg: UserConfig | None = None, now: float | None = None
 ) -> list[dict[str, Any]]:
     plan = purge_plan(session, cfg=cfg, now=now)
-    frames = plan["frames"]
     checks = [
         _check(
             "gate clear",
@@ -629,8 +629,10 @@ def format_human(report: dict[str, Any]) -> str:
         str(s) for s in report["stage"]
     )
     lines = [
-        f"GSD-332 acceptance check: stage {stage_label}, "
-        f"{len(report['sessions'])} session(s)"
+        (
+            f"GSD-332 acceptance check: stage {stage_label}, "
+            f"{len(report['sessions'])} session(s)"
+        )
     ]
     card = report["card"]
     if card["rafs"] is not None:

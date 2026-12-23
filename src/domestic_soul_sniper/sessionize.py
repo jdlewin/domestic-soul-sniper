@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import shutil
 import sqlite3
@@ -206,6 +207,190 @@ def list_frames(cfg: UserConfig, parent: Path) -> list[dict]:
     multi-format list is ``build_frame_list``.
     """
     return build_frame_list(cfg, parent, formats=("RAF",))
+
+
+def catalog_work_parent(source: str, prefix: str) -> Path:
+    """Local sessionize work folder for one catalog source + folder (GSD-337)."""
+    key = hashlib.sha1(f"{source}\x00{prefix}".encode()).hexdigest()[:16]
+    return DEFAULT_SESSIONIZE_WORK / "catalog" / key
+
+
+def _clean_catalog_prefix(prefix: str) -> str:
+    text = str(prefix or "")
+    if "\x00" in text or "\\" in text or len(text) > 1024 or text.startswith("/"):
+        raise ValueError("bad catalog folder")
+    text = text.rstrip("/")
+    if not text:
+        return ""
+    parts = text.split("/")
+    if any(part in ("", ".", "..") for part in parts):
+        raise ValueError("bad catalog folder")
+    return "/".join(parts)
+
+
+def _file_sha256(path: Path, chunk: int = 1024 * 1024) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        while True:
+            block = fh.read(chunk)
+            if not block:
+                break
+            h.update(block)
+    return h.hexdigest()
+
+
+def _catalog_rows(
+    cfg: UserConfig, source: str, prefix: str
+) -> tuple[str, list[dict]]:
+    """Catalog rows for one source folder plus that source's scanned root."""
+    from . import catalog as catalog_mod
+
+    source = str(source or "").strip()
+    if not source:
+        raise ValueError("catalog source is required")
+    prefix = _clean_catalog_prefix(prefix)
+    db_path = Path(cfg.catalog_path).expanduser()
+    _, version, _ = catalog_mod._inspect(db_path)
+    if version is None:
+        raise ValueError("catalog is not initialized")
+    conn = catalog_mod.connect(db_path)
+    try:
+        root_row = conn.execute(
+            "SELECT root_path FROM scan_runs WHERE source = ? "
+            "AND root_path IS NOT NULL AND root_path <> '' "
+            "ORDER BY started_at DESC, id DESC LIMIT 1",
+            (source,),
+        ).fetchone()
+        if root_row is None:
+            raise ValueError(f"no scanned root for catalog source {source!r}")
+        root_path = str(root_row["root_path"]).rstrip("/")
+        if prefix:
+            rows = conn.execute(
+                "SELECT source, relative_path, filename, frame_class, size_bytes, "
+                "sha256, is_stub FROM files WHERE source = ? AND is_stub = 0 "
+                "AND substr(relative_path, 1, ?) = ? ORDER BY relative_path",
+                (source, len(prefix) + 1, prefix + "/"),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT source, relative_path, filename, frame_class, size_bytes, "
+                "sha256, is_stub FROM files WHERE source = ? AND is_stub = 0 "
+                "ORDER BY relative_path",
+                (source,),
+            ).fetchall()
+    except Exception as exc:
+        if isinstance(exc, ValueError):
+            raise
+        raise ValueError(str(exc)) from exc
+    finally:
+        conn.close()
+    out: list[dict] = []
+    for row in rows:
+        item = dict(row)
+        rel = str(item.get("relative_path") or "")
+        if not rel:
+            continue
+        suffix = Path(rel).suffix.lower()
+        if suffix not in STILL_FORMATS:
+            continue
+        out.append(item)
+    if not out:
+        raise ValueError(f"no still frames in catalog folder {source}:{prefix or '/'}")
+    return root_path, out
+
+
+def _local_original(root_path: str, relative_path: str) -> Path | None:
+    root = Path(root_path).expanduser()
+    if not root.is_absolute():
+        return None
+    try:
+        base = root.resolve()
+        candidate = (base / relative_path).resolve()
+        candidate.relative_to(base)
+    except (OSError, ValueError):
+        return None
+    return candidate if candidate.is_file() else None
+
+
+def _pull_to_temp(
+    cfg: UserConfig, root_path: str, rel: str, tmp: Path
+) -> None:
+    """Copy one catalog original (local if present, else SSH pull) to ``tmp``."""
+    local = _local_original(root_path, rel)
+    if local is not None:
+        with local.open("rb") as src, tmp.open("wb") as dst:
+            shutil.copyfileobj(src, dst)
+        return
+    from . import thumbs
+
+    thumbs._remote_fetch(cfg.nas_host, f"{root_path}/{rel}", tmp)
+
+
+def materialize_catalog_folder(
+    cfg: UserConfig, source: str, prefix: str = ""
+) -> dict:
+    """Pull one catalog folder's still originals into a local work folder.
+
+    Every file is checked against its catalog ``sha256`` before it is kept;
+    a missing checksum or a mismatch refuses the whole request.  The work
+    folder is a cache: files already present with the right checksum are
+    reused.  Returns ``path`` (local parent), ``source``, ``prefix``,
+    ``root_path``, ``display_path`` and ``rows`` keyed by local relative path.
+    """
+    root_path, rows = _catalog_rows(cfg, source, prefix)
+    prefix = _clean_catalog_prefix(prefix)
+    work = catalog_work_parent(source, prefix)
+    work.mkdir(parents=True, exist_ok=True)
+    mapping: dict[str, dict] = {}
+    for row in rows:
+        rel = str(row["relative_path"])
+        sub_rel = rel[len(prefix) + 1 :] if prefix else rel
+        expected = str(row.get("sha256") or "").strip().lower()
+        if len(expected) != 64 or any(c not in "0123456789abcdef" for c in expected):
+            raise ValueError(
+                f"catalog has no sha256 for {source}:{rel} - run the hash pass first"
+            )
+        target = (work / sub_rel).resolve()
+        try:
+            target.relative_to(work.resolve())
+        except ValueError as exc:
+            raise ValueError(f"bad catalog path: {rel}") from exc
+        if target.is_file() and _file_sha256(target) == expected:
+            pass
+        else:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            tmp = target.parent / f".pull-{target.name}.{os.getpid()}.tmp"
+            try:
+                _pull_to_temp(cfg, root_path, rel, tmp)
+                got = _file_sha256(tmp)
+                if got != expected:
+                    raise ValueError(
+                        f"sha256 mismatch for {source}:{rel}: "
+                        f"catalog={expected[:12]} got={got[:12]}"
+                    )
+                tmp.replace(target)
+            finally:
+                if tmp.exists():
+                    try:
+                        tmp.unlink()
+                    except OSError:
+                        pass
+        mapping[sub_rel] = {
+            "source": source,
+            "relative_path": rel,
+            "sha256": expected,
+            "nas_path": f"{root_path}/{rel}",
+            "filename": str(row.get("filename") or Path(rel).name),
+            "size_bytes": int(row.get("size_bytes") or 0),
+        }
+    return {
+        "path": str(work),
+        "source": source,
+        "prefix": prefix,
+        "root_path": root_path,
+        "display_path": f"{root_path}/{prefix}" if prefix else root_path,
+        "rows": mapping,
+    }
 
 
 def _default_name(index: int) -> str:
@@ -698,7 +883,12 @@ def _session_stem_for(frame: dict, known: dict[str, str]) -> str:
 
 
 def seed_session_marks(
-    cfg: UserConfig, session: Session, parent: Path, frames: list[dict]
+    cfg: UserConfig,
+    session: Session,
+    parent: Path,
+    frames: list[dict],
+    *,
+    catalog: dict | None = None,
 ) -> dict:
     """Seed a new session's selects/rejects from catalog cull marks (GSD-321).
 
@@ -707,17 +897,38 @@ def seed_session_marks(
     catalog row or no mark stays unmarked.  A mark the session already has is
     never replaced.  Returns counts plus a ``note`` when the catalog could not
     be read (an older schema, say); the session is still created.
+
+    When ``catalog`` is given (GSD-337), the frames came from catalog rows and
+    the work folder is not under a scanned root, so marks are looked up by the
+    catalog source and full relative paths instead.
     """
-    from .catalog import CatalogSchemaError, cull_marks_for_paths
+    from .catalog import (
+        CatalogSchemaError,
+        cull_marks_for_paths,
+        cull_marks_for_source_paths,
+    )
 
     counts: dict = {
         "seeded": 0, "keep": 0, "reject": 0, "existing": 0, "unmarked": 0, "note": "",
     }
     rels = [str(f.get("relative_path") or "") for f in frames]
+    rows = (catalog or {}).get("rows") or {}
     try:
-        marks = cull_marks_for_paths(
-            cfg.catalog_path, folder=parent, relative_paths=rels
-        )
+        if catalog is not None:
+            cat_rels = [
+                str(rows.get(rel, {}).get("relative_path") or "")
+                for rel in rels
+                if rows.get(rel)
+            ]
+            marks = cull_marks_for_source_paths(
+                cfg.catalog_path,
+                source=str(catalog.get("source") or ""),
+                relative_paths=cat_rels,
+            )
+        else:
+            marks = cull_marks_for_paths(
+                cfg.catalog_path, folder=parent, relative_paths=rels
+            )
     except (CatalogSchemaError, sqlite3.Error) as e:
         # A damaged catalog file must not abort a finished session.
         counts["note"] = " ".join(str(e).split()) or "catalog unreadable"
@@ -728,7 +939,8 @@ def seed_session_marks(
     selects, rejects = session.selects_dir(), session.rejects_dir()
     for frame in frames:
         rel = str(frame.get("relative_path") or "")
-        state = marks.get(rel)
+        lookup = str(rows.get(rel, {}).get("relative_path") or rel) if catalog is not None else rel
+        state = marks.get(lookup)
         if state not in ("keep", "reject"):
             counts["unmarked"] += 1
             continue
@@ -763,10 +975,49 @@ def _log_seed_marks(session: Session, counts: dict) -> None:
         fh.write(line + "\n")
 
 
-def _create_referenced(cfg: UserConfig, parent: Path, plan: dict) -> Session:
+def _catalog_provenance(catalog: dict | None, frames: list[dict]) -> dict[str, dict]:
+    """Per-frame catalog provenance (NAS path + sha256) for one range."""
+    if not catalog:
+        return {}
+    rows = catalog.get("rows") or {}
+    out: dict[str, dict] = {}
+    for frame in frames:
+        info = rows.get(str(frame.get("relative_path") or ""))
+        if not info:
+            continue
+        out[str(info["relative_path"])] = {
+            "source": info["source"],
+            "relative_path": info["relative_path"],
+            "sha256": info["sha256"],
+            "nas_path": info["nas_path"],
+        }
+    return out
+
+
+def _create_referenced(
+    cfg: UserConfig, parent: Path, plan: dict, catalog: dict | None = None
+) -> Session:
     shoot_date = date.fromisoformat(plan["date"])
     root = make_session_dir(cfg.archive_path(), shoot_date, plan["slug"])
     from .grade import validate_color_stock
+
+    if catalog is not None:
+        rows = catalog.get("rows") or {}
+        source_paths: dict[str, str] = {}
+        for frame in plan["frames"]:
+            info = rows.get(str(frame.get("relative_path") or ""))
+            if not info:
+                raise ValueError(
+                    "frame is not a catalog row: " + str(frame.get("relative_path"))
+                )
+            source_paths[frame["stem"]] = info["nas_path"]
+        session_source = str(catalog.get("display_path") or catalog.get("root_path") or "")
+    else:
+        source_paths = {
+            f["stem"]: str((parent / f["relative_path"]).resolve())
+            for f in plan["frames"]
+        }
+        session_source = str(parent)
 
     session = Session(
         name=plan["slug"],
@@ -775,12 +1026,10 @@ def _create_referenced(cfg: UserConfig, parent: Path, plan: dict) -> Session:
         camera="X-E3",
         stock=cfg.default_stock or "acros",
         color_stock=validate_color_stock(cfg.color_stock),
-        source=str(parent),
+        source=session_source,
         source_mode="referenced",
-        source_paths={
-            f["stem"]: str((parent / f["relative_path"]).resolve())
-            for f in plan["frames"]
-        },
+        source_paths=source_paths,
+        catalog_provenance=_catalog_provenance(catalog, plan["frames"]),
         original_first_dt=plan["first_dt"],
         corrected_first_dt=plan["first_dt"],
     )
@@ -793,15 +1042,26 @@ def _create_referenced(cfg: UserConfig, parent: Path, plan: dict) -> Session:
     }
     session.stages.imported = True
     save_session(session)
-    lines = [
-        f"REFERENCED {f['relative_path']} -> {session.source_paths[f['stem']]}"
-        for f in plan["frames"]
-    ]
+    prov = session.catalog_provenance
+    cat_rows = (catalog or {}).get("rows") or {}
+    lines = []
+    for f in plan["frames"]:
+        target = session.source_paths[f["stem"]]
+        info = prov.get(str(cat_rows.get(str(f.get("relative_path")), {}).get("relative_path", "")))
+        if info:
+            lines.append(
+                f"REFERENCED {f['relative_path']} -> {target} sha256={info['sha256']}"
+            )
+        else:
+            lines.append(f"REFERENCED {f['relative_path']} -> {target}")
     (session.logs_dir() / "import.log").write_text(
         "\n".join(lines) + "\n", encoding="utf-8"
     )
     # GSD-321: start the new session from the catalog cull marks.
-    _log_seed_marks(session, seed_session_marks(cfg, session, parent, plan["frames"]))
+    _log_seed_marks(
+        session,
+        seed_session_marks(cfg, session, parent, plan["frames"], catalog=catalog),
+    )
     return session
 
 
@@ -812,6 +1072,7 @@ def create_sessions(
     *,
     mode: str = "copied",
     progress: Callable[[int, int, str], None] | None = None,
+    catalog: dict | None = None,
 ) -> list[Session]:
     """Create every confirmed range as its own session in one pass."""
     if mode not in SOURCE_MODES:
@@ -849,13 +1110,20 @@ def create_sessions(
             )
             session.source_mode = "copied"
             session.source_paths = {}
+            if catalog is not None:
+                session.catalog_provenance = _catalog_provenance(
+                    catalog, item["frames"]
+                )
             save_session(session)
             # GSD-321: seed the new session's marks from the catalog.
             _log_seed_marks(
-                session, seed_session_marks(cfg, session, parent, item["frames"])
+                session,
+                seed_session_marks(
+                    cfg, session, parent, item["frames"], catalog=catalog
+                ),
             )
         else:
-            session = _create_referenced(cfg, parent, item)
+            session = _create_referenced(cfg, parent, item, catalog=catalog)
         created.append(session)
         if progress:
             progress(index, total, f"{session.name}: {item['count']} frames")

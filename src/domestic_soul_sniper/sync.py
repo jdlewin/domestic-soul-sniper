@@ -99,6 +99,7 @@ TRAVELLING_SESSION_KEYS = (
     "counts",
     "checksums",
     "raw_backup",
+    "catalog_provenance",
     "created_at",
 )
 

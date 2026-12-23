@@ -95,6 +95,9 @@ class Session:
     checksums: dict[str, str] = field(default_factory=dict)  # basename -> sha256
     sync: dict[str, Any] = field(default_factory=dict)  # NAS sync state + per-file manifest (GSD-303)
     raw_backup: dict[str, Any] = field(default_factory=dict)  # NAS RAW backup provenance (GSD-311)
+    # Catalog provenance for frames resolved through the catalog (GSD-337):
+    # catalog relative_path -> {source, relative_path, sha256, nas_path}.
+    catalog_provenance: dict[str, dict[str, Any]] = field(default_factory=dict)
     created_at: str = field(default_factory=lambda: datetime.now().isoformat(timespec="seconds"))
 
     def root(self) -> Path:
@@ -393,6 +396,10 @@ class Session:
             checksums=dict(data.get("checksums") or {}),
             sync=dict(data.get("sync") or {}),
             raw_backup=dict(data.get("raw_backup") or {}),
+            catalog_provenance={
+                str(k): dict(v or {})
+                for k, v in (data.get("catalog_provenance") or {}).items()
+            },
             created_at=str(data.get("created_at") or datetime.now().isoformat(timespec="seconds")),
         )
 

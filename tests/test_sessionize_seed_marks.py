@@ -369,3 +369,29 @@ def test_session_stem_map_handles_renamed_and_deduped_copies(tmp_path: Path) -> 
     )
     # A frame the session does not hold keeps its own stem.
     assert sessionize._session_stem_for({"name": "DSCF7099.RAF"}, known) == "DSCF7099"
+
+
+@pytest.mark.parametrize("mode", ["referenced", "copied"])
+def test_damaged_catalog_still_makes_the_session(
+    fake_exiftool, tmp_path: Path, mode: str
+) -> None:
+    """A damaged catalog file must not stop session making half way."""
+    fx = _fixture(tmp_path)
+    db, parent, cfg = fx["db"], fx["parent"], fx["cfg"]
+    _mark(db, CAT_7001, "keep")
+    for suffix in ("-wal", "-shm"):
+        side = Path(str(db) + suffix)
+        if side.exists():
+            side.unlink()
+    db.write_bytes(b"not a sqlite catalog " * 200)
+
+    sessions = sessionize.create_sessions(
+        cfg, parent, [{"start": 0, "end": 2, "name": "Damaged"}], mode=mode,
+    )
+    assert len(sessions) == 1
+    session = load_session(sessions[0].path)
+    assert _marker_stems(session.selects_dir()) == set()
+    assert _marker_stems(session.rejects_dir()) == set()
+    log = (session.logs_dir() / "import.log").read_text(encoding="utf-8")
+    assert "SEED MARKS seeded=0 keep=0 reject=0" in log
+    assert "unmarked=3" in log and "note=" in log

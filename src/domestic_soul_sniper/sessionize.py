@@ -38,6 +38,7 @@ import hashlib
 import json
 import re
 import shutil
+import sqlite3
 import tempfile
 from collections.abc import Callable
 from datetime import date, datetime, timedelta
@@ -717,8 +718,9 @@ def seed_session_marks(
         marks = cull_marks_for_paths(
             cfg.catalog_path, folder=parent, relative_paths=rels
         )
-    except CatalogSchemaError as e:
-        counts["note"] = str(e)
+    except (CatalogSchemaError, sqlite3.Error) as e:
+        # A damaged catalog file must not abort a finished session.
+        counts["note"] = " ".join(str(e).split()) or "catalog unreadable"
         counts["unmarked"] = len(frames)
         return counts
     existing = _existing_mark_stems(session)

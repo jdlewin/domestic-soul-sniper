@@ -213,25 +213,34 @@ const cfg=JSON.parse(fs.readFileSync(process.argv[3],'utf8'));
 vm.runInThisContext('CAT_MONTHS='+JSON.stringify(cfg.months)+';DAY_COUNTS='+JSON.stringify(cfg.days)+';');
 if(cfg.pre) vm.runInThisContext(cfg.pre);
 vm.runInThisContext('renderCatalogTree();renderCalendar();');
-process.stdout.write(JSON.stringify({
+const out={
   tree: els['catalog-tree'] ? els['catalog-tree'].innerHTML : '',
   cal: els['cal-grid'] ? els['cal-grid'].innerHTML : '',
   panel: els['sessionize-panel'] ? els['sessionize-panel'].style.display : undefined,
   szdiv: els['sz-divider'] ? els['sz-divider'].style.display : undefined,
-}));
+};
+if(cfg.tabs){
+  vm.runInThisContext('SESSIONS='+JSON.stringify(cfg.tabs.sessions)+';SESS='+JSON.stringify(cfg.tabs.active)+';MODE="proofs";renderShootTabs();');
+  out.tabs=els['shoot-tabs'] ? els['shoot-tabs'].innerHTML : '';
+}
+process.stdout.write(JSON.stringify(out));
 """
 
 
-def _render_page(tmp_path: Path, months: list, days: dict, pre: str | None = None) -> dict:
+def _render_page(
+    tmp_path: Path, months: list, days: dict, pre: str | None = None, tabs: dict | None = None
+) -> dict:
     node = shutil.which("node")
     if node is None:
         pytest.skip("node is not installed on this box")
     script = re.search(r"<script>(.*)</script>", PAGE, re.DOTALL).group(1)
     (tmp_path / "page.js").write_text(script)
     (tmp_path / "shim.js").write_text(_SHIM)
-    data = {"months": months, "days": days}
+    data: dict = {"months": months, "days": days}
     if pre:
         data["pre"] = pre
+    if tabs is not None:
+        data["tabs"] = tabs
     (tmp_path / "data.json").write_text(json.dumps(data))
     result = subprocess.run(
         [node, str(tmp_path / "shim.js"), str(tmp_path / "page.js"), str(tmp_path / "data.json")],
@@ -239,7 +248,13 @@ def _render_page(tmp_path: Path, months: list, days: dict, pre: str | None = Non
     )
     assert result.returncode == 0, result.stderr
     out = json.loads(result.stdout)
-    return {"tree": out["tree"], "cal": out["cal"], "panel": out.get("panel"), "szdiv": out.get("szdiv")}
+    return {
+        "tree": out["tree"],
+        "cal": out["cal"],
+        "panel": out.get("panel"),
+        "szdiv": out.get("szdiv"),
+        "tabs": out.get("tabs"),
+    }
 
 
 def test_tree_opens_the_active_month_branch_and_calendar_draws_dots(tmp_path: Path) -> None:
@@ -329,3 +344,161 @@ def test_mono_font_route_serves_jetbrains_and_404s_when_missing(
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+# --- GSD-338: UI cleanup pass (labels, neutral status, tabs, strip, sessionize)
+
+STRIP_JS_SHIM = r"""
+function makeEl(id){
+  return {id, textContent:'', innerHTML:'', value:'', checked:false, dataset:{},
+    style:{}, children:[], innerHTML_set:0,
+    classList:{_s:new Set(), add(...c){c.forEach(x=>this._s.add(x))}, remove(...c){c.forEach(x=>this._s.delete(x))},
+      toggle(c,f){f?this._s.add(c):this._s.delete(c)}, contains(c){return this._s.has(c)}},
+    appendChild(){}, addEventListener(){}, click(){}, focus(){}, remove(){},
+    querySelectorAll(){return []}, querySelector(){return null},
+    getAttribute(){return null}, setAttribute(){}, insertAdjacentHTML(){},
+    scrollIntoView(){}, getBoundingClientRect(){return {top:0,left:0,width:0,height:0}},
+    closest(){return null}};
+}
+const els={};
+function getEl(id){ if(!els[id]) els[id]=makeEl(id); return els[id]; }
+global.document={getElementById:getEl, createElement:(t)=>makeEl(t), querySelectorAll:()=>[],
+  querySelector:()=>null, addEventListener(){}, body:makeEl('body'), documentElement:makeEl('html'), cookie:''};
+global.window={addEventListener(){}, location:{search:'',href:'http://x/'}};
+global.location=global.window.location;
+global.navigator={userAgent:'node'};
+const cfg=JSON.parse(require('fs').readFileSync(process.argv[3],'utf8'));
+global.fetch=()=>Promise.resolve({ok:true,json:()=>Promise.resolve(cfg.months_payload)});
+const vm=require('vm'), fs=require('fs');
+vm.runInThisContext(fs.readFileSync(process.argv[2],'utf8'),{filename:'strip.js'});
+setTimeout(()=>{
+  process.stdout.write(JSON.stringify({
+    months: els['months'] ? els['months'].innerHTML : '',
+    strip: els['strip'] ? els['strip'].innerHTML : '',
+  }));
+},60);
+"""
+
+
+def _run_strip_page(tmp_path: Path, months_payload: dict) -> dict:
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed on this box")
+    script = re.search(r"<script>(.*)</script>", web.STRIP_PAGE, re.DOTALL).group(1)
+    (tmp_path / "strip.js").write_text(script)
+    (tmp_path / "strip_shim.js").write_text(STRIP_JS_SHIM)
+    (tmp_path / "strip_data.json").write_text(json.dumps({"months_payload": months_payload}))
+    result = subprocess.run(
+        [node, str(tmp_path / "strip_shim.js"), str(tmp_path / "strip.js"),
+         str(tmp_path / "strip_data.json")],
+        capture_output=True, text=True, check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout)
+
+
+def test_topbar_and_rail_buttons_carry_visible_text_labels() -> None:
+    # Glyph-only buttons are gone: each top bar control says what it does.
+    assert '<span class="tglyph">☰</span>shoots' in PAGE
+    assert '<span class="tglyph">⌘K</span>commands' in PAGE
+    assert '<span class="tglyph">▥</span>panel' in PAGE
+    for label in ("proofs", "grade", "export", "library", "day"):
+        assert f'<span class="rlabel">{label}</span>' in PAGE
+    for glyph in ("⚑", "◐", "⇪", "✂"):
+        assert f'<span class="pglyph">{glyph}</span>' in PAGE
+
+
+def test_ready_status_is_neutral_grey_not_amber() -> None:
+    rule = re.search(r"#job\{([^}]*)\}", PAGE).group(1)
+    assert "#9aa5b5" in rule
+    assert "#ebcb8b" not in rule
+    # Amber is kept for an actual failure, not for the idle word "ready".
+    assert "#job.warn{color:#ebcb8b}" in PAGE
+    assert "classList.toggle('warn'" in PAGE
+
+
+def test_shoot_tab_row_scrolls_with_a_fade_and_keeps_the_active_tab_visible(
+    tmp_path: Path,
+) -> None:
+    rule = re.search(r"\.shoot-tab-bar\{([^}]*)\}", PAGE).group(1)
+    assert "overflow-x:auto" in rule
+    assert ".shoot-tab-bar.has-more" in PAGE
+    script = re.search(r"<script>(.*)</script>", PAGE, re.DOTALL).group(1)
+    assert "scrollIntoView" in script and "activeIndex>=8" in script
+
+    sessions = [
+        {"path": f"/s/s{i}", "date": f"2026-01-{i + 1:02d}", "name": f"shoot-{i}", "raw": 1}
+        for i in range(12)
+    ]
+    out = _render_page(
+        tmp_path, [{"month": "2021-12", "files": 4}], {},
+        tabs={"sessions": sessions, "active": "/s/s10"},
+    )
+    tabs_html = out["tabs"]
+    assert 'data-path="/s/s10"' in tabs_html
+    assert 'shoot-tab active' in tabs_html
+    # The window slides to hold the open shoot, so its tab is never pushed off the row:
+    # three tabs before it, itself, then the rest up to the eight-tab cap, plus the "+" tab.
+    assert tabs_html.count('class="shoot-tab') == 6
+    assert 'data-path="/s/s0"' not in tabs_html
+
+
+def test_strip_page_collapses_junk_months_and_shows_the_empty_prompt(
+    tmp_path: Path,
+) -> None:
+    months_payload = {
+        "initialized": True,
+        "undated": 5,
+        "months": (
+            [{"month": "0001-12", "files": 10038}]
+            + [{"month": "2099-10", "files": 7}]
+            + [{"month": f"{year}-0{month}", "files": 10}
+               for year in (2021, 2020, 2019, 2018) for month in (1, 2, 3)]
+        ),
+    }
+    out = _run_strip_page(tmp_path, months_payload)
+    months_html = out["months"]
+    assert months_html.count('month-btn undated') == 1
+    assert "10,050" in months_html  # 10038 + 7 + 5 undated
+    assert 'data-month="0001-12"' not in months_html
+    assert 'data-month="2099-10"' not in months_html
+    # The newest three years show as pill groups; older years sit behind a button.
+    assert months_html.count('class="month-year"') >= 3
+    assert ">2021</span>" in months_html and ">2019</span>" in months_html
+    assert 'data-month="2018-01"' not in months_html
+    assert 'id="months-more"' in months_html
+    # The panel area says what to do instead of sitting empty.
+    assert "pick a month, then a day" in out["strip"]
+
+
+def test_strip_page_and_sessionize_page_scripts_are_valid_javascript(
+    tmp_path: Path,
+) -> None:
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed on this box")
+    for name, page in (("strip", web.STRIP_PAGE), ("sessionize", web.SESSIONIZE_PAGE)):
+        script = re.search(r"<script>(.*)</script>", page, re.DOTALL).group(1)
+        path = tmp_path / f"{name}.js"
+        path.write_text(script)
+        result = subprocess.run(
+            [node, "--check", str(path)], capture_output=True, text=True, check=False
+        )
+        assert result.returncode == 0, f"{name}: {result.stderr}"
+
+
+def test_sessionize_page_matches_the_library_panel_wording_and_actions() -> None:
+    page = web.SESSIONIZE_PAGE
+    assert "parent folder with RAFs" not in page
+    assert "folder with stills (any image type)" in page
+    # Load and confirm sit in one action row, so confirm is not stranded.
+    assert (
+        '<span class="action-row"><button id="b-load">load folder</button>'
+        '<button id="b-confirm" class="primary" disabled>confirm — create sessions</button></span>'
+    ) in page
+    # Help text is readable and sits above the strip instead of under its edge.
+    assert "#help{font:12px ui-monospace,monospace;color:#9aa5b5" in page
+    assert page.index('id="help"') < page.index('id="strip-wrap"')
+    # The empty strip says how to fill it.
+    assert 'id="strip-empty"' in page
+    assert "load a folder to see its photos here" in page

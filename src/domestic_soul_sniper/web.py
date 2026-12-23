@@ -108,7 +108,8 @@ PAGE = """<!doctype html>
 body{font-family:system-ui,sans-serif;background:#2e3440;color:#d8dee9;margin:0}
 #layout{display:flex;min-height:100vh;background:#2e3440}
 #ribbon-rail{width:60px;flex:0 0 60px;background:#252b34;display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 4px;box-sizing:border-box}
-.rail-btn{width:52px;padding:11px 2px;border:1px solid transparent;background:transparent;color:#7b8698;font-size:18px;border-radius:6px;cursor:pointer;line-height:1.1}
+.rail-btn{width:52px;padding:7px 2px;border:1px solid transparent;background:transparent;color:#7b8698;font-size:16px;border-radius:6px;cursor:pointer;line-height:1.1;display:flex;flex-direction:column;align-items:center;gap:2px}
+.rail-btn .rlabel{font-size:9px;letter-spacing:.04em;text-transform:uppercase}
 .rail-btn:hover{background:#3b4252;color:#d8dee9}
 .rail-btn.active{background:#3b4252;color:#d8dee9;border-color:#4c566a}
 #sidebar{width:250px;flex:0 0 250px;background:#2e3440;border-right:1px solid #4c566a;transition:width .18s,flex-basis .18s;overflow:hidden}
@@ -125,7 +126,11 @@ body{font-family:system-ui,sans-serif;background:#2e3440;color:#d8dee9;margin:0}
 .tree-row .tcount{color:#6e788c;font-size:10px}
 .tree-row.year{padding-left:18px}
 .tree-row.month{padding-left:34px}
-.shoot-tab-bar{display:flex;align-items:flex-end;gap:2px;padding:0 12px;border-bottom:1px solid #4c566a;margin:0;min-width:0;overflow:hidden}
+.shoot-tab-bar{display:flex;align-items:flex-end;gap:2px;padding:0 12px;border-bottom:1px solid #4c566a;margin:0;min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;scrollbar-color:#4c566a transparent;scroll-behavior:smooth}
+.shoot-tab-bar::-webkit-scrollbar{height:6px}
+.shoot-tab-bar::-webkit-scrollbar-thumb{background:#4c566a;border-radius:3px}
+.shoot-tab-bar::-webkit-scrollbar-track{background:transparent}
+.shoot-tab-bar.has-more{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent)}
 .shoot-tab{padding:7px 10px;border:0;background:transparent;color:#7b8698;font-size:12px;border-radius:6px 6px 0 0;cursor:pointer;white-space:nowrap}
 .shoot-tab.active{background:#3b4252;color:#d8dee9}
 .shoot-tab:hover{color:#d8dee9}
@@ -206,7 +211,9 @@ body{font-family:system-ui,sans-serif;background:#2e3440;color:#d8dee9;margin:0}
 header{padding:10px 16px;background:#2e3440;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 #topbar{justify-content:space-between;border-bottom:1px solid #4c566a}
 #task-progress{display:grid;grid-template-columns:minmax(140px,1fr) 150px 42px;gap:8px;align-items:center;width:min(560px,54vw);font-size:12px;color:#c3cad6}
-#job{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#ebcb8b}
+#job{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#9aa5b5}
+#job.warn{color:#ebcb8b}
+.tglyph{margin-right:5px;opacity:.75}
 #progress-track{height:7px;border-radius:5px;background:#434c5e;overflow:hidden}
 #progress-fill{display:block;width:0;height:100%;background:#88c0d0;transition:width .2s}
 #progress-track.indeterminate #progress-fill{width:35%;animation:progress-slide 1.2s ease-in-out infinite alternate}
@@ -333,11 +340,11 @@ input{background:#3b4252;color:#d8dee9;border:1px solid #4c566a;border-radius:6p
 </style></head><body>
 <div id="layout">
 <div id="ribbon-rail" aria-label="view rail">
-<button class="rail-btn" data-rail="proofs" title="proofs view">▦</button>
-<button class="rail-btn" data-rail="grading" title="grading view">◐</button>
-<button class="rail-btn" data-rail="export" title="export view">⇪</button>
-<button class="rail-btn" data-rail="library" title="library view">☰</button>
-<button class="rail-btn" data-rail="onthisday" title="on this day">◷</button>
+<button class="rail-btn" data-rail="proofs" title="proofs view"><span>▦</span><span class="rlabel">proofs</span></button>
+<button class="rail-btn" data-rail="grading" title="grading view"><span>◐</span><span class="rlabel">grade</span></button>
+<button class="rail-btn" data-rail="export" title="export view"><span>⇪</span><span class="rlabel">export</span></button>
+<button class="rail-btn" data-rail="library" title="library view"><span>☰</span><span class="rlabel">library</span></button>
+<button class="rail-btn" data-rail="onthisday" title="on this day"><span>◷</span><span class="rlabel">day</span></button>
 </div>
 <aside id="sidebar">
 <div id="sidebar-inner">
@@ -366,7 +373,7 @@ input{background:#3b4252;color:#d8dee9;border:1px solid #4c566a;border-radius:6p
 <main id="main">
 <div id="controls">
 <header id="topbar">
-<button id="b-sidebar-toggle" aria-label="collapse shoots sidebar">☰</button>
+<button id="b-sidebar-toggle" title="show or hide the shoots sidebar" aria-label="show or hide the shoots sidebar"><span class="tglyph">☰</span>shoots</button>
 <a href="/strip" title="neighbor-day date triangulation strip" style="color:#9ccc9c;font-size:13px">date strip</a>
 <a href="/sessionize" title="split a folder into named sessions" style="color:#9ccc9c;font-size:13px">sessionize</a>
 <nav id="mode-nav" aria-label="workflow mode">
@@ -376,8 +383,8 @@ input{background:#3b4252;color:#d8dee9;border:1px solid #4c566a;border-radius:6p
 <button class="mode-tab" data-mode="library" title="browse and cull the whole scanned catalog">library</button>
 <button class="mode-tab" data-mode="onthisday" title="everything captured on one month-day across years">on this day</button>
 </nav>
-<button id="b-palette" title="command palette (⌘K / Ctrl-K)" aria-label="open command palette">⌘K</button>
-<button id="b-toggle-right" title="toggle right sidebar" aria-label="toggle right sidebar">▥</button>
+<button id="b-palette" title="command palette (⌘K / Ctrl-K)" aria-label="open command palette"><span class="tglyph">⌘K</span>commands</button>
+<button id="b-toggle-right" title="show or hide the right panel" aria-label="show or hide the right panel"><span class="tglyph">▥</span>panel</button>
 <div id="task-progress" aria-live="polite">
 <span id="job">ready</span>
 <div id="progress-track"><span id="progress-fill"></span></div>
@@ -539,7 +546,9 @@ let SESSIONS=[], TUNE_PREVIEW_TIMER=null, PREVIEW_BUSY=false, PREVIEW_PENDING=fa
 function escapeHtml(value){return String(value).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));}
 async function api(u,o){const r=await fetch(u,o);if(!r.ok)throw new Error(await r.text());return r.json();}
 function setProgress(message,done=null,total=null){
-  document.getElementById('job').textContent=message;
+  const jobEl=document.getElementById('job');
+  jobEl.textContent=message;
+  if(jobEl.classList)jobEl.classList.toggle('warn',/failed|error/i.test(message));
   const track=document.getElementById('progress-track'), fill=document.getElementById('progress-fill');
   const pct=document.getElementById('progress-percent');
   if(Number.isFinite(total)&&total>0&&Number.isFinite(done)){
@@ -1343,7 +1352,13 @@ function updateRailChrome(mode){
 function renderShootTabs(){
   const box=document.getElementById('shoot-tabs');
   if(!box)return;
-  const tabs=(SESSIONS||[]).slice(0,8).map(s=>`<button class="shoot-tab${s.path===SESS?' active':''}" data-path="${escapeHtml(s.path)}" title="${escapeHtml(s.path)}">${escapeHtml(s.date)}-${escapeHtml(s.name)}</button>`).join('');
+  // Show up to eight tabs, but always keep the open shoot inside the window
+  // so its tab cannot fall off the edge of the row.
+  const all=SESSIONS||[];
+  let shown=all.slice(0,8);
+  const activeIndex=all.findIndex(s=>s.path===SESS);
+  if(activeIndex>=8)shown=all.slice(Math.max(0,activeIndex-3),activeIndex+5);
+  const tabs=shown.map(s=>`<button class="shoot-tab${s.path===SESS?' active':''}" data-path="${escapeHtml(s.path)}" title="${escapeHtml(s.path)}">${escapeHtml(s.date)}-${escapeHtml(s.name)}</button>`).join('');
   box.innerHTML=tabs+'<button class="shoot-tab add" id="b-new-shoot-tab" title="import a card into today&#39;s inbox">+</button>';
   box.querySelectorAll('.shoot-tab[data-path]').forEach(b=>b.onclick=()=>{
     if(MODE!=='proofs'&&MODE!=='grading'&&MODE!=='export')setMode('proofs');
@@ -1351,6 +1366,16 @@ function renderShootTabs(){
   });
   const add=document.getElementById('b-new-shoot-tab');
   if(add)add.onclick=()=>document.getElementById('b-import-toggle').click();
+  // The row scrolls sideways; keep the open shoot in view and fade the right
+  // edge while there are more tabs to the right.
+  const active=box.querySelector?box.querySelector('.shoot-tab.active'):null;
+  if(active&&active.scrollIntoView)active.scrollIntoView({block:'nearest',inline:'center'});
+  const markMore=()=>{
+    const more=box.scrollWidth>box.clientWidth&&box.scrollLeft+box.clientWidth<box.scrollWidth-1;
+    if(box.classList)box.classList.toggle('has-more',Boolean(more));
+  };
+  if(box.addEventListener)box.onscroll=markMore;
+  markMore();
 }
 function monthLabel(y,m){return `${y}-${String(m).padStart(2,'0')}`;}
 function renderCatalogTree(){
@@ -1872,9 +1897,16 @@ a{color:#88c0d0}
 select,button,input{background:#3b4252;color:#d8dee9;border:1px solid #4c566a;border-radius:6px;padding:6px 10px;font-size:14px}
 button{cursor:pointer}button:hover{background:#4c6885}
 button.primary{color:#d8dee9;border-color:#81a1c1;background:#4c6885;font-weight:700}
-#months{display:flex;gap:6px;flex-wrap:wrap;padding:10px 16px;background:#252b34;border-bottom:1px solid #434c5e}
+#months{display:flex;flex-direction:column;gap:6px;padding:10px 16px;background:#252b34;border-bottom:1px solid #434c5e}
+.month-year{display:flex;align-items:flex-start;gap:10px;min-width:0}
+.month-year-label{flex:0 0 42px;color:#7b8698;font-family:"JetBrainsMono NF",ui-monospace,monospace;font-size:12px;padding-top:5px}
+.month-pills{display:flex;gap:6px;flex-wrap:wrap;flex:1;min-width:0}
 .month-btn.active{background:#4c6885;border-color:#81a1c1;color:#eceff4}
 .month-btn{font-family:"JetBrainsMono NF",ui-monospace,monospace;font-size:12px}
+.month-btn .mcount{color:#7b8698}
+.month-btn.undated{background:transparent;border-style:dashed;color:#7b8698;cursor:default}
+#months-more{align-self:flex-start;margin-left:52px;font-size:12px}
+.strip-hint{grid-column:1/-1;padding:26px 4px;color:#9aa5b5;font-size:13px}
 #otd{padding:10px 16px;background:#3b4252;border-bottom:1px solid #434c5e;font-size:13px}
 #strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:12px 16px}
 .day-panel{background:#252b34;border:1px solid #434c5e;border-radius:8px;min-height:220px}
@@ -1940,20 +1972,48 @@ function openModal(el){
 }
 function closeModal(){document.getElementById('modal').classList.remove('open');}
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal();});
+// Real month keys are 1900..next year; anything else (0001-12, 2099-10) is a
+// bad clock or a broken date and collapses into one undated pill.
+function isRealMonth(key){
+  const s=String(key||'');
+  if(!/^[0-9]{4}-[0-9]{2}$/.test(s))return false;
+  const y=Number(s.slice(0,4));
+  return y>=1900&&y<=new Date().getFullYear()+1;
+}
+let SHOW_OLD_YEARS=false;
 async function loadMonths(){
   const d=await api('/api/months');
   const box=document.getElementById('months');
   if(!d.initialized){box.innerHTML='<span class="empty">catalog not initialized — run photo catalog init</span>';return;}
-  const src=document.getElementById('source').value;
-  const list=(d.months||[]).filter(m=>!src||true);
-  box.innerHTML=list.length?list.map(m=>
-    `<button class="month-btn${m.month===SELECTED_MONTH?' active':''}" data-month="${esc(m.month)}">${esc(m.month)} <span style="color:#888">${m.files}</span></button>`
-  ).join(''):'<span class="empty">no dated frames in catalog</span>';
-  box.querySelectorAll('.month-btn').forEach(b=>b.onclick=()=>{
+  const all=d.months||[];
+  const real=all.filter(m=>isRealMonth(m.month));
+  const junk=all.filter(m=>!isRealMonth(m.month));
+  const byYear={};
+  real.forEach(m=>{const y=String(m.month).slice(0,4);(byYear[y]=byYear[y]||[]).push(m);});
+  const years=Object.keys(byYear).sort().reverse();
+  const shown=new Set(years.slice(0,SHOW_OLD_YEARS?years.length:3));
+  if(SELECTED_MONTH)shown.add(String(SELECTED_MONTH).slice(0,4));
+  let html=years.filter(y=>shown.has(y)).map(y=>{
+    const pills=byYear[y].map(m=>
+      `<button class="month-btn${m.month===SELECTED_MONTH?' active':''}" data-month="${esc(m.month)}">${esc(m.month)} <span class="mcount">${m.files}</span></button>`
+    ).join('');
+    return `<div class="month-year"><span class="month-year-label">${esc(y)}</span><span class="month-pills">${pills}</span></div>`;
+  }).join('');
+  const hidden=years.filter(y=>!shown.has(y)).length;
+  if(hidden&&!SHOW_OLD_YEARS)html+=`<button id="months-more">show ${hidden} older ${hidden===1?'year':'years'}</button>`;
+  const junkFiles=junk.reduce((n,m)=>n+Number(m.files||0),0)+Number(d.undated||0);
+  if(junkFiles){
+    const names=junk.map(m=>m.month).slice(0,4).join(', ');
+    html+=`<div class="month-year"><span class="month-year-label">—</span><span class="month-pills"><span class="month-btn undated" title="undated or impossible dates${names?': '+esc(names):''}">undated <span class="mcount">${junkFiles.toLocaleString()}</span></span></span></div>`;
+  }
+  box.innerHTML=html||'<span class="empty">no dated frames in catalog</span>';
+  box.querySelectorAll('.month-btn[data-month]').forEach(b=>b.onclick=()=>{
     SELECTED_MONTH=b.dataset.month;SELECTED_DAY=null;
     document.getElementById('day').value='';
     loadMonths();loadStrip('month='+encodeURIComponent(SELECTED_MONTH));
   });
+  const more=document.getElementById('months-more');
+  if(more)more.onclick=()=>{SHOW_OLD_YEARS=true;loadMonths();};
 }
 function frameCard(f){
   const hit=QFRAME&&f.relative_path===QFRAME?' hit':'';
@@ -1984,6 +2044,9 @@ async function loadStrip(query){
     setStatus(d.selected_day?`selected ${d.selected_day}`:'no frames');
   }catch(e){setStatus('strip failed: '+e.message);}
 }
+function showStripHint(){
+  document.getElementById('strip').innerHTML='<div class="strip-hint">pick a month, then a day</div>';
+}
 document.getElementById('b-day').onclick=()=>{
   const v=document.getElementById('day').value.trim();
   if(!v){setStatus('enter YYYY-MM-DD');return;}
@@ -1996,6 +2059,7 @@ document.getElementById('b-otd').onclick=()=>{
   location.href='/?mode=onthisday&month_day='+encodeURIComponent(md);
 };
 if(QDAY){document.getElementById('day').value=QDAY;loadStrip('day='+encodeURIComponent(QDAY));}
+else showStripHint();
 loadMonths();
 </script></body></html>
 """
@@ -2054,32 +2118,35 @@ h1{font-size:15px;margin:0;color:#d8dee9;font-weight:600}
 .range-row .rmeta{color:var(--ds-colors-text-muted, rgb(170 170 170 / 1));white-space:pre;font-size:12px;line-height:1.2;flex-shrink:0}
 .range-row input{width:var(--ds-lengths-name-box-width, 200px);display:flex;flex-direction:row;align-items:center;background:var(--ds-colors-field-bg, rgb(34 34 34 / 1));border:1px solid var(--ds-colors-field-border, rgb(68 68 68 / 1));border-radius:6px;padding:6px 10px;flex-shrink:0;color:var(--ds-colors-text-primary, rgb(238 238 238 / 1));white-space:pre;font-size:13px;line-height:1.2;min-width:var(--ds-lengths-name-box-width, 200px);font-family:system-ui,sans-serif}
 #job{color:#ffcc80;font-size:12px}
-#help{font:11px ui-monospace,monospace;color:#777;padding:0 16px 12px}
+#help{font:12px ui-monospace,monospace;color:#9aa5b5;padding:10px 16px;border-bottom:1px solid #252525}
+.action-row{display:inline-flex;gap:8px;align-items:center}
+.strip-empty{width:100%;padding:14px 0 4px;color:#9aa5b5;font-family:ui-monospace,monospace;font-size:12px}
 </style></head><body>
 <header>
 <strong>sessionize</strong>
 <a href="/">cull UI</a>
 <a href="/today">on this day</a>
 <a href="/strip">date strip</a>
-<label>folder <input id="parent" size="52" placeholder="parent folder with RAFs"></label>
-<button id="b-load">load</button>
-<label>mode <select id="mode">
+</header>
+<header class="strip-actions">
+<label title="the folder that holds the photos you want to split">folder <input id="parent" size="52" placeholder="folder with stills (any image type)"></label>
+<label title="copied makes new shoots and copies files; referenced keeps files where they are">mode <select id="mode">
 <option value="copied">copied (new shoot: copy + verify)</option>
 <option value="referenced">referenced (backlog: keep files in place)</option>
 </select></label>
-<button id="b-confirm" class="primary" disabled>confirm — create sessions</button>
+<span class="action-row"><button id="b-load">load folder</button><button id="b-confirm" class="primary" disabled>confirm — create sessions</button></span>
 <span id="status"></span>
 <span id="job"></span>
 </header>
-<header style="background:#141414;font-size:12px">
+<div id="help">Click a photo to anchor, shift-click to select a range. Click a gap to add a split marker; click the orange marker or drag it to another gap. Rename each range below, then confirm.</div>
+<header class="strip-actions" style="background:#141414">
 <span id="selinfo">click a photo, shift-click to select a range</span>
 <button id="b-split-before">split before selection</button>
 <button id="b-split-after">split after selection</button>
 <button id="b-remove-marker">remove marker at selection start</button>
 </header>
-<div id="strip-wrap" class="stripWrap"><div id="strip" class="stripRow"></div></div>
+<div id="strip-wrap" class="stripWrap"><div id="strip" class="stripRow"></div><div id="strip-empty" class="strip-empty">load a folder to see its photos here</div></div>
 <div id="ranges" class="rangeList"></div>
-<div id="help">Click a photo to anchor, shift-click to select a range. Click a gap to add a split marker; click the orange marker or drag it to another gap. Rename each range below, then confirm.</div>
 <script>
 let PARENT='', FRAMES=[], CUTS=new Set([0]), NAMES={}, ANCHOR=null, SEL_START=0, SEL_END=0;
 let MODE='copied', JOBKEY=null, POLL=null, DRAG_CUT=null;
@@ -2126,6 +2193,8 @@ function renderStrip(){
     }
   });
   box.innerHTML=cells.join('');
+  const hint=document.getElementById('strip-empty');
+  if(hint)hint.style.display=FRAMES.length?'none':'';
   box.querySelectorAll('.frame').forEach(el=>{
     el.onclick=e=>{
       const n=+el.dataset.n;

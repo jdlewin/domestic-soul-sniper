@@ -236,7 +236,7 @@ def _local_raws_by_stem(session: Session) -> dict[str, Path]:
     return {_base_stem(raw): raw for raw in session.list_raws()}
 
 
-def _classify_frames(session: Session) -> tuple[list[str], list[str], list[str]]:
+def classify_frames(session: Session) -> tuple[list[str], list[str], list[str]]:
     """Split the session's frames into kept, rejected, and undecided stems."""
     rejected_marks = session.reject_stems()
     selected_marks = set(session.select_stems() or [])
@@ -257,7 +257,7 @@ def _classify_frames(session: Session) -> tuple[list[str], list[str], list[str]]
 def keeper_export_gaps(session: Session, keepers: list[str] | None = None) -> list[str]:
     """Session-relative export paths still missing for the kept frames."""
     if keepers is None:
-        keepers = _classify_frames(session)[0]
+        keepers = classify_frames(session)[0]
     gaps: list[str] = []
     for stem in keepers:
         for kind, suffix in (("print", "_print"), ("web", "_web")):
@@ -297,7 +297,7 @@ def _analyse(
 ) -> dict[str, Any]:
     """Shared gating for the hygiene report and the purge plan."""
     days, source = cooling_off_setting(session, cfg)
-    kept, rejected, undecided = _classify_frames(session)
+    kept, rejected, undecided = classify_frames(session)
     blocked: list[str] = []
     if session.source_mode == "referenced":
         blocked.append(

@@ -1272,6 +1272,106 @@ def set_cull_mark(
     }
 
 
+def _cull_folder_source(
+    conn: sqlite3.Connection, folder: Path
+) -> tuple[str, str] | None:
+    """Scanned root that holds ``folder``: ``(source, folder prefix)``.
+
+    Only roots recorded by a scan run count.  The deepest matching root wins;
+    a tie keeps the source scanned most recently.  None when no scanned root
+    holds the folder.
+    """
+    rows = conn.execute(
+        "SELECT source, root_path FROM scan_runs "
+        "WHERE root_path IS NOT NULL ORDER BY started_at DESC, id DESC"
+    ).fetchall()
+    best: tuple[int, str, str] | None = None
+    seen: set[str] = set()
+    for row in rows:
+        source = str(row["source"] or "").strip()
+        if not source or source in seen:
+            continue
+        seen.add(source)
+        root_text = str(row["root_path"] or "").strip()
+        if not root_text:
+            continue
+        try:
+            root = Path(root_text).expanduser().resolve()
+        except OSError:
+            continue
+        try:
+            rel = folder.relative_to(root)
+        except ValueError:
+            continue
+        depth = len(root.parts)
+        if best is None or depth > best[0]:
+            prefix = "" if rel == Path(".") else rel.as_posix()
+            best = (depth, source, prefix)
+    if best is None:
+        return None
+    return best[1], best[2]
+
+
+def cull_marks_for_paths(
+    path: str | Path | None = None,
+    *,
+    folder: str | Path,
+    relative_paths: list[str] | tuple[str, ...],
+) -> dict[str, str]:
+    """Read-only: catalog keep/reject marks for frames under ``folder`` (GSD-321).
+
+    ``relative_paths`` are relative to ``folder``, the same paths the
+    sessionizer plans from.  The folder must sit inside a scanned root; that
+    root's prefix is joined onto each frame path to make the catalog key.
+    Returns only marked frames (``keep`` or ``reject``), keyed by the frame
+    path as given.  Empty when the catalog is missing or the folder is outside
+    every scanned root.  Never writes to the catalog.
+    """
+    db_path = Path(path).expanduser() if path is not None else default_catalog_path()
+    if not db_path.is_file() or not relative_paths:
+        return {}
+    _, version, _ = _inspect(db_path)
+    if version is None:
+        return {}
+    folder_path = Path(folder).expanduser().resolve()
+    conn = connect(db_path)
+    try:
+        hit = _cull_folder_source(conn, folder_path)
+        if hit is None:
+            return {}
+        source, prefix = hit
+        by_catalog_rel: dict[str, list[str]] = {}
+        for rel in relative_paths:
+            given = str(rel or "")
+            if not given:
+                continue
+            cat_rel = f"{prefix}/{Path(given).as_posix()}" if prefix else Path(given).as_posix()
+            try:
+                cat_rel = _clean_catalog_relative(cat_rel)
+            except ValueError:
+                continue
+            by_catalog_rel.setdefault(cat_rel, []).append(given)
+        out: dict[str, str] = {}
+        keys = sorted(by_catalog_rel)
+        for start in range(0, len(keys), 400):
+            batch = keys[start:start + 400]
+            placeholders = ",".join("?" for _ in batch)
+            rows = conn.execute(
+                "SELECT relative_path, cull_state FROM files "
+                f"WHERE source = ? AND relative_path IN ({placeholders})",
+                [source, *batch],
+            ).fetchall()
+            for row in rows:
+                state = row["cull_state"] or None
+                if state not in CULL_STATES:
+                    continue
+                for given in by_catalog_rel.get(str(row["relative_path"]), []):
+                    out[given] = state
+        return out
+    finally:
+        conn.close()
+
+
 def _cull_frame(row: dict[str, Any]) -> dict[str, Any]:
     resolved = resolve_date(row)
     trusted = is_trusted_date(resolved) if resolved.dt else False

@@ -649,6 +649,100 @@ def _check_unique_basenames(frames: list[dict]) -> None:
         )
 
 
+def _existing_mark_stems(session: Session) -> set[str]:
+    """Marker stems already in the session's selects/ and rejects/ folders."""
+    stems: set[str] = set()
+    for folder in (session.selects_dir(), session.rejects_dir()):
+        if not folder.is_dir():
+            continue
+        for p in folder.iterdir():
+            if p.name.startswith("."):
+                continue
+            if p.is_file() or p.is_symlink():
+                stems.add(Path(p.name).stem)
+    return stems
+
+
+def _mark_matches(stem: str, marks: set[str]) -> bool:
+    """Same rule the cull UI uses: exact stem or a suffix match."""
+    return any(stem == m or stem.endswith(m) for m in marks)
+
+
+def _session_stem_for(session: Session, frame: dict) -> str:
+    """Stem the new session knows this frame by: the renamed copy or original."""
+    original = Path(str(frame.get("name") or frame.get("relative_path") or "")).stem
+    if not original:
+        return ""
+    for raw in session.list_raws():
+        if raw.stem == original or raw.stem.endswith("_" + original):
+            return raw.stem
+    return original
+
+
+def seed_session_marks(
+    cfg: UserConfig, session: Session, parent: Path, frames: list[dict]
+) -> dict:
+    """Seed a new session's selects/rejects from catalog cull marks (GSD-321).
+
+    Read-only on the catalog.  Each planned frame is looked up by the scanned
+    root that holds ``parent`` plus its relative path.  A frame with no
+    catalog row or no mark stays unmarked.  A mark the session already has is
+    never replaced.  Returns counts plus a ``note`` when the catalog could not
+    be read (an older schema, say); the session is still created.
+    """
+    from .catalog import CatalogSchemaError, cull_marks_for_paths
+
+    counts: dict = {
+        "seeded": 0, "keep": 0, "reject": 0, "existing": 0, "unmarked": 0, "note": "",
+    }
+    rels = [str(f.get("relative_path") or "") for f in frames]
+    try:
+        marks = cull_marks_for_paths(
+            cfg.catalog_path, folder=parent, relative_paths=rels
+        )
+    except CatalogSchemaError as e:
+        counts["note"] = str(e)
+        counts["unmarked"] = len(frames)
+        return counts
+    existing = _existing_mark_stems(session)
+    selects, rejects = session.selects_dir(), session.rejects_dir()
+    for frame in frames:
+        rel = str(frame.get("relative_path") or "")
+        state = marks.get(rel)
+        if state not in ("keep", "reject"):
+            counts["unmarked"] += 1
+            continue
+        stem = _session_stem_for(session, frame)
+        if not stem:
+            counts["unmarked"] += 1
+            continue
+        if _mark_matches(stem, existing):
+            counts["existing"] += 1
+            continue
+        target = selects if state == "keep" else rejects
+        target.mkdir(parents=True, exist_ok=True)
+        (target / stem).touch(exist_ok=True)
+        existing.add(stem)
+        counts["seeded"] += 1
+        counts[state] += 1
+    return counts
+
+
+def _log_seed_marks(session: Session, counts: dict) -> None:
+    """One line in logs/import.log: how many marks came from the catalog."""
+    line = (
+        f"SEED MARKS seeded={counts.get('seeded', 0)} keep={counts.get('keep', 0)} "
+        f"reject={counts.get('reject', 0)} existing={counts.get('existing', 0)} "
+        f"unmarked={counts.get('unmarked', 0)}"
+    )
+    if counts.get("note"):
+        line += f" note={counts['note']}"
+    log = session.logs_dir() / "import.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    with log.open("a", encoding="utf-8") as fh:
+        fh.write(line + "\n")
+
+
 def _create_referenced(cfg: UserConfig, parent: Path, plan: dict) -> Session:
     shoot_date = date.fromisoformat(plan["date"])
     root = make_session_dir(cfg.archive_path(), shoot_date, plan["slug"])
@@ -686,6 +780,8 @@ def _create_referenced(cfg: UserConfig, parent: Path, plan: dict) -> Session:
     (session.logs_dir() / "import.log").write_text(
         "\n".join(lines) + "\n", encoding="utf-8"
     )
+    # GSD-321: start the new session from the catalog cull marks.
+    _log_seed_marks(session, seed_session_marks(cfg, session, parent, plan["frames"]))
     return session
 
 
@@ -734,6 +830,10 @@ def create_sessions(
             session.source_mode = "copied"
             session.source_paths = {}
             save_session(session)
+            # GSD-321: seed the new session's marks from the catalog.
+            _log_seed_marks(
+                session, seed_session_marks(cfg, session, parent, item["frames"])
+            )
         else:
             session = _create_referenced(cfg, parent, item)
         created.append(session)

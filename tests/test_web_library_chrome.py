@@ -106,7 +106,14 @@ def test_http_day_counts_and_library_roots(tmp_path: Path) -> None:
 
 def test_library_chrome_and_palette_are_present() -> None:
     for needle in (
-        'id="ribbon-rail"',
+        'id="pane-cull"',
+        'id="pane-grade"',
+        'id="pane-tag"',
+        'id="pane-export"',
+        'id="pane-sessionize"',
+        'id="pane-calendar"',
+        'data-pane="cull"',
+        'data-pane="calendar"',
         'id="catalog-search"',
         'id="catalog-tree"',
         'id="shoot-tabs"',
@@ -165,10 +172,11 @@ def test_page_scripts_are_valid_javascript(tmp_path: Path) -> None:
 # --- GSD-330: the three owner fixes on top of the GSD-329 chrome -----------
 
 def test_topbar_has_one_on_this_day_control() -> None:
-    # The mode tab is the only On This Day control; the old top bar link is gone.
+    # The calendar pane icon is the only On This Day control; the old top bar
+    # link and mode tabs are gone (sidebar redesign).
     assert PAGE.count(">on this day<") == 1
     assert '<a href="/today"' not in PAGE
-    assert 'data-mode="onthisday"' in PAGE
+    assert 'data-pane="calendar"' in PAGE
 
 
 def test_calendar_dot_mark_is_bright_and_big_enough() -> None:

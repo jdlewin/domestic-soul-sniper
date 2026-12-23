@@ -107,10 +107,6 @@ PAGE = """<!doctype html>
 :root{--ds-colors-page-bg:#2e3440;--ds-colors-header-bg:#2e3440;--ds-colors-panel-bg:#3b4252;--ds-colors-sidebar-bg:#2e3440;--ds-colors-strip-bg:#252b34;--ds-colors-card-bg:#21262f;--ds-colors-thumb-bg:#3b4252;--ds-colors-thumb-empty:#343b48;--ds-colors-text:#d8dee9;--ds-colors-text-secondary:#c3cad6;--ds-colors-text-muted:#9aa5b5;--ds-colors-text-dim:#7b8698;--ds-colors-text-faint:#6e788c;--ds-colors-border:#434c5e;--ds-colors-border-strong:#4c566a;--ds-colors-divider:#3b4252;--ds-colors-field-bg:#3b4252;--ds-colors-field-border:#4c566a;--ds-colors-active-bg:#4c6885;--ds-colors-active-text:#d8dee9;--ds-colors-active-border:#81a1c1;--ds-colors-tab-active-bg:#4c6885;--ds-colors-tab-active-border:#81a1c1;--ds-colors-tab-active-text:#eceff4;--ds-colors-progress-green:#88c0d0;--ds-colors-warn-amber:#ebcb8b;--ds-colors-state-finished-bg:#3f4c38;--ds-colors-state-finished-text:#b5cc9f;--ds-colors-state-session-bg:#3b4a5e;--ds-colors-state-session-text:#a8c4e4;--ds-colors-state-needs-bg:#57492f;--ds-colors-state-needs-text:#ebcb8b;--ds-colors-state-backlog-bg:#3b4252;--ds-colors-state-backlog-text:#c3cad6;--ds-colors-keep-border:#6e8f5e;--ds-colors-keep-inset:#56704d;--ds-colors-keep-bg:#3f4c38;--ds-colors-keep-text:#b5cc9f;--ds-colors-reject-border:#ac5a63;--ds-colors-reject-bg:#4e3439;--ds-colors-reject-text:#e3a6ad;--ds-colors-selected-outline:#81a1c1;--ds-colors-corrected-bg:#2e3a33;--ds-colors-marker-cut:#ebcb8b}
 body{font-family:system-ui,sans-serif;background:#2e3440;color:#d8dee9;margin:0}
 #layout{display:flex;min-height:100vh;background:#2e3440}
-#ribbon-rail{width:60px;flex:0 0 60px;background:#252b34;display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 4px;box-sizing:border-box}
-.rail-btn{width:52px;padding:11px 2px;border:1px solid transparent;background:transparent;color:#7b8698;font-size:18px;border-radius:6px;cursor:pointer;line-height:1.1}
-.rail-btn:hover{background:#3b4252;color:#d8dee9}
-.rail-btn.active{background:#3b4252;color:#d8dee9;border-color:#4c566a}
 #sidebar{width:250px;flex:0 0 250px;background:#2e3440;border-right:1px solid #4c566a;transition:width .18s,flex-basis .18s;overflow:hidden}
 #sidebar.collapsed{width:0;flex-basis:0;border:0}
 #sidebar-inner{width:250px;padding:6px 12px 12px;box-sizing:border-box}
@@ -124,18 +120,38 @@ body{font-family:system-ui,sans-serif;background:#2e3440;color:#d8dee9;margin:0}
 .tree-row .tlabel{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tree-row .tcount{color:#6e788c;font-size:10px}
 .tree-row.year{padding-left:18px}
-.tree-row.month{padding-left:34px}
-.shoot-tab-bar{display:flex;align-items:flex-end;gap:2px;padding:0 12px;border-bottom:1px solid #4c566a;margin:0;min-width:0;overflow:hidden}
-.shoot-tab{padding:7px 10px;border:0;background:transparent;color:#7b8698;font-size:12px;border-radius:6px 6px 0 0;cursor:pointer;white-space:nowrap}
+.tree-row.month{padding-left:18px}
+.tree-row.shoot,.tree-row.loose{padding-left:38px}
+.tree-row.loose{color:#9aa5b5;font-style:italic}
+.shoot-tab-bar{display:flex;align-items:flex-end;gap:2px;padding:0 12px;border-bottom:1px solid #4c566a;margin:0;min-width:0}
+#shoot-tabs{display:flex;align-items:flex-end;gap:2px;min-width:0;flex:1;overflow-x:auto;scrollbar-width:thin}
+.shoot-tab{display:inline-flex;align-items:center;padding:7px 10px;border:0;background:transparent;color:#7b8698;font-size:12px;border-radius:6px 6px 0 0;white-space:nowrap;flex:0 0 auto}
 .shoot-tab.active{background:#3b4252;color:#d8dee9}
 .shoot-tab:hover{color:#d8dee9}
-.shoot-tab.add{padding:5px 8px;font-size:14px}
+.shoot-tab .tab-main{background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.shoot-tab .tab-close{background:none;border:0;padding:0 0 0 6px;color:inherit;font:inherit;cursor:pointer;opacity:.55;line-height:1}
+.shoot-tab .tab-close:hover{opacity:1;color:#e3a6ad}
+.shoot-tab.add{padding:5px 8px;font-size:14px;flex:0 0 auto}
+.tab-empty{color:#6e788c;font-size:12px;padding:7px 10px}
 #right-rail{width:300px;flex:0 0 300px;background:#2e3440;border-left:1px solid #4c566a;padding:12px;box-sizing:border-box;display:flex;flex-direction:column;gap:8px;overflow:auto;max-height:100vh;position:sticky;top:0}
 #right-rail.collapsed{display:none}
 .rail-divider{height:1px;background:#4c566a;margin:2px 0}
-#pane-icons{display:flex;justify-content:flex-end;gap:6px}
-.pane-icon{border:0;background:transparent;color:#7b8698;border-radius:5px;padding:5px 7px;font-size:14px;cursor:pointer}
-.pane-icon.active,#pane-icon:hover{background:#3b4252;color:#d8dee9}
+#pane-icons{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid #4c566a;padding-bottom:8px}
+.pane-icon{display:flex;flex-direction:column;align-items:center;gap:2px;border:0;background:transparent;color:#7b8698;border-radius:5px;padding:5px 4px;font-size:15px;cursor:pointer;flex:1 1 30%}
+.pane-icon span{font-size:9px;letter-spacing:.02em;white-space:nowrap}
+#map-panel input{width:auto}
+#map-panel #map-search{left:8px;right:8px;max-width:none}
+#map-panel #map-tools{left:8px;right:8px;top:auto;bottom:8px;max-width:none}
+.pane-icon:hover{color:#d8dee9}
+.pane-icon.active{background:#3b4252;color:#d8dee9}
+.rail-pane{display:none;flex-direction:column;gap:10px;align-items:stretch}
+.rail-pane.active{display:flex}
+.rail-pane input,.rail-pane select{width:100%;box-sizing:border-box}
+.rail-pane input[type=range]{width:auto;flex:1}
+.rail-pane input[type=checkbox]{width:auto;flex:0 0 auto}
+.rail-pane .pane-group{display:flex;flex-direction:column;gap:10px}
+.pane-note{color:#9aa5b5;font-size:12px;line-height:1.4;margin:0}
+.sz-panel{width:100%}
 .cal-card{background:#2e3440;border:1px solid #434c5e;border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
 .cal-head{display:flex;justify-content:space-between;align-items:center;width:100%}
 .cal-title{display:flex;align-items:center;gap:6px;font-size:15px}
@@ -196,9 +212,7 @@ body{font-family:system-ui,sans-serif;background:#2e3440;color:#d8dee9;margin:0}
 #lib-hide-label{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:#c3cad6;white-space:nowrap}
 #lib-hide-label input{padding:0;margin:0;accent-color:#81a1c1}
 .fcard.selected{outline:2px solid #81a1c1;outline-offset:-2px}
-#shoot-list{display:flex;flex-direction:column;gap:4px;margin:12px 0}
-.shoot-option{width:100%;text-align:left;white-space:normal}
-.shoot-option.active{border-color:#6e8f5e;background:#3f4c38;color:#b5cc9f}
+
 #main{min-width:0;flex:1;display:flex;flex-direction:column}
 #controls{position:sticky;top:0;z-index:5;background:#2e3440}
 header{padding:10px 16px;background:#2e3440;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
@@ -210,11 +224,8 @@ header{padding:10px 16px;background:#2e3440;display:flex;gap:12px;align-items:ce
 #progress-track.indeterminate #progress-fill{width:35%;animation:progress-slide 1.2s ease-in-out infinite alternate}
 #progress-percent{color:#9aa5b5;text-align:right;font:11px "JetBrainsMono NF",ui-monospace,monospace}
 @keyframes progress-slide{from{transform:translateX(0)}to{transform:translateX(185px)}}
-#mode-nav{display:flex;gap:6px}
-.mode-tab.active{background:#4c6885;border-color:#81a1c1;color:#eceff4}
 .mode-controls{display:none}
 .mode-controls.active{display:flex}
-.mode-panel{padding:12px 16px;background:#3b4252;border-bottom:1px solid #434c5e;gap:12px;align-items:center;flex-wrap:wrap}
 select,button{background:#3b4252;color:#d8dee9;border:1px solid #4c566a;border-radius:6px;padding:6px 10px;font-size:14px}
 button{cursor:pointer}button:hover{background:#4c6885}
 button.danger{color:#e3a6ad;border-color:#ac5a63}
@@ -330,20 +341,10 @@ input{background:#3b4252;color:#d8dee9;border:1px solid #4c566a;border-radius:6p
 .film-card:hover .pick-toggle,.film-card.focus .pick-toggle,.film-card.grade-selected .pick-toggle{opacity:1}
 </style></head><body>
 <div id="layout">
-<div id="ribbon-rail" aria-label="view rail">
-<button class="rail-btn" data-rail="proofs" title="proofs view">▦</button>
-<button class="rail-btn" data-rail="grading" title="grading view">◐</button>
-<button class="rail-btn" data-rail="export" title="export view">⇪</button>
-<button class="rail-btn" data-rail="library" title="library view">☰</button>
-<button class="rail-btn" data-rail="onthisday" title="on this day">◷</button>
-</div>
 <aside id="sidebar">
 <div id="sidebar-inner">
 <input id="catalog-search" placeholder="search catalog" size="20" title="search catalog by filename" aria-label="search catalog">
-<div id="catalog-tree" aria-label="catalog year and month tree"></div>
-<hr style="border:0;border-top:1px solid #4c566a;margin:8px 0">
-<strong>shoots</strong>
-<div id="shoot-list"></div>
+<div id="catalog-tree" aria-label="catalog and shoots tree"></div>
 <button id="b-import-toggle" title="copy a card into today's automatic inbox">⇪ import card</button>
 <div id="import-panel" style="display:none;background:#141414;border-bottom:1px solid #222;padding:12px 0;font-size:13px">
 <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
@@ -367,13 +368,6 @@ input{background:#3b4252;color:#d8dee9;border:1px solid #4c566a;border-radius:6p
 <button id="b-sidebar-toggle" aria-label="collapse shoots sidebar">☰</button>
 <a href="/strip" title="neighbor-day date triangulation strip" style="color:#9ccc9c;font-size:13px">date strip</a>
 <a href="/sessionize" title="split a folder into named sessions" style="color:#9ccc9c;font-size:13px">sessionize</a>
-<nav id="mode-nav" aria-label="workflow mode">
-<button class="mode-tab active" data-mode="proofs">proofs</button>
-<button class="mode-tab" data-mode="grading">grading</button>
-<button class="mode-tab" data-mode="export">export</button>
-<button class="mode-tab" data-mode="library" title="browse and cull the whole scanned catalog">library</button>
-<button class="mode-tab" data-mode="onthisday" title="everything captured on one month-day across years">on this day</button>
-</nav>
 <button id="b-palette" title="command palette (⌘K / Ctrl-K)" aria-label="open command palette">⌘K</button>
 <button id="b-toggle-right" title="toggle right sidebar" aria-label="toggle right sidebar">▥</button>
 <div id="task-progress" aria-live="polite">
@@ -382,8 +376,42 @@ input{background:#3b4252;color:#d8dee9;border:1px solid #4c566a;border-radius:6p
 <span id="progress-percent"></span>
 </div>
 </header>
-<div id="shoot-tabs" class="shoot-tab-bar" aria-label="open shoots"></div>
-<header id="proof-controls" class="mode-panel mode-controls active">
+<div class="shoot-tab-bar">
+<div id="shoot-tabs" aria-label="open shoots and months"></div>
+<button class="shoot-tab add" id="b-new-shoot-tab" title="import a card into today's inbox">+</button>
+</div>
+<header class="sub">
+<span id="pills"></span>
+<span id="bar"></span>
+</header>
+</div>
+<div id="grid"></div>
+<div id="cat-panel" style="display:none">
+<div id="cat-bar">
+<strong id="cat-title"></strong>
+<span id="cat-status" style="color:#aaa;font-size:12px"></span>
+</div>
+<div id="cat-counts"></div>
+<div id="cat-grid"></div>
+<div id="cat-sentinel" style="height:8px"></div>
+</div>
+<div id="cat-modal" onclick="if(event.target===this)closeCatModal()">
+  <div class="cm-box"><img id="cat-modal-img" alt="enlarged preview"><div class="cm-meta" id="cat-modal-meta"></div></div>
+</div>
+<div id="light"><div id="lightmeta"></div><img id="lightimg"><div id="lightcap"></div></div>
+</main>
+<aside id="right-rail" aria-label="control panes">
+<div id="pane-icons" role="tablist" aria-label="control panes">
+<button class="pane-icon" data-pane="cull" title="cull controls">⚑<span>cull</span></button>
+<button class="pane-icon" data-pane="grade" title="grade controls">◐<span>grade</span></button>
+<button class="pane-icon" data-pane="tag" title="tag controls">✎<span>tag</span></button>
+<button class="pane-icon" data-pane="export" title="export controls">⇪<span>export</span></button>
+<button class="pane-icon" data-pane="sessionize" title="sessionize panel">✂<span>sessionize</span></button>
+<button class="pane-icon" data-pane="calendar" title="On This Day calendar">◷<span>on this day</span></button>
+</div>
+<section id="pane-cull" class="rail-pane">
+<p class="pane-note" id="note-cull" style="display:none">Cull marks on On This Day frames use the keep/reject buttons on each card. Open a shoot or month tab to filter and search here.</p>
+<div class="pane-group" id="cull-session-controls">
 <select id="filter" title="show which frames">
 <option value="all">everything</option>
 <option value="kept">picks only</option>
@@ -397,20 +425,29 @@ input{background:#3b4252;color:#d8dee9;border:1px solid #4c566a;border-radius:6p
 <button id="b-cull" title="unflagged only, huge previews, fullscreen first undecided">cull</button>
 <button id="none">clear flags</button>
 <button id="b-delete-rejected" class="danger" title="permanently delete rejected RAFs and derived JPEGs after confirmation">delete rejected…</button>
-<input id="gps" placeholder="GPS coordinates (LAT,LON)" size="26" title="apply GPS only to images selected with [x]">
-<input id="shift" placeholder="+2h / -90m" size="10" title="shift capture dates (camera clock fix)">
-<input id="kw" placeholder="keywords, comma separated" size="22">
-<button id="b-meta" title="apply keywords and time shift; GPS is limited to [x] images">tag</button>
-<button id="b-clear-tags" title="remove keyword tags from this session's JPEGs">clear tags</button>
-<button id="b-map-toggle" title="pick location on a map">map</button>
-<span id="meta-cur"></span>
-</header>
-<header id="grading-controls" class="mode-panel mode-controls">
+</div>
+<div class="pane-group" id="cull-library-controls" style="display:none">
+<div id="lib-filters" class="pane-group">
+<input id="lib-month" size="8" placeholder="YYYY-MM" title="folder month, e.g. 2021-09">
+<input id="lib-md" size="6" placeholder="MM-DD" title="capture day across years, e.g. 09-19">
+<input id="lib-name" size="18" placeholder="filename" title="part of the file name">
+<select id="lib-format" title="file format"><option value="">any format</option><option value="raw">raw</option><option value="jpeg">jpeg</option><option value="tiff">tiff</option><option value="png">png</option><option value="heic">heic</option><option value="image">other image</option><option value="video">video</option></select>
+<select id="lib-state" title="cull mark"><option value="all">any state</option><option value="unmarked">unmarked</option><option value="keep">keep</option><option value="reject">reject</option></select>
+<select id="lib-sort" title="row order"><option value="date">newest date</option><option value="softest">softest first</option><option value="sharpest">sharpest first</option></select>
+<label id="lib-hide-label" title="hide frames that already belong to a session"><input type="checkbox" id="lib-hide-session"> hide in-session</label>
+<button id="lib-search">search</button>
+</div>
+</div>
+</section>
+<section id="pane-grade" class="rail-pane">
+<p class="pane-note" id="note-grade" style="display:none">Grading applies to a shoot. Open a shoot tab from the left tree first.</p>
 <label>film stock <select id="stock" title="film stock for grade + preview">
 <option value="acros">acros</option><option value="acros-ye">acros-ye</option>
 <option value="acros-r">acros-r</option><option value="acros-g">acros-g</option>
 <option value="astia">astia</option><option value="pro-neg-hi">pro-neg-hi</option>
 </select></label>
+<label id="variant-control" style="display:none;font-size:12px;color:#aaa">variant
+<select id="variant" title="mono (Acros) or color grade"><option value="mono">mono</option><option value="color">color</option></select></label>
 <span style="color:#9ccc9c">grade tune:</span>
 <span id="tune"></span>
 <button id="b-preview" title="render all non-rejected frames with current settings">refresh previews</button>
@@ -421,13 +458,17 @@ input{background:#3b4252;color:#d8dee9;border:1px solid #4c566a;border-radius:6p
 <button id="b-select-visible" title="select every visible frame for a partial grade">select visible</button>
 <button id="b-grade-clear" title="clear the comparison selection">clear selection</button>
 <button id="b-create-shoot" class="primary" title="create a separate shoot from selected photos">create shoot from selected</button>
-</header>
-<header id="export-controls" class="mode-panel mode-controls">
-<label>preview <select id="export-view"><option value="print">print</option><option value="web">web</option></select></label>
-<label style="font-size:13px;color:#aaa;cursor:pointer"><input type="checkbox" id="strip-meta" checked style="vertical-align:middle"> strip GPS/serials</label>
-<button id="b-export" title="write print + web JPEGs from picked, non-rejected grades">export picks</button>
-</header>
-<div id="map-panel" style="display:none;height:360px;background:#141414;border-bottom:1px solid #222;position:relative">
+</section>
+<section id="pane-tag" class="rail-pane">
+<p class="pane-note" id="note-tag" style="display:none">Tagging applies to a shoot. Open a shoot tab from the left tree first.</p>
+<input id="gps" placeholder="GPS coordinates (LAT,LON)" size="26" title="apply GPS only to images selected with [x]">
+<input id="shift" placeholder="+2h / -90m" size="10" title="shift capture dates (camera clock fix)">
+<input id="kw" placeholder="keywords, comma separated" size="22">
+<button id="b-meta" title="apply keywords and time shift; GPS is limited to [x] images">tag</button>
+<button id="b-clear-tags" title="remove keyword tags from this session's JPEGs">clear tags</button>
+<button id="b-map-toggle" title="pick location on a map">map</button>
+<span id="meta-cur"></span>
+<div id="map-panel" style="display:none;height:300px;background:#141414;border:1px solid #222;position:relative">
   <div id="map" style="height:100%;width:100%"></div>
   <div id="map-search" class="map-overlay">
     <form id="map-search-form"><input id="map-address" placeholder="Search an address or place" autocomplete="off" aria-label="Search an address or place"><button type="submit">search</button></form>
@@ -441,60 +482,14 @@ input{background:#3b4252;color:#d8dee9;border:1px solid #4c566a;border-radius:6p
     <button id="b-map-tag" title="apply pin location to bracket-selected images">tag selected</button>
   </div>
 </div>
-<header class="sub">
-<span id="pills"></span>
-<span id="bar"></span>
-<label id="variant-control" style="display:none;font-size:12px;color:#aaa">variant
-<select id="variant" title="mono (Acros) or color grade"><option value="mono">mono</option><option value="color">color</option></select></label>
-<span id="help">C cull · Ctrl +/− size · ←→↑↓/hjkl move · F fullscreen · P pick · X reject · U unflag · Space grade-select · Shift+click range · N next unflagged · Enter tag · Esc back</span>
-</header>
-</div>
-<div id="grid"></div>
-<div id="cat-panel" style="display:none">
-<div id="cat-bar">
-<strong id="cat-title"></strong>
-<span id="lib-filters" style="display:none;gap:8px;align-items:center;flex-wrap:wrap">
-<input id="lib-month" size="8" placeholder="YYYY-MM" title="folder month, e.g. 2021-09">
-<input id="lib-md" size="6" placeholder="MM-DD" title="capture day across years, e.g. 09-19">
-<input id="lib-name" size="18" placeholder="filename" title="part of the file name">
-<select id="lib-format" title="file format"><option value="">any format</option><option value="raw">raw</option><option value="jpeg">jpeg</option><option value="tiff">tiff</option><option value="png">png</option><option value="heic">heic</option><option value="image">other image</option><option value="video">video</option></select>
-<select id="lib-state" title="cull mark"><option value="all">any state</option><option value="unmarked">unmarked</option><option value="keep">keep</option><option value="reject">reject</option></select>
-<select id="lib-sort" title="row order"><option value="date">newest date</option><option value="softest">softest first</option><option value="sharpest">sharpest first</option></select>
-<label id="lib-hide-label" title="hide frames that already belong to a session"><input type="checkbox" id="lib-hide-session"> hide in-session</label>
-<button id="lib-search">search</button>
-</span>
-<span id="otd-filters" style="display:none;gap:8px;align-items:center">
-<label>On This Day (MM-DD) <input id="otd-day" size="6" placeholder="MM-DD"></label>
-<button id="otd-go">show</button>
-</span>
-<span id="cat-status" style="color:#aaa;font-size:12px"></span>
-</div>
-<div id="cat-counts"></div>
-<div id="cat-grid"></div>
-<div id="cat-sentinel" style="height:8px"></div>
-</div>
-<div id="cat-modal" onclick="if(event.target===this)closeCatModal()">
-  <div class="cm-box"><img id="cat-modal-img" alt="enlarged preview"><div class="cm-meta" id="cat-modal-meta"></div></div>
-</div>
-<div id="light"><div id="lightmeta"></div><img id="lightimg"><div id="lightcap"></div></div>
-</main>
-<aside id="right-rail" aria-label="calendar and sessionize rail">
-<div id="pane-icons">
-<button class="pane-icon" data-pane="proofs" title="proofs view">⚑</button>
-<button class="pane-icon" data-pane="grading" title="grading view">◐</button>
-<button class="pane-icon" data-pane="export" title="export view">⇪</button>
-<button class="pane-icon" data-pane="sessionize" title="sessionize panel">✂</button>
-</div>
-<div id="calendar-card" class="cal-card">
-<div class="cal-head">
-<div class="cal-title"><span id="cal-month">Dec</span><span id="cal-year">2026</span></div>
-<div class="cal-nav"><button id="cal-prev" title="previous month">‹</button><button id="cal-today" title="current month">TODAY</button><button id="cal-next" title="next month">›</button></div>
-</div>
-<div class="cal-weekdays"><span>MON</span><span>TUE</span><span>WED</span><span>THU</span><span>FRI</span><span>SAT</span><span>SUN</span></div>
-<div id="cal-grid"></div>
-</div>
-<div id="otd-caption"></div>
-<div class="rail-divider"></div>
+</section>
+<section id="pane-export" class="rail-pane">
+<p class="pane-note" id="note-export" style="display:none">Export applies to a shoot. Open a shoot tab from the left tree first.</p>
+<label>preview <select id="export-view"><option value="print">print</option><option value="web">web</option></select></label>
+<label style="font-size:13px;color:#aaa;cursor:pointer"><input type="checkbox" id="strip-meta" checked style="vertical-align:middle"> strip GPS/serials</label>
+<button id="b-export" title="write print + web JPEGs from picked, non-rejected grades">export picks</button>
+</section>
+<section id="pane-sessionize" class="rail-pane">
 <div id="sessionize-panel" class="sz-panel">
 <div class="sz-title">Sessionize</div>
 <div class="sz-sub">Split the visible frames into named shoots.</div>
@@ -517,6 +512,22 @@ input{background:#3b4252;color:#d8dee9;border:1px solid #4c566a;border-radius:6p
 <div id="sz-status"></div>
 <div id="sz-footer"></div>
 </div>
+</section>
+<section id="pane-calendar" class="rail-pane">
+<div id="calendar-card" class="cal-card">
+<div class="cal-head">
+<div class="cal-title"><span id="cal-month">Dec</span><span id="cal-year">2026</span></div>
+<div class="cal-nav"><button id="cal-prev" title="previous month">‹</button><button id="cal-today" title="current month">TODAY</button><button id="cal-next" title="next month">›</button></div>
+</div>
+<div class="cal-weekdays"><span>MON</span><span>TUE</span><span>WED</span><span>THU</span><span>FRI</span><span>SAT</span><span>SUN</span></div>
+<div id="cal-grid"></div>
+</div>
+<div id="otd-caption"></div>
+<span id="otd-filters" style="display:flex;gap:8px;align-items:center">
+<label>On This Day (MM-DD) <input id="otd-day" size="6" placeholder="MM-DD"></label>
+<button id="otd-go">show</button>
+</span>
+</section>
 </aside>
 </div>
 <div id="palette" class="palette-overlay" aria-hidden="true">
@@ -534,6 +545,10 @@ let SESS=null, ITEMS=[], FOCUS=0, FULL=false, MODE='proofs', VIEW='proofs', POLL
 let VARIANT='mono';
 let GRADE_SELECTED=new Set(), SELECT_ANCHOR=0, PREVIEW_STEMS=new Set(), FRAME_KEYWORDS={}, SHOOT_GPS='', SHOOT_TAGS=[];
 let SESSIONS=[], TUNE_PREVIEW_TIMER=null, PREVIEW_BUSY=false, PREVIEW_PENDING=false, IMAGE_VERSION=0;
+let OPEN_TABS=[], ACTIVE_TAB=null, PANE='cull', LIB_NO_SESSION=false, TABS_READY=false;
+const PANES=['cull','grade','tag','export','sessionize','calendar'];
+const PANE_TO_MODE={cull:'proofs',grade:'grading',export:'export'};
+const SIDEBAR_LS_KEY='dss.sidebar.v1';
 function escapeHtml(value){return String(value).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));}
 async function api(u,o){const r=await fetch(u,o);if(!r.ok)throw new Error(await r.text());return r.json();}
 function setProgress(message,done=null,total=null){
@@ -553,49 +568,57 @@ function setProgress(message,done=null,total=null){
   }
 }
 async function loadSessions(){
-  SESSIONS=await api('/api/sessions');
-  const list=document.getElementById('shoot-list');
-  list.innerHTML=SESSIONS.map(s=>`<button class="shoot-option${s.path===SESS?' active':''}" data-path="${escapeHtml(s.path)}">${escapeHtml(s.date)} ${escapeHtml(s.name)} <span style="color:#888">(${s.raw})</span></button>`).join('');
-  list.querySelectorAll('.shoot-option').forEach(button=>button.onclick=()=>selectSession(button.dataset.path));
+  try{
+    SESSIONS=await api('/api/sessions');
+  }catch(e){
+    document.getElementById('bar').textContent='sessions failed: '+e.message;
+    SESSIONS=[];
+  }
   if(SESSIONS.length){
     if(!SESS||!SESSIONS.some(s=>s.path===SESS))SESS=SESSIONS[0].path;
-    renderSessionList();renderShootTabs();load();loadTune();
+  }else if(TABS_READY){
+    document.getElementById('bar').textContent='no sessions — run photo import first';
   }
-  else document.getElementById('bar').textContent='no sessions — run photo import first';
-}
-function renderSessionList(){
-  document.querySelectorAll('.shoot-option').forEach(b=>b.classList.toggle('active',b.dataset.path===SESS));
+  pruneSessionTabs();
+  renderCatalogTree();
+  if(!TABS_READY){TABS_READY=true;initTabs();}
+  else if(ACTIVE_TAB&&ACTIVE_TAB.kind==='session'&&ACTIVE_TAB.path===SESS){load();loadTune();renderTabs();}
 }
 function selectSession(path){
-  SESS=path;FOCUS=0;GRADE_SELECTED.clear();PREVIEW_STEMS.clear();SELECT_ANCHOR=0;
-  renderSessionList();renderShootTabs();load();loadTune();
+  openSessionTab(path);
+}
+function applySessionMode(mode){
+  clearTimeout(TUNE_PREVIEW_TIMER);
+  MODE=mode;
+  VIEW=mode==='proofs'?'proofs':mode==='grading'?'grading':document.getElementById('export-view').value;
+  if(mode==='grading')document.getElementById('filter').value='not-rejected';
+  FOCUS=0;FULL=false;document.getElementById('light').classList.remove('open');
+  load();
+  if(mode==='grading')scheduleTunePreview(150);
 }
 async function setMode(mode){
   clearTimeout(TUNE_PREVIEW_TIMER);
-  MODE=mode;
-  updateRailChrome(mode);
-  document.querySelectorAll('.mode-tab').forEach(b=>b.classList.toggle('active',b.dataset.mode===mode));
-  if(mode==='library'||mode==='onthisday'){
-    document.querySelectorAll('.mode-controls').forEach(el=>el.classList.remove('active'));
-    document.getElementById('grid').style.display='none';
-    document.getElementById('map-panel').style.display='none';
-    document.getElementById('light').classList.remove('open');
-    document.getElementById('cat-panel').style.display='block';
-    document.getElementById('lib-filters').style.display=mode==='library'?'flex':'none';
-    document.getElementById('otd-filters').style.display=mode==='onthisday'?'flex':'none';
-    document.getElementById('cat-title').textContent=mode==='library'?'library':'on this day';
-    if(mode==='library')await loadLibrary(true);else await loadOtd(true);
+  if(mode==='library'){
+    const month=(document.getElementById('lib-month')?.value||'').trim();
+    const loose=ACTIVE_TAB&&ACTIVE_TAB.kind==='loose'&&ACTIVE_TAB.month===month;
+    await openMonthTab(month,loose);
     return;
   }
-  document.getElementById('cat-panel').style.display='none';
-  document.getElementById('grid').style.display='';
-  VIEW=mode==='proofs'?'proofs':mode==='grading'?'grading':document.getElementById('export-view').value;
-  document.querySelectorAll('.mode-controls').forEach(el=>el.classList.toggle('active',el.id===`${mode}-controls`));
-  if(mode==='grading')document.getElementById('filter').value='not-rejected';
-  FOCUS=0;FULL=false;document.getElementById('light').classList.remove('open');
-  if(mode!=='proofs')document.getElementById('map-panel').style.display='none';
-  await load();
-  if(mode==='grading')scheduleTunePreview(150);
+  if(mode==='onthisday'){
+    await openOtdTab((document.getElementById('otd-day')?.value||'').trim()||todayMd());
+    return;
+  }
+  const pane=mode==='grading'?'grade':mode==='export'?'export':'cull';
+  setPane(pane);
+  const tab=activeTab();
+  if(tab&&tab.kind==='session'&&tab.path===SESS){
+    if(MODE!==mode)applySessionMode(mode);
+  }else if(SESS){
+    openSessionTab(SESS);
+    if(MODE!==mode)applySessionMode(mode);
+  }else{
+    MODE=mode;
+  }
 }
 async function load(keepFocus=true){
   const filter=MODE==='grading'?'not-rejected':document.getElementById('filter').value;
@@ -785,8 +808,12 @@ async function mark(n,mark){
 }
 async function run(op){
   const job=document.getElementById('job');
+  if(['grade','meta','clear-tags','export'].includes(op)){
+    const t=activeTab();
+    if(t&&t.kind!=='session'){setProgress('That applies to a shoot — open a shoot tab first');return;}
+  }
   if(op==='meta'&&!GRADE_SELECTED.size){setProgress('Select images with [x] before applying metadata');return;}
-  const btns=[...document.querySelectorAll('header button')];
+  const btns=[...document.querySelectorAll('#right-rail button, header button')];
   btns.forEach(b=>b.disabled=true);
   try{
     const body={path:SESS,op};
@@ -1002,6 +1029,7 @@ function libQuery(page){
   const fc=document.getElementById('lib-format').value;if(fc)p.set('frame_class',fc);
   const st=document.getElementById('lib-state').value;if(st&&st!=='all')p.set('state',st);
   const so=document.getElementById('lib-sort').value;if(so&&so!=='date')p.set('sort',so);
+  if(LIB_NO_SESSION||LIB_HIDE)p.set('no_session','1');
   p.set('page',String(page));p.set('page_size','60');
   return p;
 }
@@ -1017,7 +1045,7 @@ async function loadLibrary(reset){
     LIB_CURRENT_PAGE=d.page||CAT_PAGE;
     const c=d.counts||{};
     document.getElementById('cat-counts').textContent=`${Number(d.total).toLocaleString()} scanned · ${Number(c.unmarked||0).toLocaleString()} unmarked · ${Number(c.keep||0).toLocaleString()} keep · ${Number(c.reject||0).toLocaleString()} reject · ${d.frames.length} on page`;
-    const visible=(LIB_HIDE?d.frames.filter(f=>!f.session_ref):d.frames);
+    const visible=d.frames;
     visible.forEach(f=>{if(!LIB_FRAMES.some(x=>x.source===f.source&&x.relative_path===f.relative_path))LIB_FRAMES.push(f);});
     grid.insertAdjacentHTML('beforeend',libFilmStrips(visible));
     grid.querySelectorAll('.fcard').forEach(card=>{const f=visible.find(x=>x.relative_path===card.dataset.path);if(f&&LIB_SELECTED.has(f.relative_path))card.classList.add('selected');});
@@ -1056,13 +1084,12 @@ document.getElementById('lib-search').onclick=()=>loadLibrary(true);
 document.getElementById('lib-format').onchange=()=>loadLibrary(true);
 document.getElementById('lib-state').onchange=()=>loadLibrary(true);
 document.getElementById('lib-sort').onchange=()=>loadLibrary(true);
-document.getElementById('otd-go').onclick=()=>loadOtd(true);
-document.getElementById('otd-day').addEventListener('keydown',e=>{if(e.key==='Enter')loadOtd(true);});
+document.getElementById('otd-go').onclick=()=>openOtdTab((document.getElementById('otd-day').value||'').trim());
+document.getElementById('otd-day').addEventListener('keydown',e=>{if(e.key==='Enter')openOtdTab((document.getElementById('otd-day').value||'').trim());});
 if('IntersectionObserver' in window){
   CAT_OBS=new IntersectionObserver(entries=>{if(entries.some(en=>en.isIntersecting)&&MODE==='library')loadLibrary(false);},{rootMargin:'300px'});
   CAT_OBS.observe(document.getElementById('cat-sentinel'));
 }
-document.getElementById('mode-nav').querySelectorAll('.mode-tab').forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
 document.getElementById('b-sidebar-toggle').onclick=()=>document.getElementById('sidebar').classList.toggle('collapsed');
 document.getElementById('export-view').onchange=e=>{if(MODE==='export'){VIEW=e.target.value;load();}};
 document.getElementById('filter').onchange=()=>{FOCUS=0;FULL=false;document.getElementById('light').classList.remove('open');load();};
@@ -1219,6 +1246,7 @@ function formatBytes(n){
 }
 document.getElementById('b-delete-rejected').onclick=async()=>{
   if(!SESS)return;
+  {const t=activeTab();if(t&&t.kind!=='session'){setProgress('Deleting rejected applies to a shoot — open a shoot tab first');return;}}
   try{
     const m=await api('/api/rejected?path='+encodeURIComponent(SESS));
     if(m.blocked&&m.blocked.length){setProgress('cannot purge: '+m.blocked.join('; '));return;}
@@ -1232,7 +1260,7 @@ document.getElementById('b-delete-rejected').onclick=async()=>{
       `(${formatBytes(m.bytes)}) from internal storage.\\n\\nThis cannot be undone. The SD card is not touched.`+
       (waiting?`\\n\\n${waiting} more rejected image${waiting===1?'':'s'} still in cooling-off (${m.cooling_off_days} days) will be kept.`:'');
     if(!confirm(warning)){setProgress('ready');return;}
-    const btns=[...document.querySelectorAll('header button')];btns.forEach(b=>b.disabled=true);
+    const btns=[...document.querySelectorAll('#right-rail button, header button')];btns.forEach(b=>b.disabled=true);
     setProgress(`purging ${m.files} rejected files…`);
     try{
       const d=await api('/api/delete-rejected',{method:'POST',headers:{'Content-Type':'application/json'},
@@ -1323,21 +1351,147 @@ let PALETTE_OPEN=false, PALETTE_ITEMS=[], PALETTE_INDEX=0;
 const SZ={parent:'',frames:[],cuts:new Set([0]),names:{},anchor:null,selStart:0,selEnd:0,mode:'copied',jobKey:null,timer:null,visiblePaths:new Set()};
 const SZ_DEFAULT_NAMES=['alpha','bravo','charlie','delta','echo','foxtrot','golf','hotel','india','juliet','kilo','lima','mike','november','oscar','papa'];
 const MONTH_NAMES=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-function updateRailChrome(mode){
-  document.querySelectorAll('#ribbon-rail .rail-btn').forEach(b=>b.classList.toggle('active',b.dataset.rail===mode));
-  document.querySelectorAll('#pane-icons .pane-icon').forEach(b=>b.classList.toggle('active',b.dataset.pane===mode||(mode==='onthisday'&&b.dataset.pane==='library')));
+function activeTab(){return ACTIVE_TAB;}
+function persistSidebarState(){
+  try{localStorage.setItem(SIDEBAR_LS_KEY,JSON.stringify({tabs:OPEN_TABS,active:ACTIVE_TAB?ACTIVE_TAB.key:null,pane:PANE,treeOpen:TREE_OPEN}));}catch(e){}
 }
-function renderShootTabs(){
+function restoreSidebarState(){
+  let raw=null;try{raw=localStorage.getItem(SIDEBAR_LS_KEY);}catch(e){}
+  if(!raw)return;
+  try{
+    const d=JSON.parse(raw);
+    if(Array.isArray(d.tabs))OPEN_TABS=d.tabs.filter(t=>t&&t.key&&t.kind);
+    if(PANES.includes(d.pane))PANE=d.pane;
+    if(d.treeOpen&&typeof d.treeOpen==='object')TREE_OPEN=d.treeOpen;
+    ACTIVE_TAB=OPEN_TABS.find(t=>t.key===d.active)||OPEN_TABS[0]||null;
+  }catch(e){}
+}
+function sessionTabFor(path){
+  const s=(SESSIONS||[]).find(x=>x.path===path);
+  const label=s?`${s.date}-${s.name}`:String(path).split('/').filter(Boolean).pop()||path;
+  return {key:'session:'+path,kind:'session',path,label};
+}
+function openTab(tab){
+  const existing=OPEN_TABS.find(t=>t.key===tab.key);
+  if(existing)Object.assign(existing,tab);else OPEN_TABS.push(tab);
+  return activateTab(existing||tab);
+}
+function openSessionTab(path){if(path)return openTab(sessionTabFor(path));}
+function openMonthTab(month,loose){
+  month=(month||'').trim();
+  if(!month)return openTab({key:'library',kind:'month',month:'',label:'library'});
+  if(loose)return openTab({key:'loose:'+month,kind:'loose',month,label:month+' · not in a shoot'});
+  return openTab({key:'month:'+month,kind:'month',month,label:month});
+}
+function openOtdTab(md){
+  if(!/^\\d{2}-\\d{2}$/.test(md||''))md=todayMd();
+  return openTab({key:'otd:'+md,kind:'otd',md,label:'on this day '+md});
+}
+function closeTab(key){
+  const idx=OPEN_TABS.findIndex(t=>t.key===key);if(idx<0)return;
+  const wasActive=ACTIVE_TAB&&ACTIVE_TAB.key===key;
+  OPEN_TABS.splice(idx,1);
+  if(wasActive){
+    const fallback=OPEN_TABS[idx]||OPEN_TABS[idx-1]||null;
+    if(fallback){activateTab(fallback);return;}
+    ACTIVE_TAB=null;
+  }
+  persistSidebarState();renderTabs();renderCatalogTree();renderPaneChrome();
+  if(!ACTIVE_TAB){
+    document.getElementById('grid').style.display='none';
+    document.getElementById('cat-panel').style.display='none';
+    document.getElementById('pills').innerHTML='';
+    document.getElementById('bar').textContent='open a shoot or month from the left tree';
+  }
+}
+function pruneSessionTabs(){
+  if(!SESSIONS.length)return;
+  const paths=new Set(SESSIONS.map(s=>s.path));
+  OPEN_TABS=OPEN_TABS.filter(t=>t.kind!=='session'||paths.has(t.path));
+  if(ACTIVE_TAB&&!OPEN_TABS.some(t=>t.key===ACTIVE_TAB.key))ACTIVE_TAB=OPEN_TABS[0]||null;
+}
+function activateTab(tab){
+  let pending=null;
+  ACTIVE_TAB=tab;
+  persistSidebarState();renderTabs();renderCatalogTree();
+  const grid=document.getElementById('grid'),cat=document.getElementById('cat-panel');
+  document.getElementById('light').classList.remove('open');
+  if(tab.kind==='session'){
+    SESS=tab.path;FOCUS=0;GRADE_SELECTED.clear();PREVIEW_STEMS.clear();SELECT_ANCHOR=0;
+    const mapped=PANE_TO_MODE[PANE];
+    MODE=mapped||(['proofs','grading','export'].includes(MODE)?MODE:'proofs');
+    VIEW=MODE==='proofs'?'proofs':MODE==='grading'?'grading':document.getElementById('export-view').value;
+    if(MODE==='grading')document.getElementById('filter').value='not-rejected';
+    cat.style.display='none';grid.style.display='';
+    pending=load();loadTune();
+  }else if(tab.kind==='month'||tab.kind==='loose'){
+    MODE='library';LIB_NO_SESSION=tab.kind==='loose';
+    const hide=document.getElementById('lib-hide-session');if(hide)hide.checked=LIB_NO_SESSION;LIB_HIDE=LIB_NO_SESSION;
+    document.getElementById('lib-month').value=tab.month||'';
+    document.getElementById('lib-md').value='';
+    document.getElementById('lib-name').value='';
+    document.getElementById('cat-title').textContent=tab.kind==='loose'?`not in a shoot — ${tab.month}`:(tab.month?`library — ${tab.month}`:'library');
+    grid.style.display='none';cat.style.display='block';
+    if(tab.month)CAL_SELECTED_MD=tab.month.slice(5,7)+'-01';
+    pending=loadLibrary(true);
+  }else if(tab.kind==='otd'){
+    MODE='onthisday';CAL_SELECTED_MD=tab.md;
+    document.getElementById('otd-day').value=tab.md;
+    document.getElementById('cat-title').textContent='on this day';
+    grid.style.display='none';cat.style.display='block';
+    pending=loadOtd(true);
+  }
+  renderPaneChrome();
+  return pending;
+}
+function tabTitle(t){return t.kind==='session'?t.path:t.label;}
+function renderTabs(){
   const box=document.getElementById('shoot-tabs');
   if(!box)return;
-  const tabs=(SESSIONS||[]).slice(0,8).map(s=>`<button class="shoot-tab${s.path===SESS?' active':''}" data-path="${escapeHtml(s.path)}" title="${escapeHtml(s.path)}">${escapeHtml(s.date)}-${escapeHtml(s.name)}</button>`).join('');
-  box.innerHTML=tabs+'<button class="shoot-tab add" id="b-new-shoot-tab" title="import a card into today&#39;s inbox">+</button>';
-  box.querySelectorAll('.shoot-tab[data-path]').forEach(b=>b.onclick=()=>{
-    if(MODE!=='proofs'&&MODE!=='grading'&&MODE!=='export')setMode('proofs');
-    selectSession(b.dataset.path);
-  });
-  const add=document.getElementById('b-new-shoot-tab');
-  if(add)add.onclick=()=>document.getElementById('b-import-toggle').click();
+  box.innerHTML=OPEN_TABS.map(t=>`<span class="shoot-tab${ACTIVE_TAB&&t.key===ACTIVE_TAB.key?' active':''}" data-key="${escAttr(t.key)}" title="${escAttr(tabTitle(t))}"><button type="button" class="tab-main" data-tab="${escAttr(t.key)}">${escHtml(t.label||t.key)}</button><button type="button" class="tab-close" data-close="${escAttr(t.key)}" aria-label="close ${escAttr(t.label||t.key)}">×</button></span>`).join('')||'<span class="tab-empty">no open tabs</span>';
+  box.querySelectorAll('.tab-main').forEach(b=>b.onclick=()=>{const t=OPEN_TABS.find(x=>x.key===b.dataset.tab);if(t)activateTab(t);});
+  box.querySelectorAll('.tab-close').forEach(b=>b.onclick=e=>{e.stopPropagation();closeTab(b.dataset.close);});
+  const active=box.querySelector('.shoot-tab.active');
+  if(active)active.scrollIntoView({block:'nearest',inline:'nearest'});
+}
+function renderShootTabs(){renderTabs();}
+function setPane(pane){
+  if(!PANES.includes(pane))pane='cull';
+  PANE=pane;persistSidebarState();renderPaneChrome();
+  const tab=activeTab();const m=PANE_TO_MODE[pane];
+  if(tab&&tab.kind==='session'&&m&&MODE!==m)applySessionMode(m);
+}
+function renderPaneChrome(){
+  document.querySelectorAll('#pane-icons .pane-icon').forEach(b=>b.classList.toggle('active',b.dataset.pane===PANE));
+  PANES.forEach(p=>{const el=document.getElementById('pane-'+p);if(el)el.classList.toggle('active',p===PANE);});
+  const tab=activeTab();const isSession=!!tab&&tab.kind==='session';
+  const isLibrary=!!tab&&(tab.kind==='month'||tab.kind==='loose');
+  const setDisplay=(id,show)=>{const el=document.getElementById(id);if(el)el.style.display=show?'':'none';};
+  setDisplay('cull-session-controls',isSession);
+  setDisplay('cull-library-controls',isLibrary);
+  setDisplay('note-cull',!isSession&&!isLibrary);
+  setDisplay('note-grade',!isSession);
+  setDisplay('note-tag',!isSession);
+  setDisplay('note-export',!isSession);
+  const map=document.getElementById('map-panel');
+  if(map&&!(isSession&&PANE==='tag'))map.style.display='none';
+}
+function defaultMonthKey(){
+  const now=new Date(),nowKey=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
+  const keys=(CAT_MONTHS||[]).map(m=>String(m.month||'').trim()).filter(k=>/^\\d{4}-\\d{1,2}$/.test(k)).sort();
+  if(keys.includes(nowKey))return nowKey;
+  const past=keys.filter(k=>k<=nowKey);
+  return past[past.length-1]||keys[keys.length-1]||'';
+}
+function initTabs(){
+  if(WANT_MD){openOtdTab(WANT_MD);return;}
+  if(WANT_MODE==='onthisday'){openOtdTab((document.getElementById('otd-day')?.value||'').trim()||todayMd());return;}
+  if(WANT_MODE==='library'){openMonthTab((document.getElementById('lib-month')?.value||'').trim(),false);return;}
+  if(WANT_SESSION&&SESSIONS.some(s=>s.path===WANT_SESSION)){openSessionTab(WANT_SESSION);return;}
+  if(ACTIVE_TAB){const t=OPEN_TABS.find(x=>x.key===ACTIVE_TAB.key);if(t){activateTab(t);return;}}
+  if(OPEN_TABS.length){activateTab(OPEN_TABS[0]);return;}
+  if(SESS){openSessionTab(SESS);return;}
+  openMonthTab(defaultMonthKey(),false);
 }
 function monthLabel(y,m){return `${y}-${String(m).padStart(2,'0')}`;}
 function renderCatalogTree(){
@@ -1349,6 +1503,14 @@ function renderCatalogTree(){
     if(!/^\\d{4}-\\d{1,2}$/.test(key))return;
     byMonth[key]=Number(m.files||0);
   });
+  const shootsByMonth={};
+  (SESSIONS||[]).forEach(s=>{
+    const key=String(s.date||'').slice(0,7);
+    if(!/^\\d{4}-\\d{2}$/.test(key))return;
+    (shootsByMonth[key]=shootsByMonth[key]||[]).push(s);
+    if(byMonth[key]===undefined)byMonth[key]=0;
+  });
+  Object.values(shootsByMonth).forEach(list=>list.sort((a,b)=>String(a.date).localeCompare(String(b.date))||String(a.name).localeCompare(String(b.name))));
   const keys=Object.keys(byMonth).sort().reverse();
   const years={};
   keys.forEach(k=>{const y=k.slice(0,4);(years[y]=years[y]||[]).push(k);});
@@ -1358,14 +1520,25 @@ function renderCatalogTree(){
   const nowD=new Date();
   const curDecade=Math.floor(nowD.getFullYear()/10)*10+'s';
   const curYear=String(nowD.getFullYear());
-  // The active month is the filter, else this calendar month when the catalog
-  // has it, else the newest catalog month that is not in the future. Its
-  // decade and year start open so the tree never loads fully collapsed.
-  let active=(document.getElementById('lib-month')?.value||'').trim();
-  if(!/^\\d{4}-\\d{1,2}$/.test(active)){
-    const nowKey=`${curYear}-${String(nowD.getMonth()+1).padStart(2,'0')}`;
-    const latestPast=keys.find(k=>k<=nowKey);
-    active=byMonth[nowKey]!==undefined?nowKey:(latestPast||keys[0]||'');
+  // The active month comes from the active tab (its month, or its shoot's
+  // month); with no tab it is the library filter, else this calendar month
+  // when the catalog has it, else the newest catalog month not in the future.
+  // Its decade and year start open so the tree never loads fully collapsed.
+  const tab=activeTab();
+  let active='';
+  if(tab&&tab.kind==='session'){
+    const s=(SESSIONS||[]).find(x=>x.path===tab.path);
+    active=s?String(s.date).slice(0,7):'';
+  }else if(tab&&(tab.kind==='month'||tab.kind==='loose')){
+    active=tab.month||'';
+  }
+  if(!active){
+    active=(document.getElementById('lib-month')?.value||'').trim();
+    if(!/^\\d{4}-\\d{1,2}$/.test(active)){
+      const nowKey=`${curYear}-${String(nowD.getMonth()+1).padStart(2,'0')}`;
+      const latestPast=keys.find(k=>k<=nowKey);
+      active=byMonth[nowKey]!==undefined?nowKey:(latestPast||keys[0]||'');
+    }
   }
   const activeYear=active?active.slice(0,4):'';
   const activeDecade=activeYear?(Math.floor(Number(activeYear)/10)*10)+'s':'';
@@ -1381,29 +1554,39 @@ function renderCatalogTree(){
       html+=`<button class="tree-row year" data-year="${escAttr(y)}" data-open="${yOpen?'1':'0'}"><span class="chev">${yOpen?'⌄':'›'}</span><span class="tlabel">${escHtml(y)}</span><span class="tcount">${yTotal.toLocaleString()}</span></button>`;
       if(!yOpen)return;
       years[y].forEach(k=>{
-        const activeCls=(k===active)?' active':'';
-        html+=`<button class="tree-row month${activeCls}" data-month="${escAttr(k)}"><span class="tlabel">${escHtml(k)}</span><span class="tcount">${byMonth[k].toLocaleString()}</span></button>`;
+        const monthActive=k===active&&(!tab||(tab.kind==='month'&&tab.month===k));
+        const activeCls=monthActive?' active':'';
+        const mKey='m:'+k;
+        const mOpen=TREE_OPEN[mKey]!==undefined?TREE_OPEN[mKey]:(k===active);
+        html+=`<button class="tree-row month${activeCls}" data-month="${escAttr(k)}" data-open="${mOpen?'1':'0'}"><span class="chev">${mOpen?'⌄':'›'}</span><span class="tlabel">${escHtml(k)}</span><span class="tcount">${byMonth[k].toLocaleString()}</span></button>`;
+        if(!mOpen)return;
+        (shootsByMonth[k]||[]).forEach(s=>{
+          const shootActive=!!tab&&tab.kind==='session'&&tab.path===s.path;
+          html+=`<button class="tree-row shoot${shootActive?' active':''}" data-session="${escAttr(s.path)}" title="${escAttr(s.path)}"><span class="tlabel">${escHtml(s.date)} ${escHtml(s.name)}</span><span class="tcount">${Number(s.raw||0).toLocaleString()}</span></button>`;
+        });
+        if(byMonth[k]>0){
+          const looseActive=!!tab&&tab.kind==='loose'&&tab.month===k;
+          html+=`<button class="tree-row loose${looseActive?' active':''}" data-loose="${escAttr(k)}"><span class="tlabel">not in a shoot</span></button>`;
+        }
       });
     });
   });
   box.innerHTML=html||'<div class="cnote">no catalog months yet</div>';
   box.querySelectorAll('.tree-row.decade').forEach(b=>b.onclick=()=>{
-    const open=b.dataset.open!=='1';TREE_OPEN[b.dataset.decade]=open;renderCatalogTree();
+    const open=b.dataset.open!=='1';TREE_OPEN[b.dataset.decade]=open;persistSidebarState();renderCatalogTree();
   });
   box.querySelectorAll('.tree-row.year').forEach(b=>b.onclick=()=>{
-    const open=b.dataset.open!=='1';TREE_OPEN[b.dataset.year]=open;renderCatalogTree();
+    const open=b.dataset.open!=='1';TREE_OPEN[b.dataset.year]=open;persistSidebarState();renderCatalogTree();
   });
-  box.querySelectorAll('.tree-row.month').forEach(b=>b.onclick=()=>{
+  box.querySelectorAll('.tree-row.month').forEach(b=>b.onclick=e=>{
     const month=b.dataset.month;
-    document.getElementById('lib-month').value=month;
-    document.getElementById('lib-md').value='';
-    CAL_SELECTED_MD=month.slice(5,7)+'-01';
-    if(MODE!=='library'){
-      setMode('library');
-    }else{
-      loadLibrary(true);renderCatalogTree();
+    if(e.target.closest('.chev')){
+      TREE_OPEN['m:'+month]=b.dataset.open!=='1';persistSidebarState();renderCatalogTree();return;
     }
+    openMonthTab(month,false);
   });
+  box.querySelectorAll('.tree-row.shoot').forEach(b=>b.onclick=()=>openSessionTab(b.dataset.session));
+  box.querySelectorAll('.tree-row.loose').forEach(b=>b.onclick=()=>openMonthTab(b.dataset.loose,true));
 }
 function escHtml(v){return String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));}
 function escAttr(v){return escHtml(v);}
@@ -1467,9 +1650,8 @@ function openOtdDate(md){
   CAL_SELECTED_MD=md;
   document.getElementById('otd-day').value=md;
   updateOtdCaption(md);
-  if(MODE!=='onthisday')setMode('onthisday');
-  else loadOtd(true);
   renderCalendar();
+  openOtdTab(md);
 }
 // Library frame selection (shift/ctrl/meta click) feeds the sessionize panel.
 function libCardClick(e,card){
@@ -1629,9 +1811,10 @@ function paletteSessionizeFolder(){
 function toggleHideInSession(){
   const box=document.getElementById('lib-hide-session');
   if(!box)return;
+  const tab=activeTab();
+  if(tab&&(tab.kind==='month'||tab.kind==='loose')){openMonthTab(tab.month,!LIB_NO_SESSION);return;}
   box.checked=!box.checked;
   LIB_HIDE=box.checked;
-  if(MODE==='library')loadLibrary(true);
 }
 function paletteContext(){
   const label=({library:'Library',onthisday:'On This Day',proofs:'Proofs',grading:'Grading',export:'Export'}[MODE]||MODE);
@@ -1645,7 +1828,7 @@ function buildPaletteItems(){
   items.push({group:'SESSIONIZE',id:'sessionize-folder',glyph:'↗',title:'Sessionize folder…',keys:'⌘⇧S',desc:'Open the sessionizer for one parent folder and create one session per named range.',chips:['⌘','⇧','S'],meta:paletteContext(),note:'choose copied or referenced mode on the sessionizer page',run:()=>paletteSessionizeFolder()});
   items.push({group:'SESSIONIZE',id:'hide-in-session',glyph:'▦',title:'Hide in-session frames',keys:'',state:TEXT_HIDE_STATE(),desc:'Hide frames that already belong to a session in the Library view.',chips:[],meta:paletteContext(),note:`hide in-session is ${TEXT_HIDE_STATE()}`,run:()=>toggleHideInSession()});
   (SESSIONS||[]).slice(0,5).forEach((s,i)=>{
-    items.push({group:'RECENT',id:'recent-'+i,glyph:'↺',title:`Go to proofs — ${s.date}-${s.name}`,keys:`⌘${i+1}`,desc:`Open the proofs view for ${s.date}-${s.name}.`,chips:['⌘',String(i+1)],meta:`${s.raw||0} raw files · ${s.path}`.replace(/^.*·\\s*/,''),note:'switches session and opens proofs',run:()=>{closePalette();selectSession(s.path);if(MODE!=='proofs'&&MODE!=='grading'&&MODE!=='export')setMode('proofs');}});
+    items.push({group:'RECENT',id:'recent-'+i,glyph:'↺',title:`Go to proofs — ${s.date}-${s.name}`,keys:`⌘${i+1}`,desc:`Open the proofs view for ${s.date}-${s.name}.`,chips:['⌘',String(i+1)],meta:`${s.raw||0} raw files · ${s.path}`.replace(/^.*·\\s*/,''),note:'switches session and opens proofs',run:()=>{closePalette();setPane('cull');openSessionTab(s.path);}});
   });
   items.push({group:'DANGER ZONE',id:'delete-rejected',glyph:'×',glyphColor:'#e3a6ad',title:'Delete rejected frames…',keys:'⌘⇧⌫',desc:'Permanently delete rejected RAFs and their derived JPEGs for the current session. Uses the existing confirmation and cooling-off checks.',chips:['⌘','⇧','⌫'],meta:SESS?`Session · ${SESS}`:'no session selected',note:'keeps the existing confirmations and cooling-off rules',run:()=>{closePalette();document.getElementById('b-delete-rejected').click();}});
   return items;
@@ -1729,24 +1912,24 @@ document.getElementById('palette-input').addEventListener('input',()=>{PALETTE_I
 document.getElementById('palette').addEventListener('click',e=>{if(e.target===e.currentTarget)closePalette();});
 document.getElementById('b-palette').onclick=openPalette;
 document.getElementById('b-toggle-right').onclick=()=>document.getElementById('right-rail').classList.toggle('collapsed');
-document.querySelectorAll('#ribbon-rail .rail-btn').forEach(b=>b.onclick=()=>setMode(b.dataset.rail));
-document.querySelectorAll('#pane-icons .pane-icon').forEach(b=>b.onclick=()=>{
-  if(b.dataset.pane==='sessionize'){document.getElementById('sessionize-panel').scrollIntoView({block:'nearest'});return;}
-  setMode(b.dataset.pane);
-});
+document.querySelectorAll('#pane-icons .pane-icon').forEach(b=>b.onclick=()=>setPane(b.dataset.pane));
+document.getElementById('b-new-shoot-tab').onclick=()=>document.getElementById('b-import-toggle').click();
 document.getElementById('cal-prev').onclick=()=>{CAL_MONTH--;if(CAL_MONTH<0){CAL_MONTH=11;CAL_YEAR--;}renderCalendar();};
 document.getElementById('cal-next').onclick=()=>{CAL_MONTH++;if(CAL_MONTH>11){CAL_MONTH=0;CAL_YEAR++;}renderCalendar();};
 document.getElementById('cal-today').onclick=()=>{const now=new Date();CAL_YEAR=now.getFullYear();CAL_MONTH=now.getMonth();CAL_SELECTED_MD=todayMd();renderCalendar();};
-document.getElementById('catalog-search').addEventListener('keydown',e=>{
+document.getElementById('catalog-search').addEventListener('keydown',async e=>{
   if(e.key==='Enter'){
     const v=e.target.value.trim();
+    const tab=activeTab();
+    if(!(tab&&tab.kind==='month'))await setMode('library');
     document.getElementById('lib-name').value=v;
-    if(MODE!=='library')setMode('library');else loadLibrary(true);
+    loadLibrary(true);
   }
 });
 document.getElementById('lib-hide-session').onchange=e=>{
   LIB_HIDE=!!e.target.checked;
-  if(MODE==='library')loadLibrary(true);
+  const tab=activeTab();
+  if(tab&&(tab.kind==='month'||tab.kind==='loose'))openMonthTab(tab.month,LIB_HIDE);
   if(PALETTE_OPEN)renderPalette();
 };
 document.querySelectorAll('#sessionize-panel .sz-mode').forEach(b=>b.onclick=()=>{SZ.mode=b.dataset.mode;renderSz();});
@@ -1812,13 +1995,13 @@ const WANT_MD=PAGE_QP.get('month_day')||PAGE_QP.get('day')||'';
 if(WANT_SESSION)SESS=WANT_SESSION;
 if(WANT_MD)document.getElementById('otd-day').value=WANT_MD;
 if(WANT_MD)CAL_SELECTED_MD=WANT_MD;
-updateRailChrome(WANT_MODE==='library'||WANT_MODE==='onthisday'?WANT_MODE:'proofs');
+restoreSidebarState();
+renderPaneChrome();
+renderTabs();
 loadCatalogMonths();
 loadDayCounts();
-renderShootTabs();
 renderSz();
 loadSessions();
-if(WANT_MODE==='library'||WANT_MODE==='onthisday')setMode(WANT_MODE);
 </script></body></html>
 """
 
@@ -2978,6 +3161,8 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
                         page_size=page_size,
                         sort=q.get("sort", ["date"])[0] or "date",
                         soft_threshold=cfg.sharpness_soft_threshold,
+                        no_session=q.get("no_session", [""])[0]
+                        in ("1", "true", "yes"),
                     )
                 except CatalogSchemaError as e:
                     self.send_error(500, str(e))

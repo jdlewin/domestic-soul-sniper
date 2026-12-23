@@ -1703,6 +1703,7 @@ def catalog_library(
     page_size: int = LIBRARY_PAGE_SIZE,
     sort: str = "date",
     soft_threshold: float | None = None,
+    no_session: bool = False,
 ) -> dict[str, Any]:
     """Page over the scanned catalog with filters and state counts (GSD-320).
 
@@ -1767,6 +1768,7 @@ def catalog_library(
         "frame_class": fmt_param,
         "state": state_word,
         "sort": sort_word,
+        "no_session": bool(no_session),
     }
 
     _, version, _ = _inspect(db_path)
@@ -1798,6 +1800,9 @@ def catalog_library(
         if month_param:
             clauses.append("folder_year_month = ?")
             qparams.append(month_param)
+        if no_session:
+            # "Not in a shoot" month tabs: only frames no session references.
+            clauses.append("session_ref IS NULL")
         if day_param:
             clauses.append("substr(resolved_dt, 6, 5) = ?")
             qparams.append(day_param)

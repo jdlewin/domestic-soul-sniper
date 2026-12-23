@@ -21,9 +21,32 @@ def _magick(cfg: UserConfig) -> str | None:
     )
 
 
+def _sips(cfg: UserConfig) -> str | None:
+    """macOS sips — the web-resize fallback when ImageMagick is absent (GSD-87)."""
+    return cfg.tools.get("sips") or shutil.which("sips")
+
+
 def _load_export_spec(name: str = "default") -> dict:
     data = yaml.safe_load(export_recipe(name).read_text(encoding="utf-8")) or {}
     return data
+
+
+def _resize_long_edge_sips(
+    sips: str, src: Path, dest: Path, long_edge: int, quality: int
+) -> None:
+    """Resize one JPEG to fit ``long_edge`` with sips; never upscales."""
+    from .proof import _max_dimension
+
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    cmd = [sips, "-s", "format", "jpeg", "-s", "formatOptions", str(quality)]
+    if _max_dimension(sips, src) > long_edge:
+        cmd.extend(["-Z", str(long_edge)])
+    cmd.extend([str(src), "--out", str(dest)])
+    proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    if proc.returncode != 0 or not dest.is_file() or dest.stat().st_size == 0:
+        raise RuntimeError(
+            f"sips resize failed for {src.name}: {(proc.stderr or proc.stdout).strip()[:300]}"
+        )
 
 
 def _resize_long_edge(magick: str, src: Path, dest: Path, long_edge: int, quality: int) -> None:
@@ -85,6 +108,7 @@ def run_export(
         strip = bool(spec.get("strip_sensitive", True))
 
     magick = _magick(cfg)
+    sips = None if magick else _sips(cfg)
     web_fullres_fallback = False
     variants = list(dict.fromkeys(variant for variant, _ in graded))
     print_dirs = {v: session.export_print_variant_dir(v) for v in variants}
@@ -111,8 +135,10 @@ def run_export(
 
         if magick:
             _resize_long_edge(magick, src, web_dest, web_edge, web_q)
+        elif sips:
+            _resize_long_edge_sips(sips, src, web_dest, web_edge, web_q)
         else:
-            # no magick: full-res copy is NOT a 2048 web file — flag loudly.
+            # no magick and no sips: full-res copy is NOT a 2048 web file — flag loudly.
             shutil.copy2(src, web_dest)
             web_fullres_fallback = True
         web_outs.append(web_dest)

@@ -494,8 +494,9 @@ input{background:#3b4252;color:#d8dee9;border:1px solid #4c566a;border-radius:6p
 <div class="sz-sub">Split the visible frames into named shoots.</div>
 <div id="sz-selinfo">click a photo, shift-click to select a range</div>
 <div id="sz-folder"></div>
-<button id="sz-use-selected" title="add the shots selected in the center pane to a session">sessionize selected shots</button>
-<div class="sz-sub">Select shots in the center pane first — shift-click a range in a month tab, or [x] shots in a shoot — then load them here.</div>
+<input id="sz-new-name" placeholder="session name (e.g. reception)" title="name for the new session" aria-label="new session name">
+<button id="sz-create-new" title="create a new session from the shots selected in the center pane">create new session</button>
+<div class="sz-sub">Select shots in the center pane first — shift-click a range in a month tab, or [x] shots in a shoot — then name and create the session here.</div>
 <div class="rail-divider"></div>
 <div class="sz-label">mode</div>
 <button id="sz-mode-copied" class="sz-mode active" data-mode="copied">copied — new shoot</button>
@@ -754,7 +755,6 @@ function updateGradeSelection(){
   document.getElementById('b-grade').textContent=MODE==='grading'?(n?`grade ${n} selected`:'grade all'):'grade';
   document.getElementById('b-grade').title=n?`render full-quality grades for the ${n} selected frames`:'render full-quality grades for every picked and undecided frame';
   document.getElementById('b-preview').textContent=MODE==='grading'?(n?`refresh ${n} selected`:'refresh all previews'):'refresh previews';
-  updateSzUseSelected();
 }
 function toggleGradeSelection(n,range=false){
   if(!ITEMS[n])return;
@@ -848,10 +848,10 @@ async function run(op){
   }catch(e){setProgress('start failed: '+e.message);btns.forEach(b=>b.disabled=false);}
 }
 document.getElementById('b-grade').onclick=()=>run('grade');
-async function createShootFromSelected(){
+async function createShootFromSelected(nameOverride){
   const stems=selectedStems();
   if(!stems.length){setProgress('Select photos with [x] first');return;}
-  const name=prompt('Name this shoot (for example: reception):');
+  const name=(nameOverride||'').trim()||prompt('Name this shoot (for example: reception):');
   if(!name)return;
   try{
     const result=await api('/api/create-shoot',{method:'POST',headers:{'Content-Type':'application/json'},
@@ -1748,25 +1748,34 @@ function renderSz(){
   const footer=document.getElementById('sz-footer');
   if(footer)footer.textContent=SZ.frames.length?`${SZ.frames.length} frames · ${szRanges().length} ranges — rename each range, then confirm.`:'';
   document.querySelectorAll('#sessionize-panel .sz-mode').forEach(b=>b.classList.toggle('active',b.dataset.mode===SZ.mode));
-  updateSzUseSelected();
 }
-function updateSzUseSelected(){
-  const b=document.getElementById('sz-use-selected');if(!b)return;
+async function szCreateNew(){
+  const inp=document.getElementById('sz-new-name');
+  const name=(inp.value||'').trim();
+  if(!name){szStatus('enter a session name first');inp.focus();return;}
   const tab=activeTab();
   if(tab&&tab.kind==='session'){
-    b.textContent=GRADE_SELECTED.size?`create session from ${GRADE_SELECTED.size} selected shots`:'create session from selected shots';
+    if(!GRADE_SELECTED.size){szStatus('select shots with [x] in the shoot first');return;}
+    await createShootFromSelected(name);
+    inp.value='';
     return;
   }
-  b.textContent=LIB_SELECTED.size?`sessionize ${LIB_SELECTED.size} selected shots`:'sessionize selected shots';
-}
-async function szUseSelected(){
-  const tab=activeTab();
-  if(tab&&tab.kind==='session'){
-    if(GRADE_SELECTED.size){await createShootFromSelected();return;}
-    szStatus('select shots with [x] in the shoot, then use this button again');return;
+  if(MODE!=='library'){szStatus('open a month tab, select frames, then create the session here');return;}
+  const btn=document.getElementById('sz-create-new');
+  btn.disabled=true;
+  try{
+    const parent=await runSessionizeVisible();
+    if(!parent||!SZ.frames.length){szStatus('no selected frames to sessionize');btn.disabled=false;return;}
+    szStatus('creating session '+name+'…');
+    const d=await api('/api/sessionize',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({path:SZ.parent,mode:SZ.mode,ranges:[{start:SZ.selStart,end:SZ.selEnd,name}]})});
+    SZ.jobKey=d.job;
+    inp.value='';
+    szPoll();
+  }catch(e){
+    szStatus('failed: '+e.message);
+    btn.disabled=false;
   }
-  if(MODE==='library'){await runSessionizeVisible();return;}
-  szStatus('open a month tab, select frames, then sessionize them here');
 }
 async function szLoad(parent,selectedPaths){
   SZ.parent=parent;
@@ -1955,7 +1964,8 @@ document.getElementById('lib-hide-session').onchange=e=>{
   if(PALETTE_OPEN)renderPalette();
 };
 document.querySelectorAll('#sessionize-panel .sz-mode').forEach(b=>b.onclick=()=>{SZ.mode=b.dataset.mode;renderSz();});
-document.getElementById('sz-use-selected').onclick=szUseSelected;
+document.getElementById('sz-create-new').onclick=szCreateNew;
+document.getElementById('sz-new-name').addEventListener('keydown',e=>{if(e.key==='Enter'){e.stopPropagation();szCreateNew();}});
 document.getElementById('b-split-before').onclick=()=>{
   if(SZ.anchor===null||SZ.selStart<=0||!SZ.frames.length)return;
   SZ.cuts.add(SZ.selStart);renderSz();
@@ -1996,12 +2006,14 @@ async function szPoll(){
     }
     if(j.state==='error'){
       szStatus('failed: '+(j.error||'unknown'));
-      document.getElementById('sz-confirm').disabled=false;return;
+      document.getElementById('sz-confirm').disabled=false;
+      document.getElementById('sz-create-new').disabled=false;return;
     }
     if(j.state==='done'){
       const made=(j.sessions||[]).map(s=>s.name+' ('+s.count+')').join(', ');
       szStatus('created: '+made);
       document.getElementById('sz-confirm').disabled=false;
+      document.getElementById('sz-create-new').disabled=false;
       loadSessions();
       return;
     }
@@ -2009,6 +2021,7 @@ async function szPoll(){
   }catch(e){
     szStatus('poll failed: '+e.message);
     document.getElementById('sz-confirm').disabled=false;
+    document.getElementById('sz-create-new').disabled=false;
   }
 }
 const PAGE_QP=new URLSearchParams(location.search);

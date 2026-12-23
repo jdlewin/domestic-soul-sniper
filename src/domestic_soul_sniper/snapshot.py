@@ -111,6 +111,9 @@ FILES_COLUMNS = (
     "cull_state",
     "cull_marked_at",
     "cull_mark_source",
+    "sharpness",
+    "sharpness_at",
+    "sharpness_backend",
 )
 
 #: Tables copied from the verified SQLite backup (bookkeeping only; the
@@ -502,6 +505,17 @@ def _merge_pair(left: dict[str, Any], right: dict[str, Any]) -> dict[str, Any]:
             merged[field] = winner.get(field)
     else:
         for field in ("cull_state", "cull_marked_at", "cull_mark_source"):
+            merged[field] = None
+
+    # Machine sharpness hints: the newest scored row wins; a row that was
+    # never scored does not clear a score from another machine.
+    scored = [row for row in (left, right) if row.get("sharpness_at")]
+    if scored:
+        winner = max(scored, key=lambda row: str(row.get("sharpness_at")))
+        for field in ("sharpness", "sharpness_at", "sharpness_backend"):
+            merged[field] = winner.get(field)
+    else:
+        for field in ("sharpness", "sharpness_at", "sharpness_backend"):
             merged[field] = None
     return merged
 

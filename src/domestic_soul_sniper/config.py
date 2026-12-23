@@ -55,6 +55,9 @@ class UserConfig:
     # Push imported RAW copies to the NAS at the end of import (two-copy rule).
     raw_backup_enabled: bool = True
     sessionize_gap_minutes: float = 90.0
+    # GSD-88: sharpness score under which the library shows "looks soft".
+    # A starting guess for JD to tune; ImageMagick/ffmpeg scores are hints.
+    sharpness_soft_threshold: float = 100.0
 
     def archive_path(self) -> Path:
         return Path(self.archive_root).expanduser().resolve()
@@ -96,6 +99,14 @@ def detect_tools() -> dict[str, str]:
     return found
 
 
+def _as_float(value: Any, default: float) -> float:
+    try:
+        out = float(value)
+    except (TypeError, ValueError):
+        return default
+    return out if out == out and out not in (float("inf"), float("-inf")) else default
+
+
 def load_config(path: Path = CONFIG_PATH) -> UserConfig | None:
     if not path.is_file():
         return None
@@ -131,6 +142,7 @@ def load_config(path: Path = CONFIG_PATH) -> UserConfig | None:
         nas_archive_local_root=str(data.get("nas_archive_local_root") or ""),
         raw_backup_enabled=_as_bool(data.get("raw_backup_enabled"), True),
         sessionize_gap_minutes=float(data.get("sessionize_gap_minutes") or 90.0),
+        sharpness_soft_threshold=_as_float(data.get("sharpness_soft_threshold"), 100.0),
     )
 
 
@@ -197,6 +209,7 @@ def run_setup(force: bool = False) -> UserConfig:
         nas_archive_local_root=base.nas_archive_local_root,
         raw_backup_enabled=base.raw_backup_enabled,
         sessionize_gap_minutes=base.sessionize_gap_minutes,
+        sharpness_soft_threshold=base.sharpness_soft_threshold,
     )
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     cfg.archive_path().mkdir(parents=True, exist_ok=True)

@@ -66,4 +66,19 @@ not a judge, so the wording in the UI matters.
 
 ## Work done so far
 
-This note only. No code changes.
+First slice **A (machine culling as a suggestion)** is built on branch
+`agent/gsd-88`:
+
+- Catalog schema v5 adds `sharpness`, `sharpness_at`, `sharpness_backend`
+  on each row; `sharpness.py` scores a proof or preview (ImageMagick first,
+  ffmpeg fallback because ImageMagick is not installed on this Mac).
+- `photo catalog sharpness` scores a filtered batch with `--limit`; failures
+  are reported per row. Scoring never changes a cull mark.
+- Library `/api/library` takes `sort=softest|sharpest`, returns
+  `looks_soft` from `sharpness_soft_threshold` (config, default 100.0) and
+  the page shows a **looks soft** badge plus a sort select.
+- Snapshots carry scores; newest `sharpness_at` wins on merge.
+
+Decision still needed from JD: the soft threshold default (100.0 is a guess
+from real proof scores 47-570 on this machine). Slices B (GUI polish) and C
+(client gallery uplink) are untouched.

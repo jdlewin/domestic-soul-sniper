@@ -199,13 +199,13 @@ def build_frame_list(
 
 
 def list_frames(cfg: UserConfig, parent: Path) -> list[dict]:
-    """Every RAF under ``parent`` in capture order. Read-only (GSD-300).
+    """Every still frame under ``parent`` in capture order (GSD-333).
 
-    RAF-only on purpose: the copied-mode import is RAF-only, so the page's
-    frame numbers must line up with what import can actually take. The wider
-    multi-format list is ``build_frame_list``.
+    One list for the page, the create path and the CLI: RAF, CR2, NEF and JPG,
+    any letter case (``build_frame_list``). The GSD-300 page used to be RAF
+    only, which rejected every JPG card the GSD-299 backend already handled.
     """
-    return build_frame_list(cfg, parent, formats=("RAF",))
+    return build_frame_list(cfg, parent)
 
 
 def _default_name(index: int) -> str:
@@ -846,6 +846,7 @@ def create_sessions(
                 shoot_date=date.fromisoformat(item["date"]),
                 prompt=False,
                 only_basenames=[f["name"] for f in item["frames"]],
+                stills=True,
             )
             session.source_mode = "copied"
             session.source_paths = {}
@@ -871,7 +872,9 @@ def thumb_cache_dir() -> Path:
 def thumb_for(cfg: UserConfig, parent: Path, relative_path: str) -> Path | None:
     """Small JPEG preview for one frame, cached next to the catalog data.
 
-    Extracts the camera's embedded preview with exiftool (read-only). Returns
+    Extracts the camera's embedded preview with exiftool (read-only). A JPG
+    frame is its own preview (GSD-333): its embedded thumbnail if it has one,
+    else the file itself, so a JPG card shows pictures on the page. Returns
     None when there is no preview for that file.
     """
     from .proof import extract_previews
@@ -895,7 +898,20 @@ def thumb_for(cfg: UserConfig, parent: Path, relative_path: str) -> Path | None:
     work = cache / f"work-{key}"
     work.mkdir(parents=True, exist_ok=True)
     exiftool = cfg.tools.get("exiftool") or shutil.which("exiftool")
+    is_jpg = src.suffix.lower() in (".jpg", ".jpeg")
     produced, _missing = extract_previews([src], work, exiftool=exiftool)
+    if not produced and is_jpg:
+        produced, _missing = extract_previews(
+            [src], work, exiftool=exiftool, tag="ThumbnailImage"
+        )
+    if not produced and is_jpg:
+        # Last resort for a JPG with no embedded thumbnail: the file itself.
+        try:
+            shutil.copyfile(src, work / f"{src.stem}.jpg")
+        except OSError:
+            produced = []
+        else:
+            produced = [work / f"{src.stem}.jpg"]
     if not produced:
         shutil.rmtree(work, ignore_errors=True)
         return None

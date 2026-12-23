@@ -324,6 +324,7 @@ input{background:#3b4252;color:#d8dee9;border:1px solid #4c566a;border-radius:6p
 .fbadge.reject{background:var(--ds-colors-reject-bg,#3a1b1b);color:var(--ds-colors-reject-text,#e4b7b7)}
 .fbadge.session{background:var(--ds-colors-state-session-bg,#1d2f44);color:var(--ds-colors-state-session-text,#a8c8ee)}
 .fbadge.needs{background:var(--ds-colors-state-needs-bg,#402d12);color:var(--ds-colors-state-needs-text,#ffd479)}
+.fbadge.soft{left:auto;right:8px;background:var(--ds-colors-state-needs-bg,#402d12);color:var(--ds-colors-state-needs-text,#ffd479)}
 .fcard .cacts{position:absolute;left:0;right:0;bottom:0;display:flex;gap:4px;padding:4px 6px;background:rgba(0,0,0,.78);opacity:0;transition:opacity .12s;pointer-events:none}
 .fcard:hover .cacts,.fcard:focus-within .cacts{opacity:1;pointer-events:auto}
 .fcard .cacts button{padding:1px 6px;font-size:10px;border-radius:4px}
@@ -460,6 +461,7 @@ input{background:#3b4252;color:#d8dee9;border:1px solid #4c566a;border-radius:6p
 <input id="lib-name" size="18" placeholder="filename" title="part of the file name">
 <select id="lib-format" title="file format"><option value="">any format</option><option value="raw">raw</option><option value="jpeg">jpeg</option><option value="tiff">tiff</option><option value="png">png</option><option value="heic">heic</option><option value="image">other image</option><option value="video">video</option></select>
 <select id="lib-state" title="cull mark"><option value="all">any state</option><option value="unmarked">unmarked</option><option value="keep">keep</option><option value="reject">reject</option></select>
+<select id="lib-sort" title="row order"><option value="date">newest date</option><option value="softest">softest first</option><option value="sharpest">sharpest first</option></select>
 <label id="lib-hide-label" title="hide frames that already belong to a session"><input type="checkbox" id="lib-hide-session"> hide in-session</label>
 <button id="lib-search">search</button>
 </span>
@@ -947,10 +949,11 @@ function filmCard(f,n){
   const st=f.cull_state||'';
   const small=thumbUrlFor(f), big=largeUrlFor(f);
   const badge=libBadge(f);
+  const soft=f.looks_soft?`<span class="fbadge soft" title="sharpness ${escapeHtml(String(f.sharpness??''))} is under the soft line">looks soft</span>`:'';
   const name=escapeHtml(f.filename||f.relative_path||'');
   const selected=(typeof LIB_SELECTED!=='undefined')&&LIB_SELECTED.has(f.relative_path);
   return `<article class="fcard ${escapeHtml(st)}${selected?' selected':''}" data-n="${n}" data-source="${escapeHtml(f.source||'')}" data-path="${escapeHtml(f.relative_path||'')}" data-large="${escapeHtml(big)}" data-name="${name}" data-dt="${escapeHtml(f.dt||'')}" data-size="${escapeHtml(f.size_bytes||0)}" data-folder="${escapeHtml(f.folder||'')}" data-session="${escapeHtml(f.session_ref||'')}" data-trusted="${f.date_trusted===false?'0':'1'}">
-    <div class="fthumb"><img loading="lazy" src="${escapeHtml(small)}" alt="${name}" onclick="libCardClick(event,this.closest('.fcard'))"><span class="fbadge ${badge.cls}">${badge.text}</span>
+    <div class="fthumb"><img loading="lazy" src="${escapeHtml(small)}" alt="${name}" onclick="libCardClick(event,this.closest('.fcard'))"><span class="fbadge ${badge.cls}">${badge.text}</span>${soft}
       <div class="cacts"><button onclick="markCatCard(this,'keep',event)">keep</button><button onclick="markCatCard(this,'reject',event)">reject</button><button onclick="markCatCard(this,'clear',event)">clear</button></div>
     </div>
   </article>`;
@@ -1001,6 +1004,7 @@ function libQuery(page){
   put('month','lib-month');put('month_day','lib-md');put('filename','lib-name');
   const fc=document.getElementById('lib-format').value;if(fc)p.set('frame_class',fc);
   const st=document.getElementById('lib-state').value;if(st&&st!=='all')p.set('state',st);
+  const so=document.getElementById('lib-sort').value;if(so&&so!=='date')p.set('sort',so);
   p.set('page',String(page));p.set('page_size','60');
   return p;
 }
@@ -1054,6 +1058,7 @@ document.getElementById('lib-search').onclick=()=>loadLibrary(true);
 ['lib-month','lib-md','lib-name'].forEach(id=>document.getElementById(id).addEventListener('keydown',e=>{if(e.key==='Enter')loadLibrary(true);}));
 document.getElementById('lib-format').onchange=()=>loadLibrary(true);
 document.getElementById('lib-state').onchange=()=>loadLibrary(true);
+document.getElementById('lib-sort').onchange=()=>loadLibrary(true);
 document.getElementById('otd-go').onclick=()=>loadOtd(true);
 document.getElementById('otd-day').addEventListener('keydown',e=>{if(e.key==='Enter')loadOtd(true);});
 if('IntersectionObserver' in window){
@@ -3008,6 +3013,8 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
                         state=q.get("state", ["all"])[0] or "all",
                         page=page,
                         page_size=page_size,
+                        sort=q.get("sort", ["date"])[0] or "date",
+                        soft_threshold=cfg.sharpness_soft_threshold,
                     )
                 except CatalogSchemaError as e:
                     self.send_error(500, str(e))

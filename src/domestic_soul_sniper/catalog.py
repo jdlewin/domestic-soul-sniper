@@ -1294,6 +1294,7 @@ def _cull_frame(row: dict[str, Any]) -> dict[str, Any]:
         "cull_state": row.get("cull_state") or None,
         "cull_marked_at": row.get("cull_marked_at"),
         "cull_mark_source": row.get("cull_mark_source"),
+        "session_ref": row.get("session_ref") or None,
     }
 
 

@@ -35,12 +35,14 @@ time-gap proposals:
 from __future__ import annotations
 
 import hashlib
+import itertools
 import json
 import os
 import re
 import shutil
 import sqlite3
 import tempfile
+import threading
 from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -326,19 +328,76 @@ def _pull_to_temp(
     thumbs._remote_fetch(cfg.nas_host, f"{root_path}/{rel}", tmp)
 
 
+_PULL_TMP_COUNTER = itertools.count()   # makes temp names unique within one process
+
+
+def _pull_tmp_path(target: Path) -> Path:
+    """Private holding file for one pull, unique per process and thread.
+
+    A single pid is not enough: two requests in one process (two threads)
+    would share a name and unlink each other's half-written file.
+    """
+    return target.parent / (
+        f".pull-{target.name}.{os.getpid()}."
+        f"{threading.get_ident()}.{next(_PULL_TMP_COUNTER)}.tmp"
+    )
+
+
+def _only_rows(
+    rows: list[dict], prefix: str, only: list[str] | None
+) -> list[dict]:
+    """Narrow catalog rows to the requested ones (catalog rows only).
+
+    ``only`` holds catalog relative paths (``2020/03/a.RAF``) or paths
+    relative to the folder (``a.RAF``).  Anything that is not a catalog row
+    in this folder is refused; no raw filesystem path is ever resolved.
+    """
+    if only is None:
+        return rows
+    by_rel = {str(r["relative_path"]): r for r in rows}
+    picked: list[dict] = []
+    seen: set[str] = set()
+    for raw in only:
+        want = str(raw or "").strip()
+        if not want:
+            raise ValueError("catalog row is required")
+        want = _clean_catalog_prefix(want) if "/" in want else _clean_name(want)
+        full = want if want in by_rel else (f"{prefix}/{want}" if prefix else want)
+        row = by_rel.get(full)
+        if row is None:
+            raise ValueError(f"not a catalog row: {full}")
+        if full not in seen:
+            seen.add(full)
+            picked.append(row)
+    if not picked:
+        raise ValueError("catalog row is required")
+    return picked
+
+
+def _clean_name(text: str) -> str:
+    name = str(text or "")
+    if "\x00" in name or "/" in name or "\\" in name or name in ("", ".", ".."):
+        raise ValueError("bad catalog file name")
+    return name
+
+
 def materialize_catalog_folder(
-    cfg: UserConfig, source: str, prefix: str = ""
+    cfg: UserConfig, source: str, prefix: str = "", *, only: list[str] | None = None
 ) -> dict:
     """Pull one catalog folder's still originals into a local work folder.
 
     Every file is checked against its catalog ``sha256`` before it is kept;
     a missing checksum or a mismatch refuses the whole request.  The work
     folder is a cache: files already present with the right checksum are
-    reused.  Returns ``path`` (local parent), ``source``, ``prefix``,
-    ``root_path``, ``display_path`` and ``rows`` keyed by local relative path.
+    reused.  Pass ``only`` to pull just those catalog rows (the thumbnail
+    route does this so a preview never pulls a whole folder or names a file
+    outside the catalog).  Returns ``path`` (local parent), ``source``,
+    ``prefix``, ``root_path``, ``display_path`` and ``rows`` keyed by local
+    relative path.
     """
     root_path, rows = _catalog_rows(cfg, source, prefix)
     prefix = _clean_catalog_prefix(prefix)
+    rows = _only_rows(rows, prefix, only)
     work = catalog_work_parent(source, prefix)
     work.mkdir(parents=True, exist_ok=True)
     mapping: dict[str, dict] = {}
@@ -359,7 +418,7 @@ def materialize_catalog_folder(
             pass
         else:
             target.parent.mkdir(parents=True, exist_ok=True)
-            tmp = target.parent / f".pull-{target.name}.{os.getpid()}.tmp"
+            tmp = _pull_tmp_path(target)
             try:
                 _pull_to_temp(cfg, root_path, rel, tmp)
                 got = _file_sha256(tmp)

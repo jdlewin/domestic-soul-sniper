@@ -481,3 +481,115 @@ def test_sessionize_page_scripts_are_valid_javascript(tmp_path: Path) -> None:
     )
     assert result.returncode == 0, result.stderr
     assert "CATALOG" in script and "source=" in script and "prefix=" in script
+
+
+def test_materialize_only_pulls_the_named_catalog_row(
+    fake_exiftool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A preview asks for one catalog row and pulls only that row (GSD-337)."""
+    fx = _fixture(tmp_path, monkeypatch)
+    got = sessionize.materialize_catalog_folder(
+        fx["cfg"], SOURCE, "2020/03", only=["DSCF4614.RAF"]
+    )
+    assert list(got["rows"]) == ["DSCF4614.RAF"]
+    assert [p[1] for p in fx["pulled"]] == [f"{NAS_ROOT}/{REL_4614}"]
+    work = sessionize.catalog_work_parent(SOURCE, "2020/03")
+    assert (work / "DSCF4614.RAF").is_file()
+    assert not (work / "DSCF4615.RAF").exists()
+
+    # The full catalog path works too, and the cached copy is reused.
+    again = sessionize.materialize_catalog_folder(
+        fx["cfg"], SOURCE, "2020/03", only=[REL_4614]
+    )
+    assert list(again["rows"]) == ["DSCF4614.RAF"]
+    assert len(fx["pulled"]) == 1
+
+
+def test_materialize_only_refuses_anything_that_is_not_a_catalog_row(
+    fake_exiftool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fx = _fixture(tmp_path, monkeypatch)
+    bad = [
+        "DSCF9999.RAF",            # no such file
+        "../../etc/passwd",        # traversal
+        "/etc/passwd",             # raw absolute path
+        "2020/04/DSCF5000.RAF",    # a row in another folder
+    ]
+    for want in bad:
+        with pytest.raises(ValueError):
+            sessionize.materialize_catalog_folder(
+                fx["cfg"], SOURCE, "2020/03", only=[want]
+            )
+    with pytest.raises(ValueError):
+        sessionize.materialize_catalog_folder(fx["cfg"], SOURCE, "2020/03", only=[""])
+    assert fx["pulled"] == []
+
+
+def test_catalog_thumb_route_pulls_one_row_and_rejects_unknown(
+    fake_exiftool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fx = _fixture(tmp_path, monkeypatch)
+    srv, base = _serve(fx["cfg"])
+    try:
+        qs = urllib.parse.urlencode(
+            {"source": SOURCE, "prefix": "2020/03", "rel": "DSCF4614.RAF"}
+        )
+        _get(base, "/api/sessionize/thumb?" + qs)
+        assert [p[1] for p in fx["pulled"]] == [f"{NAS_ROOT}/{REL_4614}"]
+        work = sessionize.catalog_work_parent(SOURCE, "2020/03")
+        assert (work / "DSCF4614.RAF").is_file()
+        assert not (work / "DSCF4615.RAF").exists()
+
+        for bad in ("nowhere.RAF", "../DSCF4614.RAF", "/etc/passwd"):
+            qs = urllib.parse.urlencode(
+                {"source": SOURCE, "prefix": "2020/03", "rel": bad}
+            )
+            status, _ = _get(base, "/api/sessionize/thumb?" + qs)
+            assert status == 404, (bad, status)
+        # Raw path mode still refuses folders outside the allowed roots.
+        qs = urllib.parse.urlencode({"path": "/etc", "rel": "passwd"})
+        status, _ = _get(base, "/api/sessionize/thumb?" + qs)
+        assert status == 404
+        assert len(fx["pulled"]) == 1
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_cold_pulls_in_one_process_do_not_share_a_holding_file(
+    fake_exiftool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two requests in one process pull at once without clobbering (GSD-337)."""
+    fx = _fixture(tmp_path, monkeypatch)
+    barrier = threading.Barrier(2, timeout=10)
+    errors: list[BaseException] = []
+
+    def _slow_fetch(host: str, remote_path: str, dest: Path, timeout: float = 45.0) -> None:
+        try:
+            barrier.wait()          # both pulls are inside their write now
+        except threading.BrokenBarrierError:
+            pass
+        rel = remote_path[len(NAS_ROOT) + 1 :]
+        Path(dest).write_bytes((fx["local_root"] / rel).read_bytes())
+
+    monkeypatch.setattr(thumbs, "_remote_fetch", _slow_fetch)
+
+    def _run() -> None:
+        try:
+            sessionize.materialize_catalog_folder(
+                fx["cfg"], SOURCE, "2020/03", only=["DSCF4614.RAF"]
+            )
+        except BaseException as exc:  # noqa: BLE001 - the test records it
+            errors.append(exc)
+
+    threads = [threading.Thread(target=_run) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=15)
+    assert errors == []
+    work = sessionize.catalog_work_parent(SOURCE, "2020/03")
+    assert _sha((work / "DSCF4614.RAF").read_bytes()) == _sha(
+        fx["payloads"][REL_4614]
+    )
+    assert sorted(p.name for p in work.iterdir()) == ["DSCF4614.RAF"]

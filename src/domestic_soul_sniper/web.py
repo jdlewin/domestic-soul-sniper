@@ -2983,14 +2983,25 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
                     from . import sessionize
 
                     source = q.get("source", [""])[0]
+                    rel = q.get("rel", [""])[0]
                     if source:
+                        # Catalog mode (GSD-337): a preview is one catalog row,
+                        # pulled and hash-checked alone. No raw path is read.
                         catalog = sessionize.materialize_catalog_folder(
-                            cfg, source, q.get("prefix", [""])[0]
+                            cfg, source, q.get("prefix", [""])[0], only=[rel]
                         )
                         parent = Path(catalog["path"])
+                        entry = catalog["rows"].get(rel)
+                        if entry is None:
+                            for key, value in catalog["rows"].items():
+                                if value["relative_path"] == rel:
+                                    entry = value
+                                    rel = key
+                                    break
+                        if entry is None:
+                            raise ValueError("not a catalog row: " + rel)
                     else:
                         parent = _allowed_source(Path(q.get("path", [""])[0]))
-                    rel = q.get("rel", [""])[0]
                     thumb = sessionize.thumb_for(cfg, parent, rel) if rel else None
                 except (OSError, RuntimeError, ValueError):
                     thumb = None

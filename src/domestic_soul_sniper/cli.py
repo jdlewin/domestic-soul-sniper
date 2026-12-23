@@ -211,6 +211,35 @@ def build_parser() -> argparse.ArgumentParser:
     status.add_argument("session", type=Path, help="Session directory")
     status.add_argument("--json", action="store_true", dest="as_json")
 
+    acceptance = sub.add_parser(
+        "acceptance",
+        help="GSD-332: count the files at each stage and print pass or fail",
+    )
+    acceptance.add_argument(
+        "session",
+        nargs="+",
+        type=Path,
+        help="Session directory (give every shoot of the run)",
+    )
+    acceptance.add_argument(
+        "--stage",
+        default="all",
+        help="Stage 1-7, a comma list, or 'all' (default: all)",
+    )
+    acceptance.add_argument(
+        "--card",
+        type=Path,
+        default=None,
+        help="Card folder to count RAFs against (stage 1)",
+    )
+    acceptance.add_argument(
+        "--now",
+        type=float,
+        default=None,
+        help="Treat this unix time as now (cooling-off checks)",
+    )
+    acceptance.add_argument("--json", action="store_true", dest="as_json")
+
     sync = sub.add_parser(
         "sync", help="Sync one session with the NAS over rsync/SSH (no SMB)"
     )
@@ -1407,6 +1436,23 @@ def main(argv: list[str] | None = None) -> int:
             elif result.get("message"):
                 print(result["message"])
             return 0
+
+        if args.command == "acceptance":
+            from . import acceptance
+
+            sessions = [load_session(path) for path in args.session]
+            report = acceptance.check_sessions(
+                sessions,
+                stage=args.stage,
+                cfg=cfg,
+                now=args.now,
+                card=args.card,
+            )
+            if args.as_json:
+                print(acceptance.to_json(report))
+            else:
+                print(acceptance.format_human(report))
+            return 0 if report["ok"] else 1
 
         try:
             session = load_session(args.session)

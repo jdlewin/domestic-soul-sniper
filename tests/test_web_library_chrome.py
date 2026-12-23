@@ -162,6 +162,109 @@ def test_page_scripts_are_valid_javascript(tmp_path: Path) -> None:
     assert result.returncode == 0, result.stderr
 
 
+# --- GSD-330: the three owner fixes on top of the GSD-329 chrome -----------
+
+def test_topbar_has_one_on_this_day_control() -> None:
+    # The mode tab is the only On This Day control; the old top bar link is gone.
+    assert PAGE.count(">on this day<") == 1
+    assert '<a href="/today"' not in PAGE
+    assert 'data-mode="onthisday"' in PAGE
+
+
+def test_calendar_dot_mark_is_bright_and_big_enough() -> None:
+    rule = re.search(r"\.cal-dot\{([^}]*)\}", PAGE).group(1)
+    assert "width:5px" in rule and "height:5px" in rule
+    assert "#88c0d0" in rule  # accent blue, not the old faint #7b8698
+
+
+_SHIM = r"""
+function makeEl(id){
+  return {id, textContent:'', innerHTML:'', value:'', checked:false, dataset:{},
+    style:{}, children:[],
+    classList:{_s:new Set(), add(...c){c.forEach(x=>this._s.add(x))}, remove(...c){c.forEach(x=>this._s.delete(x))},
+      toggle(c,f){f?this._s.add(c):this._s.delete(c)}, contains(c){return this._s.has(c)}},
+    appendChild(){}, addEventListener(){}, click(){}, focus(){}, remove(){},
+    querySelectorAll(){return []}, querySelector(){return null},
+    getAttribute(){return null}, setAttribute(){}, insertAdjacentHTML(){},
+    scrollIntoView(){}, getBoundingClientRect(){return {top:0,left:0,width:0,height:0}},
+    closest(){return null}};
+}
+const els={};
+function getEl(id){ if(!els[id]) els[id]=makeEl(id); return els[id]; }
+global.document={getElementById:getEl, createElement:(t)=>makeEl(t), querySelectorAll:()=>[],
+  querySelector:()=>null, addEventListener(){}, body:makeEl('body'), documentElement:makeEl('html'), cookie:''};
+global.window={addEventListener(){}, location:{search:'',href:'http://x/'},
+  localStorage:{getItem(){return null},setItem(){}}, history:{replaceState(){}},
+  setInterval:()=>0, clearInterval(){}, setTimeout:()=>0, clearTimeout:()=>0};
+global.location=global.window.location; global.localStorage=global.window.localStorage;
+global.history=global.window.history; global.navigator={userAgent:'node'};
+global.fetch=()=>new Promise(()=>{});  // the page's first load never resolves
+global.requestAnimationFrame=()=>0;
+const vm=require('vm'), fs=require('fs');
+vm.runInThisContext(fs.readFileSync(process.argv[2],'utf8'),{filename:'page.js'});
+const cfg=JSON.parse(fs.readFileSync(process.argv[3],'utf8'));
+vm.runInThisContext('CAT_MONTHS='+JSON.stringify(cfg.months)+';DAY_COUNTS='+JSON.stringify(cfg.days)+';');
+vm.runInThisContext('renderCatalogTree();renderCalendar();');
+process.stdout.write(JSON.stringify({
+  tree: els['catalog-tree'] ? els['catalog-tree'].innerHTML : '',
+  cal: els['cal-grid'] ? els['cal-grid'].innerHTML : '',
+}));
+"""
+
+
+def _render_page(tmp_path: Path, months: list, days: dict) -> dict:
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed on this box")
+    script = re.search(r"<script>(.*)</script>", PAGE, re.DOTALL).group(1)
+    (tmp_path / "page.js").write_text(script)
+    (tmp_path / "shim.js").write_text(_SHIM)
+    (tmp_path / "data.json").write_text(json.dumps({"months": months, "days": days}))
+    result = subprocess.run(
+        [node, str(tmp_path / "shim.js"), str(tmp_path / "page.js"), str(tmp_path / "data.json")],
+        capture_output=True, text=True, check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    out = json.loads(result.stdout)
+    return {"tree": out["tree"], "cal": out["cal"]}
+
+
+def test_tree_opens_the_active_month_branch_and_calendar_draws_dots(tmp_path: Path) -> None:
+    months = [
+        {"month": "2099-10", "files": 3},   # future outlier, must not win
+        {"month": "2021-12", "files": 40},
+        {"month": "2021-09", "files": 7},
+        {"month": "2020-09", "files": 5},
+        {"month": "1969-12", "files": 2},
+    ]
+    days = {
+        "12-23": {"files": 605, "first": 2003, "last": 2019},
+        "12-05": {"files": 12, "first": 2005, "last": 2018},
+        "09-19": {"files": 3, "first": 2020, "last": 2021},
+    }
+    out = _render_page(tmp_path, months, days)
+
+    rows = re.findall(r'class="tree-row (decade|year|month)( active)?"[^>]*>.*?tlabel">([^<]*)<', out["tree"])
+    # 2090s stays shut; the newest real month's decade and year are open.
+    assert ("decade", "", "2090s") in rows
+    assert ("decade", "", "2020s") in rows
+    assert ("year", "", "2021") in rows
+    months_shown = [r[2] for r in rows if r[0] == "month"]
+    assert "2021-12" in months_shown
+    # The active month is highlighted and the other year stays collapsed.
+    assert ("month", " active", "2021-12") in rows
+    assert ("year", "", "2020") in rows
+    assert "2020-09" not in months_shown
+    assert "1969-12" not in months_shown
+
+    # Calendar: one dot per day that has catalog frames, none for empty days.
+    cells = re.findall(r'data-md="(\d{2}-\d{2})"', out["cal"])
+    assert len(cells) == 42
+    dots = re.findall(r'data-md="(\d{2}-\d{2})"[^>]*><span>\d+</span><span class="cal-dot"', out["cal"])
+    assert sorted(set(dots)) == ["12-05", "12-23"]
+
+
+
 def test_mono_font_route_serves_jetbrains_and_404s_when_missing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -151,7 +151,8 @@ body{font-family:system-ui,sans-serif;background:#2e3440;color:#d8dee9;margin:0}
 .cal-cell.out{color:#6e788c}
 .cal-cell.today{background:#81a1c1;color:#000}
 .cal-cell.selected{outline:1px solid #81a1c1}
-.cal-dot{width:4px;height:4px;border-radius:2px;background:#7b8698}
+.cal-dot{width:5px;height:5px;border-radius:50%;background:#88c0d0;box-sizing:border-box}
+.cal-cell.out .cal-dot{background:#5e6b80}
 .cal-cell.today .cal-dot{background:#000}
 #otd-caption{width:100%;color:#7b8698;font-size:11px}
 .sz-panel{display:flex;flex-direction:column;gap:8px;width:100%}
@@ -363,7 +364,6 @@ input{background:#3b4252;color:#d8dee9;border:1px solid #4c566a;border-radius:6p
 <div id="controls">
 <header id="topbar">
 <button id="b-sidebar-toggle" aria-label="collapse shoots sidebar">☰</button>
-<a href="/today" title="On This Day: everything captured on today's month-day across years" style="color:#9ccc9c;font-size:13px">on this day</a>
 <a href="/strip" title="neighbor-day date triangulation strip" style="color:#9ccc9c;font-size:13px">date strip</a>
 <a href="/sessionize" title="split a folder into named sessions" style="color:#9ccc9c;font-size:13px">sessionize</a>
 <nav id="mode-nav" aria-label="workflow mode">
@@ -1338,7 +1338,6 @@ function monthLabel(y,m){return `${y}-${String(m).padStart(2,'0')}`;}
 function renderCatalogTree(){
   const box=document.getElementById('catalog-tree');
   if(!box)return;
-  const active=(document.getElementById('lib-month')?.value||'').trim();
   const byMonth={};
   (CAT_MONTHS||[]).forEach(m=>{
     const key=String(m.month||'').trim();
@@ -1354,14 +1353,25 @@ function renderCatalogTree(){
   const nowD=new Date();
   const curDecade=Math.floor(nowD.getFullYear()/10)*10+'s';
   const curYear=String(nowD.getFullYear());
+  // The active month is the filter, else this calendar month when the catalog
+  // has it, else the newest catalog month that is not in the future. Its
+  // decade and year start open so the tree never loads fully collapsed.
+  let active=(document.getElementById('lib-month')?.value||'').trim();
+  if(!/^\\d{4}-\\d{1,2}$/.test(active)){
+    const nowKey=`${curYear}-${String(nowD.getMonth()+1).padStart(2,'0')}`;
+    const latestPast=keys.find(k=>k<=nowKey);
+    active=byMonth[nowKey]!==undefined?nowKey:(latestPast||keys[0]||'');
+  }
+  const activeYear=active?active.slice(0,4):'';
+  const activeDecade=activeYear?(Math.floor(Number(activeYear)/10)*10)+'s':'';
   let html='';
   Object.keys(decades).sort().reverse().forEach(dec=>{
-    const open=TREE_OPEN[dec]!==undefined?TREE_OPEN[dec]:(dec===curDecade||(active&&active.slice(0,4)&&(Math.floor(Number(active.slice(0,4))/10)*10)+'s'===dec));
+    const open=TREE_OPEN[dec]!==undefined?TREE_OPEN[dec]:(dec===activeDecade||(!activeDecade&&dec===curDecade));
     const decTotal=decades[dec].reduce((n,y)=>n+years[y].reduce((a,k)=>a+byMonth[k],0),0);
     html+=`<button class="tree-row decade" data-decade="${escAttr(dec)}" data-open="${open?'1':'0'}"><span class="chev">${open?'⌄':'›'}</span><span class="tlabel">${escHtml(dec)}</span><span class="tcount">${decTotal.toLocaleString()}</span></button>`;
     if(!open)return;
     decades[dec].forEach(y=>{
-      const yOpen=TREE_OPEN[y]!==undefined?TREE_OPEN[y]:(y===curYear||(active&&active.slice(0,4)===y));
+      const yOpen=TREE_OPEN[y]!==undefined?TREE_OPEN[y]:(y===activeYear||(!activeYear&&y===curYear));
       const yTotal=years[y].reduce((a,k)=>a+byMonth[k],0);
       html+=`<button class="tree-row year" data-year="${escAttr(y)}" data-open="${yOpen?'1':'0'}"><span class="chev">${yOpen?'⌄':'›'}</span><span class="tlabel">${escHtml(y)}</span><span class="tcount">${yTotal.toLocaleString()}</span></button>`;
       if(!yOpen)return;

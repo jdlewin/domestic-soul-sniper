@@ -293,15 +293,19 @@ time, source, size and folder. Non-goal: video thumbs are a placeholder tile.
 The cull page (`/`) now carries the refined Elyx app chrome:
 
 - **Icon rail + library sidebar** — the left rail switches proofs, grading,
-  export, library and On This Day. The sidebar has a catalog search box and a
+  export, library and On This Day; On This Day is one mode tab, not a separate
+  top bar link (GSD-330). The sidebar has a catalog search box and a
   collapsible decade → year → month tree with file counts from
   `GET /api/months`; clicking a month filters the library
   (`/api/library?month=YYYY-MM`). The full-year tree is built in the browser,
-  no extra scan.
+  no extra scan. The tree opens on the active month's branch (the month filter,
+  else this calendar month, else the newest catalog month) with that month
+  highlighted, so it never loads fully collapsed (GSD-330).
 - **Open-shoot tabs** — the top bar lists open sessions (active shoot
   highlighted) with a `+` button that opens card import.
 - **Calendar + On This Day rail** — the right rail shows a month calendar
-  with previous/next/TODAY arrows and a dot on days that have frames. Dots and
+  with previous/next/TODAY arrows and a blue dot (5 px) on days that have
+  frames. Dots and
   the summary line come from one call: `GET /api/day-counts` returns
   `{"days": {"12-22": {"files": 8, "first": 2003, "last": 2025}}, ...}` used
   as resolved dates (`/api/months` logic), no new scan. Clicking a date opens

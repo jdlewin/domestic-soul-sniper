@@ -406,7 +406,9 @@ def test_web_today_view_and_preview(tmp_path: Path) -> None:
         # The cull UI accepts a session click-through and the strip page a day.
         cull = urllib.request.urlopen(f"{base}/").read().decode()
         assert "WANT_SESSION" in cull
-        assert "/today" in cull
+        # On This Day lives in the mode tabs (GSD-330 dropped the duplicate link).
+        assert 'data-mode="onthisday"' in cull
+        assert '<a href="/today"' not in cull
         strip_page = urllib.request.urlopen(f"{base}/strip").read().decode()
         assert "QDAY" in strip_page
 

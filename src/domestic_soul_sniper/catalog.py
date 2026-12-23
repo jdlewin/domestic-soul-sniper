@@ -1404,10 +1404,12 @@ def _cull_folder_source(
         source = str(row["source"] or "").strip()
         if not source or source in seen:
             continue
-        seen.add(source)
         root_text = str(row["root_path"] or "").strip()
         if not root_text:
             continue
+        # Only a usable root claims the source, so an empty root cannot
+        # shadow an older good scan of the same source.
+        seen.add(source)
         try:
             root = Path(root_text).expanduser().resolve()
         except OSError:

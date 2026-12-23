@@ -668,15 +668,32 @@ def _mark_matches(stem: str, marks: set[str]) -> bool:
     return any(stem == m or stem.endswith(m) for m in marks)
 
 
-def _session_stem_for(session: Session, frame: dict) -> str:
+def _session_stems(session: Session) -> dict[str, str]:
+    """Map each frame's source stem to the stem the session knows it by.
+
+    Copied sessions rename raws (``YYYYMMDD_HHMMSS_CAM_DSCF7001``), referenced
+    sessions keep the original stem.  Built once, so seeding stays linear.
+    """
+    out: dict[str, str] = {}
+    for raw in session.list_raws():
+        stem = raw.stem
+        out.setdefault(stem, stem)
+        parts = stem.split("_")
+        if len(parts) > 1:
+            out.setdefault(parts[-1], stem)
+            # A de-duped copy ends with "_2", so the original stem sits one
+            # part further back.
+            if parts[-1].isdigit() and len(parts) > 2:
+                out.setdefault(parts[-2], stem)
+    return out
+
+
+def _session_stem_for(frame: dict, known: dict[str, str]) -> str:
     """Stem the new session knows this frame by: the renamed copy or original."""
     original = Path(str(frame.get("name") or frame.get("relative_path") or "")).stem
     if not original:
         return ""
-    for raw in session.list_raws():
-        if raw.stem == original or raw.stem.endswith("_" + original):
-            return raw.stem
-    return original
+    return known.get(original, original)
 
 
 def seed_session_marks(
@@ -705,6 +722,7 @@ def seed_session_marks(
         counts["unmarked"] = len(frames)
         return counts
     existing = _existing_mark_stems(session)
+    known = _session_stems(session)
     selects, rejects = session.selects_dir(), session.rejects_dir()
     for frame in frames:
         rel = str(frame.get("relative_path") or "")
@@ -712,7 +730,7 @@ def seed_session_marks(
         if state not in ("keep", "reject"):
             counts["unmarked"] += 1
             continue
-        stem = _session_stem_for(session, frame)
+        stem = _session_stem_for(frame, known)
         if not stem:
             counts["unmarked"] += 1
             continue

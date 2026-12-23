@@ -342,3 +342,30 @@ def test_session_cull_ui_shows_seeded_marks(fake_exiftool, tmp_path: Path) -> No
         srv.server_close()
     states = {item["stem"]: item["state"] for item in payload["items"]}
     assert states == {"DSCF7001": "keep", "DSCF7002": "reject", "DSCF7003": ""}
+
+
+def test_session_stem_map_handles_renamed_and_deduped_copies(tmp_path: Path) -> None:
+    """Copied raws are renamed, and a collision copy ends with _2."""
+    from domestic_soul_sniper.session import Session
+
+    session = Session(
+        name="Copies", date="2026-08-13", path=str(tmp_path / "sess"),
+        source_mode="copied",
+    )
+    raw_dir = session.raw_dir()
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    for name in (
+        "20260813_090000_XE3_DSCF7001.RAF",
+        "20260813_090130_XE3_DSCF7002_2.RAF",
+    ):
+        (raw_dir / name).write_bytes(b"x")
+
+    known = sessionize._session_stems(session)
+    assert sessionize._session_stem_for({"name": "DSCF7001.RAF"}, known) == (
+        "20260813_090000_XE3_DSCF7001"
+    )
+    assert sessionize._session_stem_for({"name": "DSCF7002.RAF"}, known) == (
+        "20260813_090130_XE3_DSCF7002_2"
+    )
+    # A frame the session does not hold keeps its own stem.
+    assert sessionize._session_stem_for({"name": "DSCF7099.RAF"}, known) == "DSCF7099"

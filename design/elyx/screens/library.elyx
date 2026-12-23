@@ -1,4 +1,5 @@
 use "fonts/Oswald-Medium.ttf"
+use "fonts/JetBrainsMonoNerdFont-Regular.ttf"
 
 import "tokens/colors.elyx" as tok
 import "components/controls.elyx" as ctl

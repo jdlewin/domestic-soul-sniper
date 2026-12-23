@@ -20,10 +20,18 @@ elyx diagnostics design/elyx
 elyx css design/elyx/sessionize-strip.elyx --ref sessionizeStrip --prefix ds
 elyx render design/elyx/sessionize-strip.elyx --ref sessionizeStrip --no-system-fonts -o out.png
 elyx render design/elyx/sessionize-strip.elyx --no-system-fonts -o board.png
+elyx render design/elyx/screens/library.elyx --no-system-fonts -o library.png
+elyx render design/elyx/screens/cull-proofs.elyx --no-system-fonts -o cull-proofs.png
 ```
 
+Fonts are bundled under `design/elyx/fonts/` and declared with `use` in each
+file that needs them: Oswald Medium (edge-print text) and JetBrainsMono NF
+Regular (timecode text, SIL OFL, `OFL-JetBrainsMono.txt`). The check runs with
+`--no-system-fonts`, so an undeclared family is a diagnostics warning.
+
 The workflow writes `diagnostics.json`, `sessionize-strip.css`,
-`sessionize-strip.rules.json` and two PNGs into `design/elyx/build/` (gitignored)
+`sessionize-strip.rules.json` and the rendered PNGs (strip, strip board, library,
+cull proofs) into `design/elyx/build/` (gitignored)
 and uploads them as the `elyx-sessionize-strip` artifact.
 
 ## From the design to web.py

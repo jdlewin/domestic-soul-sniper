@@ -200,6 +200,13 @@ global.location=global.window.location; global.localStorage=global.window.localS
 global.history=global.window.history; global.navigator={userAgent:'node'};
 global.fetch=()=>new Promise(()=>{});  // the page's first load never resolves
 global.requestAnimationFrame=()=>0;
+// Pin the clock to December 2026 so the calendar test does not depend on today.
+const RealDate=Date, PIN_MS=new RealDate(2026,11,23,12,0,0).getTime();
+class PinnedDate extends RealDate{
+  constructor(...a){ if(a.length===0) super(PIN_MS); else super(...a); }
+  static now(){ return PIN_MS; }
+}
+global.Date=PinnedDate;
 const vm=require('vm'), fs=require('fs');
 vm.runInThisContext(fs.readFileSync(process.argv[2],'utf8'),{filename:'page.js'});
 const cfg=JSON.parse(fs.readFileSync(process.argv[3],'utf8'));
@@ -262,7 +269,6 @@ def test_tree_opens_the_active_month_branch_and_calendar_draws_dots(tmp_path: Pa
     assert len(cells) == 42
     dots = re.findall(r'data-md="(\d{2}-\d{2})"[^>]*><span>\d+</span><span class="cal-dot"', out["cal"])
     assert sorted(set(dots)) == ["12-05", "12-23"]
-
 
 
 def test_mono_font_route_serves_jetbrains_and_404s_when_missing(

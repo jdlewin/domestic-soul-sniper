@@ -288,6 +288,44 @@ The cull page (`/`) gains two modes next to proofs/grading/export:
 Click any card to open a larger preview (1024 px thumb) with filename, capture
 time, source, size and folder. Non-goal: video thumbs are a placeholder tile.
 
+### Library chrome, calendar/sessionize rail and command palette (GSD-329)
+
+The cull page (`/`) now carries the refined Elyx app chrome:
+
+- **Icon rail + library sidebar** — the left rail switches proofs, grading,
+  export, library and On This Day. The sidebar has a catalog search box and a
+  collapsible decade → year → month tree with file counts from
+  `GET /api/months`; clicking a month filters the library
+  (`/api/library?month=YYYY-MM`). The full-year tree is built in the browser,
+  no extra scan.
+- **Open-shoot tabs** — the top bar lists open sessions (active shoot
+  highlighted) with a `+` button that opens card import.
+- **Calendar + On This Day rail** — the right rail shows a month calendar
+  with previous/next/TODAY arrows and a dot on days that have frames. Dots and
+  the summary line come from one call: `GET /api/day-counts` returns
+  `{"days": {"12-22": {"files": 8, "first": 2003, "last": 2025}}, ...}` used
+  as resolved dates (`/api/months` logic), no new scan. Clicking a date opens
+  On This Day for that MM-DD; the summary line reads
+  `On this day — Dec 22 across all years · 8 frames (2003–2025)`.
+- **Sessionize panel** — the rail has a copied/referenced mode switch, split
+  before/after selection and remove-marker buttons, editable range names with
+  per-range counts and time spans, and `confirm — create sessions`. It calls
+  the existing `/api/sessionize` and `/api/job` endpoints. Visible frames
+  spanning one source resolve to their common folder (roots come from
+  `/api/library`); if frames span multiple sources the panel asks you to pick
+  one folder and `/sessionize?path=…` handles that case.
+- **Command palette (`⌘K` / `Ctrl-K`)** — searchable overlay with Sessionize,
+  Recent and Danger Zone groups. Arrow keys navigate, Enter runs, Esc closes;
+  mouse hover/click works too. Actions call the same code as the buttons
+  (Sessionize visible frames, Sessionize folder, Hide in-session toggle,
+  recent shoot jump, Delete rejected with its usual confirmations). The
+  library toolbar has the **hide in-session** checkbox that the palette
+  toggles.
+- **Fonts** — Oswald remains the edge-print font; JetBrainsMono NF is served
+  from `/font/JetBrainsMonoNerdFont-Regular.ttf` for timecode/mono text so the
+  design renders match the web views. All screens share the refined color
+  tokens (`design/elyx/tokens/colors.elyx`).
+
 ### On This Day home view (GSD-302)
 
 `photo web` still serves the On This Day view; since GSD-320 it is a mode of

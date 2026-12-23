@@ -1033,7 +1033,9 @@ photo status <session> --json          # all stages true
 
 - `recipes/rawtherapee/base-neutral-xe3.pp3` — neutral X-E3 base
 - `recipes/rawtherapee/acros.pp3` (+ `acros-ye`, `acros-r`, `acros-g`) — B&W ACROS-like stocks
-- `recipes/rawtherapee/pro-neg-hi.pp3`, `astia.pp3`, `velvia.pp3` — color variant stocks
+- `recipes/rawtherapee/velvia.pp3` — color stock, punchy saturated look
+- `recipes/rawtherapee/pro-neg-hi.pp3` — color stock, muted portrait look
+- `recipes/rawtherapee/astia.pp3` — color stock, soft look
 - `recipes/exports/default.yaml` — print + web 2048
 
 ## Tests

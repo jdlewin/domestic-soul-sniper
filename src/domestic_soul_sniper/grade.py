@@ -23,6 +23,7 @@ KNOWN_STOCKS = (
     "acros-r",
     "acros-g",
     "astia",
+    "velvia",
     "pro-neg-hi",
 )
 

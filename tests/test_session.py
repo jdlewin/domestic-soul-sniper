@@ -99,7 +99,7 @@ def test_stock_recipes_exist():
     from domestic_soul_sniper.paths import recipe_pp3
 
     assert set(KNOWN_STOCKS) == {
-        "acros", "acros-ye", "acros-r", "acros-g", "astia", "pro-neg-hi"
+        "acros", "acros-ye", "acros-r", "acros-g", "astia", "velvia", "pro-neg-hi"
     }
     for stock in KNOWN_STOCKS:
         pp3 = recipe_pp3(stock)
@@ -108,7 +108,18 @@ def test_stock_recipes_exist():
         if stock in ("acros", "acros-ye", "acros-r", "acros-g"):
             assert "Enabled=true" in text
         else:
-            assert "Enabled=false" in text
+            b_w = text.split("[Black & White]", 1)[1].split("[", 1)[0]
+            assert "Enabled=false" in b_w
+            # The colour stocks keep their look in [HSV Equalizer]; it must be on.
+            hsv = text.split("[HSV Equalizer]", 1)[1].split("[", 1)[0]
+            assert "Enabled=true" in hsv
+            assert text.startswith("# ")
+
+
+def test_velvia_recipe_is_registered_in_web_picker():
+    from domestic_soul_sniper.web import PAGE
+
+    assert '<option value="velvia">velvia</option>' in PAGE
 
 
 def test_normalize_time_shift():

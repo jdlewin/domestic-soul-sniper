@@ -165,6 +165,34 @@ def test_export_web_falls_back_to_sips_when_no_magick(
     assert session.counts["export_web_fullres_fallback"] == 0
 
 
+def test_list_raws_missing_raw_folder_returns_empty(tmp_path: Path) -> None:
+    session = Session(name="phone", date="2026-12-22", path=str(tmp_path / "session"))
+    assert not session.raw_dir().exists()
+
+    assert session.list_raws() == []
+
+
+def test_run_preview_phone_only_skips_camera_stack(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    session = Session(name="phone", date="2026-12-22", path=str(tmp_path / "session"))
+    session.ensure_dirs()
+    raw = session.raw_dir() / "20261222_090000_iPhone-15-Pro_IMG_0001.HEIC"
+    raw.write_bytes(b"heic bytes")
+
+    def _no_stack(*args: object, **kwargs: object) -> list[Path]:
+        raise AssertionError("phone-only preview built the camera look stack")
+
+    monkeypatch.setattr(grade, "grade_stack", _no_stack)
+    cfg = _cfg(tmp_path, sips=_fake_sips(tmp_path), exiftool="")
+
+    produced = grade.run_preview(cfg, session, [raw.stem], stock="acros")
+
+    out = session.graded_variant_dir("mono") / f"{raw.stem}.jpg"
+    assert out.is_file()
+    assert produced == [out.name]
+
+
 TINY_PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAFklEQVR4nGP8//8/AzGAiShVI1Ah"
     "AG2zBAf0sX7bAAAAAElFTkSuQmCC"

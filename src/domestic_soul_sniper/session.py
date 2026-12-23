@@ -198,9 +198,12 @@ class Session:
             return sorted(
                 (p for p in paths if p.is_file()), key=lambda p: p.name.lower()
             )
+        raw = self.raw_dir()
+        if not raw.is_dir():
+            return []
         files = sorted(
             p
-            for p in self.raw_dir().iterdir()
+            for p in raw.iterdir()
             if p.is_file() and p.suffix.upper() in {s.upper() for s in RAW_SUFFIXES}
         )
         # de-dupe case

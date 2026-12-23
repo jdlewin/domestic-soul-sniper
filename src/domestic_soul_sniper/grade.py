@@ -224,13 +224,13 @@ def run_preview(
     camera_targets = [p for p in targets if not is_phone_photo(p)]
     phone_targets = [p for p in targets if is_phone_photo(p)]
 
-    pp3_stack = grade_stack(session, stock, variant=variant)
     out_dir = session.graded_variant_dir(variant)
     out_dir.mkdir(parents=True, exist_ok=True)
     dual = session.dual_variant()
     log_name = f"grade-preview-{variant}.log" if dual else "grade-preview.log"
     produced: list[Path] = []
     if camera_targets:
+        pp3_stack = grade_stack(session, stock, variant=variant)
         produced = rt.process(
             inputs=camera_targets,
             output_dir=out_dir,

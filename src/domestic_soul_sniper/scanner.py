@@ -144,7 +144,30 @@ def parse_filename_dt(name: str) -> tuple[str, str] | None:
 
 
 def parse_folder_dt(relative_path: str | Path) -> dict[str, Any]:
-    """Derive folder year/month from path segments like ``2004/2004-01``."""
+    """Derive folder year/month from the directory segments of a file path.
+
+    Two folder shapes carry a month (GSD-336):
+
+    * ``2004/2004-01`` - the month segment repeats the year (local scans).
+    * ``2020/03`` - a bare month number straight after the year segment, as the
+      NAS archive folders are named.
+
+    Anything else (``2017/no-month``, ``1969/0001-12-iron_dragon``, root files
+    under ``tommy``) keeps a NULL month on purpose.
+    """
+    return _parse_folder_parts(Path(relative_path).parts[:-1])
+
+
+def parse_folder_name(folder: str | Path) -> dict[str, Any]:
+    """Derive folder year/month from a folder path alone (no filename to strip).
+
+    Same rules as ``parse_folder_dt``; used by the catalog backfill, which
+    only has the stored ``folder`` column to work from.
+    """
+    return _parse_folder_parts(Path(folder).parts)
+
+
+def _parse_folder_parts(dir_parts: tuple[str, ...]) -> dict[str, Any]:
     result: dict[str, Any] = {
         "folder_year": None,
         "folder_month": None,
@@ -152,7 +175,6 @@ def parse_folder_dt(relative_path: str | Path) -> dict[str, Any]:
         "folder_dt": None,
         "folder_dt_raw": None,
     }
-    dir_parts = Path(relative_path).parts[:-1]
     year: int | None = None
     used: list[str] = []
     start = 0
@@ -167,16 +189,25 @@ def parse_folder_dt(relative_path: str | Path) -> dict[str, Any]:
     result["folder_year"] = year
 
     month: int | None = None
-    for part in dir_parts[start:]:
-        match = _FOLDER_MONTH_RE.fullmatch(part)
-        if match is None or int(match["year"]) != year:
-            continue
-        month = int(match["month"])
-        if not 1 <= month <= 12:
-            month = None
-            continue
-        used.append(part)
-        break
+    # ``2020/03``: the segment right after the year is a bare month number.
+    # Only that position counts, so a later folder called "12" or "06" is not
+    # mistaken for a month.
+    if start < len(dir_parts):
+        bare = dir_parts[start]
+        if bare.isdigit() and len(bare) <= 2 and 1 <= int(bare) <= 12:
+            month = int(bare)
+            used.append(bare)
+    if month is None:
+        for part in dir_parts[start:]:
+            match = _FOLDER_MONTH_RE.fullmatch(part)
+            if match is None or int(match["year"]) != year:
+                continue
+            month = int(match["month"])
+            if not 1 <= month <= 12:
+                month = None
+                continue
+            used.append(part)
+            break
     result["folder_dt_raw"] = "/".join(used)
     if month is not None:
         result["folder_month"] = month

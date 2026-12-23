@@ -37,7 +37,7 @@ from .dates import (
 )
 from .paths import DEFAULT_CATALOG
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 CATALOG_TABLES = ("files", "scan_runs")
 
@@ -300,6 +300,16 @@ ALTER TABLE files ADD COLUMN sharpness_backend TEXT;
 CREATE INDEX idx_files_sharpness ON files (sharpness) WHERE sharpness IS NOT NULL;
 """
 
+#: v6 has no table change: it fills ``folder_year`` / ``folder_month`` /
+#: ``folder_year_month`` for rows whose folder path already says the month but
+#: whose columns were left NULL (GSD-336).  The work is a Python pass
+#: (``_backfill_folder_dates``) because it reuses the scanner's folder-date
+#: rules instead of re-implementing them in SQL.
+_MIGRATION_V6 = """
+-- v6: folder date columns backfilled from the folder path (GSD-336).
+SELECT 1;
+"""
+
 # Target schema version -> SQL script upgrading from the previous version.
 MIGRATIONS: dict[int, str] = {
     1: _MIGRATION_V1,
@@ -307,6 +317,7 @@ MIGRATIONS: dict[int, str] = {
     3: _MIGRATION_V3,
     4: _MIGRATION_V4,
     5: _MIGRATION_V5,
+    6: _MIGRATION_V6,
 }
 
 
@@ -391,6 +402,64 @@ def _table_names(conn: sqlite3.Connection) -> set[str]:
     return {row[0] for row in rows}
 
 
+def _backfill_folder_dates(conn: sqlite3.Connection) -> int:
+    """Fill folder year/month columns from the stored folder path (GSD-336).
+
+    NAS-scanned rows were written with ``folder_year``, ``folder_month`` and
+    ``folder_year_month`` NULL while the ``folder`` column held the right path
+    (``2020/03``), so the library month filter found nothing.  This re-derives
+    the three columns with the scanner's own rules (`parse_folder_name`) for
+    every row that still has no folder month, in one transaction, and returns
+    the number of rows written.
+
+    Safe to run twice: rows already carrying a folder month are not selected,
+    and rows whose folder has no dated month segment (``tommy`` root files,
+    ``1969/0001-12-iron_dragon``) stay NULL.  ``folder_dt`` and ``folder_dt_raw``
+    are left as scanned, so no resolved capture date changes here.
+    """
+    from .scanner import parse_folder_name
+
+    rows = conn.execute(
+        "SELECT id, folder FROM files"
+        " WHERE folder_year_month IS NULL AND folder IS NOT NULL AND folder != ''"
+    ).fetchall()
+    updates: list[tuple[int | None, int | None, str, int]] = []
+    for row in rows:
+        parsed = parse_folder_name(row["folder"])
+        if parsed["folder_year_month"] is None:
+            continue
+        updates.append(
+            (
+                parsed["folder_year"],
+                parsed["folder_month"],
+                parsed["folder_year_month"],
+                int(row["id"]),
+            )
+        )
+    if not updates:
+        return 0
+    if conn.in_transaction:
+        conn.commit()
+    conn.execute("BEGIN")
+    try:
+        conn.executemany(
+            "UPDATE files SET folder_year = ?, folder_month = ?, folder_year_month = ?"
+            " WHERE id = ? AND folder_year_month IS NULL",
+            updates,
+        )
+        conn.execute("COMMIT")
+    except Exception:
+        conn.execute("ROLLBACK")
+        raise
+    return len(updates)
+
+
+#: Schema version -> Python step that runs right after its SQL script.
+MIGRATION_STEPS: dict[int, Any] = {
+    6: _backfill_folder_dates,
+}
+
+
 def init_catalog(path: str | Path | None = None) -> dict[str, Any]:
     """Create or migrate the catalog schema.  Idempotent."""
     db_path = Path(path).expanduser() if path is not None else default_catalog_path()
@@ -414,6 +483,7 @@ def init_catalog(path: str | Path | None = None) -> dict[str, Any]:
 
         created = version == 0 and not existing_tables and SCHEMA_VERSION >= 1
         previous = version
+        folder_dates_filled = 0
 
         if version == 0:
             conn.execute("PRAGMA journal_mode = WAL")
@@ -422,6 +492,9 @@ def init_catalog(path: str | Path | None = None) -> dict[str, Any]:
             if script is None:
                 raise CatalogSchemaError(f"missing migration to schema version {target}")
             conn.executescript(script)
+            step = MIGRATION_STEPS.get(target)
+            if step is not None:
+                folder_dates_filled += int(step(conn) or 0)
             conn.execute(f"PRAGMA user_version = {target}")
             conn.commit()
 
@@ -430,6 +503,7 @@ def init_catalog(path: str | Path | None = None) -> dict[str, Any]:
             "schema_version": SCHEMA_VERSION,
             "created": bool(created),
             "previous_version": previous,
+            "folder_dates_filled": folder_dates_filled,
         }
     finally:
         conn.close()
@@ -1636,6 +1710,10 @@ def catalog_library(
     the header line, and one LIMIT/OFFSET page of frames.  A 12k-file month
     never renders at once.  ``month`` is a folder month (YYYY-MM), ``month_day``
     is a capture day (MM-DD) across years, ``state`` is all/unmarked/keep/reject.
+    The month filter reads ``folder_year_month`` only, so files whose folder
+    names no month (root-level folders like ``tommy``, ``1969/0001-12-iron_dragon``)
+    never match it (GSD-336); reach them by filename search or by capture date
+    (``month_day``) instead.
     ``sort`` is date (default), softest or sharpest; unscored rows sort last
     (GSD-88).  Each frame gets ``looks_soft`` when its sharpness is under
     ``soft_threshold``; the score is only a hint and never changes a mark.

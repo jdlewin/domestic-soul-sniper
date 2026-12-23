@@ -1,0 +1,488 @@
+import "tokens/colors.elyx" as tok
+
+// Command palette (⌘K) prototype: Linear-style grouped fuzzy command
+// list with Obsidian-style preview pane for the selected command,
+// over a dimmed Library board.
+commandPalette = frame {
+  doc: "Command palette prototype (Linear list + Obsidian preview), shown over a dimmed Library strip backdrop. Sample query: “session”.",
+  meta: {code: "new — no web.py yet"},
+  left: 0px,
+  top: 0px,
+  width: 1360px,
+  height: 820px,
+  fill: tok.colors.page-bg,
+  children: [backdrop, dimmer, palette],
+
+  backdrop = frame {
+    left: 0px,
+    top: 0px,
+    width: 1360px,
+    height: 820px,
+    fill: tok.colors.page-bg,
+    children: [bdSidebar, bdTopbar, bdStrip1, bdStrip2],
+
+    bdSidebar = frame {
+      left: 0px,
+      top: 0px,
+      width: 250px,
+      height: 820px,
+      fill: tok.colors.sidebar-bg
+    }
+
+    bdTopbar = frame {
+      left: 250px,
+      top: 0px,
+      width: 1110px,
+      height: 52px,
+      fill: tok.colors.header-bg
+    }
+
+    bdStrip1 = frame {
+      left: 282px,
+      top: 86px,
+      width: 860px,
+      height: 210px,
+      fill: tok.colors.strip-bg,
+      corner-radius: 4px,
+      children: [bdCard1, bdCard2, bdCard3, bdCard4],
+
+      bdCard1 = frame {
+        left: 12px,
+        top: 38px,
+        width: 200px,
+        height: 150px,
+        fill: tok.colors.thumb-bg,
+        corner-radius: 3px
+      }
+
+      bdCard2 = frame {
+        left: 224px,
+        top: 38px,
+        width: 200px,
+        height: 150px,
+        fill: tok.colors.thumb-bg,
+        corner-radius: 3px
+      }
+
+      bdCard3 = frame {
+        left: 436px,
+        top: 38px,
+        width: 200px,
+        height: 150px,
+        fill: tok.colors.thumb-bg,
+        corner-radius: 3px
+      }
+
+      bdCard4 = frame {
+        left: 648px,
+        top: 38px,
+        width: 200px,
+        height: 150px,
+        fill: tok.colors.thumb-bg,
+        corner-radius: 3px
+      }
+    }
+
+    bdStrip2 = frame {
+      left: 282px,
+      top: 340px,
+      width: 860px,
+      height: 210px,
+      fill: tok.colors.strip-bg,
+      corner-radius: 4px,
+      children: [bdCard5, bdCard6, bdCard7, bdCard8],
+
+      bdCard5 = frame {
+        left: 12px,
+        top: 38px,
+        width: 200px,
+        height: 150px,
+        fill: tok.colors.thumb-bg,
+        corner-radius: 3px
+      }
+
+      bdCard6 = frame {
+        left: 224px,
+        top: 38px,
+        width: 200px,
+        height: 150px,
+        fill: tok.colors.thumb-bg,
+        corner-radius: 3px
+      }
+
+      bdCard7 = frame {
+        left: 436px,
+        top: 38px,
+        width: 200px,
+        height: 150px,
+        fill: tok.colors.thumb-bg,
+        corner-radius: 3px
+      }
+
+      bdCard8 = frame {
+        left: 648px,
+        top: 38px,
+        width: 200px,
+        height: 150px,
+        fill: tok.colors.thumb-bg,
+        corner-radius: 3px
+      }
+    }
+  }
+
+  dimmer = frame {
+    left: 0px,
+    top: 0px,
+    width: 1360px,
+    height: 820px,
+    opacity: 0.62,
+    fill: .black
+  }
+
+  palette = frame {
+    left: 320px,
+    top: 96px,
+    width: 720px,
+    layout: {stack: {direction: .column}},
+    fill: tok.colors.panel-bg,
+    border: tok.colors.field-border,
+    corner-radius: 10px,
+    overflow: .clip,
+    children: [searchRow, searchRule, bodyRow, footerRow],
+
+    searchRow = frame {
+      width: 100%,
+      layout: {stack: {align-items: .center, item-gap: 10px}},
+      padding: [13px, 16px],
+      children: [searchGlyph, searchText],
+
+      searchGlyph = text {
+        fill: tok.colors.text-dim,
+        contents: "⌘K",
+        font-size: 12
+      }
+
+      searchText = text {
+        fill: tok.colors.text,
+        contents: "session",
+        font-size: 15
+      }
+    }
+
+    bodyRow = frame {
+      left: 0px,
+      top: 52px,
+      width: 100%,
+      layout: {stack: {align-items: .stretch}},
+      children: [resultsCol, previewCol],
+
+      resultsCol = frame {
+        width: 452px,
+        layout: {stack: {direction: .column, item-gap: 2px}},
+        padding: [10px, 8px],
+        children: [
+          sec1,
+          itemSessVisible,
+          itemSessFolder,
+          itemHide,
+          sec2,
+          itemRecent,
+          sec3,
+          itemDelete
+        ],
+
+        sec1 = frame {
+          width: 100%,
+          layout: {stack: {}},
+          padding: [8px, 10px, 3px],
+          children: sec1Text,
+
+          sec1Text = text {
+            fill: tok.colors.text-faint,
+            contents: "SESSIONIZE",
+            font-size: 10,
+            letter-spacing: 14%
+          }
+        }
+
+        itemSessVisible = frame {
+          width: 100%,
+          layout: {stack: {align-items: .center, item-gap: 10px}},
+          fill: tok.colors.field-bg,
+          corner-radius: 6px,
+          padding: [8px, 10px],
+          children: [glyphSess, labelSess, keysSess],
+
+          glyphSess = text {
+            width: 20px,
+            fill: tok.colors.state-session-text,
+            contents: "✂",
+            font-size: 13,
+            align: .center
+          }
+
+          labelSess = text {
+            width: 346px,
+            fill: tok.colors.text,
+            contents: "Sessionize visible frames…",
+            font-size: 13
+          }
+
+          keysSess = text {
+            fill: tok.colors.text-dim,
+            contents: "⌘S",
+            font-size: 11
+          }
+        }
+
+        itemSessFolder = frame {
+          width: 100%,
+          layout: {stack: {align-items: .center, item-gap: 10px}},
+          corner-radius: 6px,
+          padding: [8px, 10px],
+          children: [glyphFolder, labelFolder, keysFolder],
+
+          glyphFolder = text {
+            width: 20px,
+            fill: tok.colors.text-dim,
+            contents: "↗",
+            font-size: 13,
+            align: .center
+          }
+
+          labelFolder = text {
+            width: 346px,
+            fill: tok.colors.text-secondary,
+            contents: "Sessionize folder…",
+            font-size: 13
+          }
+
+          keysFolder = text {
+            fill: tok.colors.text-dim,
+            contents: "⌘⇧S",
+            font-size: 11
+          }
+        }
+
+        itemHide = frame {
+          width: 100%,
+          layout: {stack: {align-items: .center, item-gap: 10px}},
+          corner-radius: 6px,
+          padding: [8px, 10px],
+          children: [glyphHide, labelHide, stateHide],
+
+          glyphHide = text {
+            width: 20px,
+            fill: tok.colors.text-dim,
+            contents: "▦",
+            font-size: 13,
+            align: .center
+          }
+
+          labelHide = text {
+            width: 346px,
+            fill: tok.colors.text-secondary,
+            contents: "Hide in-session frames",
+            font-size: 13
+          }
+
+          stateHide = text {
+            fill: tok.colors.text-faint,
+            contents: "off",
+            font-size: 11
+          }
+        }
+
+        sec2 = frame {
+          width: 100%,
+          layout: {stack: {}},
+          padding: [10px, 10px, 3px],
+          children: sec2Text,
+
+          sec2Text = text {
+            fill: tok.colors.text-faint,
+            contents: "RECENT",
+            font-size: 10,
+            letter-spacing: 14%
+          }
+        }
+
+        itemRecent = frame {
+          width: 100%,
+          layout: {stack: {align-items: .center, item-gap: 10px}},
+          corner-radius: 6px,
+          padding: [8px, 10px],
+          children: [glyphRecent, labelRecent, keysRecent],
+
+          glyphRecent = text {
+            width: 20px,
+            fill: tok.colors.text-dim,
+            contents: "↺",
+            font-size: 13,
+            align: .center
+          }
+
+          labelRecent = text {
+            width: 346px,
+            fill: tok.colors.text-secondary,
+            contents: "Go to proofs — 2026-12-09-koland-boys",
+            font-size: 13
+          }
+
+          keysRecent = text {
+            fill: tok.colors.text-dim,
+            contents: "⌘1",
+            font-size: 11
+          }
+        }
+
+        sec3 = frame {
+          width: 100%,
+          layout: {stack: {}},
+          padding: [10px, 10px, 3px],
+          children: sec3Text,
+
+          sec3Text = text {
+            fill: tok.colors.text-faint,
+            contents: "DANGER ZONE",
+            font-size: 10,
+            letter-spacing: 14%
+          }
+        }
+
+        itemDelete = frame {
+          width: 100%,
+          layout: {stack: {align-items: .center, item-gap: 10px}},
+          corner-radius: 6px,
+          padding: [8px, 10px],
+          children: [glyphDelete, labelDelete, keysDelete],
+
+          glyphDelete = text {
+            width: 20px,
+            fill: tok.colors.reject-text,
+            contents: "×",
+            font-size: 13,
+            align: .center
+          }
+
+          labelDelete = text {
+            width: 346px,
+            fill: tok.colors.reject-text,
+            contents: "Delete rejected frames…",
+            font-size: 13
+          }
+
+          keysDelete = text {
+            fill: tok.colors.text-dim,
+            contents: "⌘⇧⌫",
+            font-size: 11
+          }
+        }
+      }
+
+      previewCol = frame {
+        width: 268px,
+        layout: {stack: {direction: .column, item-gap: 8px}},
+        fill: tok.colors.header-bg,
+        padding: [14px, 16px],
+        children: [pvTitle, pvDesc, pvKeysLabel, pvChips, pvMeta1, pvMeta2],
+
+        pvTitle = text {
+          fill: tok.colors.text,
+          contents: "Sessionize visible frames",
+          font-size: 14
+        }
+
+        pvDesc = text {
+          width: 100%,
+          fill: tok.colors.text-muted,
+          contents: "Split the frames visible in Library into named shoots. Split points are proposed from capture-time gaps over 90 minutes — rename each range in the sidebar, then confirm.",
+          font-size: 12
+        }
+
+        pvKeysLabel = text {
+          fill: tok.colors.text-dim,
+          contents: "shortcut",
+          font-size: 11,
+          letter-spacing: 12%
+        }
+
+        pvChips = frame {
+          layout: {stack: {item-gap: 6px}},
+          children: [chipCmd, chipS],
+
+          chipCmd = frame {
+            layout: {stack: {align-items: .center}},
+            fill: tok.colors.field-bg,
+            border: tok.colors.field-border,
+            corner-radius: 4px,
+            padding: [3px, 7px],
+            children: chipCmdText,
+
+            chipCmdText = text {
+              fill: tok.colors.text-secondary,
+              contents: "⌘",
+              font-size: 11
+            }
+          }
+
+          chipS = frame {
+            layout: {stack: {align-items: .center}},
+            fill: tok.colors.field-bg,
+            border: tok.colors.field-border,
+            corner-radius: 4px,
+            padding: [3px, 7px],
+            children: chipSText,
+
+            chipSText = text {
+              fill: tok.colors.text-secondary,
+              contents: "S",
+              font-size: 11
+            }
+          }
+        }
+
+        pvMeta1 = text {
+          width: 100%,
+          fill: tok.colors.text-dim,
+          contents: "Library · page 1 · 8 frames visible",
+          font-size: 11
+        }
+
+        pvMeta2 = text {
+          width: 100%,
+          fill: tok.colors.text-dim,
+          contents: "copied — new shoot (copy + verify)",
+          font-size: 11
+        }
+      }
+    }
+
+    footerRow = frame {
+      width: 100%,
+      layout: {stack: {justify-content: .space-between, align-items: .center}},
+      fill: tok.colors.header-bg,
+      padding: [9px, 16px],
+      children: [footHints, footBrand],
+
+      footHints = text {
+        fill: tok.colors.text-dim,
+        contents: "↑↓ navigate · ⏎ run · esc close",
+        font-size: 11
+      }
+
+      footBrand = text {
+        fill: tok.colors.text-faint,
+        contents: "domestic-soul-sniper",
+        font-size: 11
+      }
+    }
+  }
+
+  searchRule = shape {
+    width: 100%,
+    height: 1px,
+    fill: tok.colors.divider,
+    type: .rect
+  }
+}

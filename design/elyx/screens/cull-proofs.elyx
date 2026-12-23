@@ -8,63 +8,24 @@ import "components/controls.elyx" as ctl
 cullProofs = frame {
   doc: "Cull UI proofs mode: session sidebar, proof filmstrip cards with keep/reject marks, cull controls.",
   meta: {code: "src/domestic_soul_sniper/web.py#PAGE"},
-  width: 1360px,
-  layout: {stack: {}},
+  width: 1723px,
+  layout: {stack: {align-items: .stretch}},
   fill: tok.colors.page-bg,
-  children: [sidebar, mainCol],
+  children: [ribbonRail, vDiv1, sidebar, vDiv2, mainCol, vDiv3, rightSidebar],
 
   sidebar = frame {
     width: 250px,
     layout: {stack: {direction: .column, item-gap: 4px}},
     fill: tok.colors.sidebar-bg,
-    padding: 12px,
-    children: [sideSearch, shootList],
+    padding: [6px, 12px, 12px],
+    children: [sideSearch, sideRule, treeGroup],
 
     sideSearch = frame : ctl.textField {
       width: 100%,
+      height: 29px,
 
       fieldText {
-        contents: "search shoots"
-      }
-    }
-
-    shootList = frame {
-      width: 100%,
-      layout: {stack: {direction: .column, item-gap: 4px}},
-      children: [shoot0, shoot1, shoot2, shoot3, shoot4],
-
-      shoot0 = frame : ctl.button {
-        border[0].color: tok.colors.active-border,
-        fill[0].color: tok.colors.active-bg,
-
-        btnLabel {
-          fill[0].color: tok.colors.active-text,
-          contents: "2026-12-09-koland-boys"
-        }
-      }
-
-      shoot1 = frame : ctl.button {
-        btnLabel {
-          contents: "2026-12-06-shoot-1206"
-        }
-      }
-
-      shoot2 = frame : ctl.button {
-        btnLabel {
-          contents: "2026-10-31-676-fuji"
-        }
-      }
-
-      shoot3 = frame : ctl.button {
-        btnLabel {
-          contents: "2026-10-31-color-stock-test"
-        }
-      }
-
-      shoot4 = frame : ctl.button {
-        btnLabel {
-          contents: "2025-11-28-downtown-walk"
-        }
+        contents: "search catalog"
       }
     }
   }
@@ -72,139 +33,20 @@ cullProofs = frame {
   mainCol = frame {
     width: 1110px,
     layout: {stack: {direction: .column}},
-    children: [topbar, panel, content],
+    children: [topbar, content],
 
     topbar = frame {
       width: 100%,
-      layout: {stack: {align-items: .center, item-gap: 12px}},
+      layout: {
+        stack: {
+          justify-content: .space-between,
+          align-items: .center,
+          item-gap: 12px
+        }
+      },
       fill: tok.colors.header-bg,
-      padding: [10px, 16px],
-      children: [titleText, modeNav],
-
-      titleText = text {
-        fill: tok.colors.text,
-        contents: "domestic-soul-sniper",
-        font-size: 15
-      }
-
-      modeNav = frame {
-        layout: {stack: {item-gap: 6px}},
-        children: [tabProofs, tabGrading, tabExport, tabLibrary, tabOtd],
-
-        tabProofs = frame : ctl.modeTab {
-          border[0].color: tok.colors.tab-active-border,
-          fill[0].color: tok.colors.tab-active-bg,
-
-          tabLabel {
-            fill[0].color: tok.colors.tab-active-text
-          }
-        }
-
-        tabGrading = frame : ctl.modeTab {
-          tabLabel {
-            contents: "grading"
-          }
-        }
-
-        tabExport = frame : ctl.modeTab {
-          tabLabel {
-            contents: "export"
-          }
-        }
-
-        tabLibrary = frame : ctl.modeTab {
-          tabLabel {
-            contents: "library"
-          }
-        }
-
-        tabOtd = frame : ctl.modeTab {
-          tabLabel {
-            contents: "on this day"
-          }
-        }
-      }
-    }
-
-    panel = frame {
-      width: 100%,
-      layout: {stack: {align-items: .center, item-gap: 12px}},
-      fill: tok.colors.panel-bg,
-      padding: [12px, 16px],
-      children: [
-        filter1,
-        filter2,
-        filter3,
-        sizeLabel,
-        sizeField,
-        btnCull,
-        btnClearFlags,
-        btnDeleteRejected,
-        selHint
-      ],
-
-      filter1 = frame : ctl.button {
-        border[0].color: tok.colors.active-border,
-        fill[0].color: tok.colors.active-bg,
-
-        btnLabel {
-          fill[0].color: tok.colors.active-text,
-          contents: "everything"
-        }
-      }
-
-      filter2 = frame : ctl.button {
-        btnLabel {
-          contents: "picks only"
-        }
-      }
-
-      filter3 = frame : ctl.button {
-        btnLabel {
-          contents: "unflagged only"
-        }
-      }
-
-      sizeLabel = text {
-        fill: tok.colors.text-secondary,
-        contents: "frame size",
-        font-size: 12
-      }
-
-      sizeField = frame : ctl.textField {
-        width: 90px,
-
-        fieldText {
-          contents: "240 px"
-        }
-      }
-
-      btnCull = frame : ctl.button {
-        btnLabel {
-          contents: "cull"
-        }
-      }
-
-      btnClearFlags = frame : ctl.button {
-        btnLabel {
-          contents: "clear flags"
-        }
-      }
-
-      btnDeleteRejected = frame : ctl.button {
-        fill[0].color: tok.colors.reject-bg,
-
-        btnLabel {
-          fill[0].color: tok.colors.reject-text,
-          contents: "delete rejected…"
-        }
-      }
-
-      selHint = text {
-        fill: tok.colors.text-dim,
-        contents: "[ ] or Shift-click selects; no selection means all non-rejected",
-        font-size: 11
-      }
+      padding: [4px, 16px],
+      children: [btnToggleLeft, tabBar, btnToggleRight]
     }
 
     content = frame {
@@ -217,7 +59,7 @@ cullProofs = frame {
 
   strip1 = frame {
     doc: "Filmstrip row, contact-sheet pattern (from library): top edge spans the row (shoot datestamp + stock), frames row, bottom edge cells align per frame (number + timestamp + forward arrow).",
-    width: 860px,
+    width: 1076px,
     layout: {stack: {direction: .column, item-gap: 8px}},
     fill: tok.colors.strip-bg,
     corner-radius: 4px,
@@ -225,6 +67,8 @@ cullProofs = frame {
     children: [topEdge1, framesRow1, bottomEdge1],
 
     topEdge1 = frame : ctl.filmTopEdge {
+      width: 1052px,
+
       edgePrint {
         contents: "2026-12-09 · ACROS · SAFETY FILM · 2026-12-09 · ACROS · SAFETY FILM"
       }
@@ -236,7 +80,7 @@ cullProofs = frame {
       children: [card1, card2, card3, card4],
 
       card1 = frame {
-        width: 200px,
+        width: 254px,
         layout: {stack: {direction: .column}},
         fill: tok.colors.card-bg,
         border: tok.colors.keep-border,
@@ -264,7 +108,7 @@ cullProofs = frame {
       }
 
       card2 = frame {
-        width: 200px,
+        width: 254px,
         layout: {stack: {direction: .column}},
         fill: tok.colors.card-bg,
         border: tok.colors.border,
@@ -286,7 +130,7 @@ cullProofs = frame {
       }
 
       card3 = frame {
-        width: 200px,
+        width: 254px,
         layout: {stack: {direction: .column}},
         fill: tok.colors.card-bg,
         border: tok.colors.border,
@@ -314,7 +158,7 @@ cullProofs = frame {
       }
 
       card4 = frame {
-        width: 200px,
+        width: 254px,
         opacity: 0.55,
         layout: {stack: {direction: .column}},
         fill: tok.colors.card-bg,
@@ -349,9 +193,7 @@ cullProofs = frame {
       children: [cell1, cell2, cell3, cell4],
 
       cell1 = frame : ctl.filmBottomCell {
-        edgeNo {
-          contents: "001"
-        }
+        width: 254px,
 
         edgeTime {
           contents: "17:20:00-05:00"
@@ -359,39 +201,45 @@ cullProofs = frame {
       }
 
       cell2 = frame : ctl.filmBottomCell {
-        edgeNo {
-          contents: "002"
-        }
+        width: 254px,
 
         edgeTime {
           contents: "17:26:00-05:00"
         }
+
+        edgeNo {
+          contents: "002"
+        }
       }
 
       cell3 = frame : ctl.filmBottomCell {
-        edgeNo {
-          contents: "003"
-        }
+        width: 254px,
 
         edgeTime {
           contents: "17:33:00-05:00"
         }
+
+        edgeNo {
+          contents: "003"
+        }
       }
 
       cell4 = frame : ctl.filmBottomCell {
-        edgeNo {
-          contents: "004"
-        }
+        width: 254px,
 
         edgeTime {
           contents: "17:44:00-05:00"
+        }
+
+        edgeNo {
+          contents: "004"
         }
       }
     }
   }
 
   strip2 = frame {
-    width: 860px,
+    width: 1076px,
     layout: {stack: {direction: .column, item-gap: 8px}},
     fill: tok.colors.strip-bg,
     corner-radius: 4px,
@@ -399,6 +247,8 @@ cullProofs = frame {
     children: [topEdge2, framesRow2, bottomEdge2],
 
     topEdge2 = frame : ctl.filmTopEdge {
+      width: 1052px,
+
       edgeRoll {
         contents: "R02"
       }
@@ -414,7 +264,7 @@ cullProofs = frame {
       children: [card5, card6, card7, card8],
 
       card5 = frame {
-        width: 200px,
+        width: 254px,
         layout: {stack: {direction: .column}},
         fill: tok.colors.card-bg,
         border: tok.colors.border,
@@ -436,7 +286,7 @@ cullProofs = frame {
       }
 
       card6 = frame {
-        width: 200px,
+        width: 254px,
         layout: {stack: {direction: .column}},
         fill: tok.colors.card-bg,
         border: tok.colors.keep-border,
@@ -464,7 +314,7 @@ cullProofs = frame {
       }
 
       card7 = frame {
-        width: 200px,
+        width: 254px,
         layout: {stack: {direction: .column}},
         fill: tok.colors.card-bg,
         border: tok.colors.border,
@@ -486,7 +336,7 @@ cullProofs = frame {
       }
 
       card8 = frame {
-        width: 200px,
+        width: 254px,
         layout: {stack: {direction: .column}},
         fill: tok.colors.card-bg,
         border: tok.colors.border,
@@ -514,43 +364,133 @@ cullProofs = frame {
       children: [cell5, cell6, cell7, cell8],
 
       cell5 = frame : ctl.filmBottomCell {
-        edgeNo {
-          contents: "005"
-        }
+        width: 254px,
 
         edgeTime {
           contents: "18:02:00-05:00"
         }
+
+        edgeNo {
+          contents: "005"
+        }
       }
 
       cell6 = frame : ctl.filmBottomCell {
-        edgeNo {
-          contents: "006"
-        }
+        width: 254px,
 
         edgeTime {
           contents: "18:09:00-05:00"
         }
+
+        edgeNo {
+          contents: "006"
+        }
       }
 
       cell7 = frame : ctl.filmBottomCell {
-        edgeNo {
-          contents: "007"
-        }
+        width: 254px,
 
         edgeTime {
           contents: "18:21:00-05:00"
         }
+
+        edgeNo {
+          contents: "007"
+        }
       }
 
       cell8 = frame : ctl.filmBottomCell {
-        edgeNo {
-          contents: "008"
-        }
+        width: 254px,
 
         edgeTime {
           contents: "18:24:00-05:00"
         }
+
+        edgeNo {
+          contents: "008"
+        }
+      }
+    }
+  }
+
+  ribbonRail = frame : ctl.ribbonRail {
+    railProofs {
+      fill[0].color: tok.colors.field-bg,
+
+      railProofsIcon {
+        fill[0].color: tok.colors.active-text
+      }
+    }
+  }
+
+  vDiv1 = frame {
+    width: 1px,
+    fill: tok.colors.border-strong
+  }
+
+  vDiv2 = frame {
+    width: 1px,
+    fill: tok.colors.border-strong
+  }
+
+  vDiv3 = frame {
+    width: 1px,
+    fill: tok.colors.border-strong
+  }
+
+  rightSidebar = frame {
+    width: 300px,
+    layout: {stack: {direction: .column, item-gap: 8px}},
+    fill: tok.colors.sidebar-bg,
+    padding: 12px,
+    children: [paneIcons, calCard, otdCaption, divider0, cullPane],
+
+    calCard = frame : ctl.calendarCard {}
+
+    otdCaption = text {
+      width: 100%,
+      fill: tok.colors.text-dim,
+      contents: "On this day — Dec 22 across all years · 8 frames (2003–2025)",
+      font-size: 11
+    }
+
+    divider0 = shape {
+      width: 100%,
+      height: 1px,
+      fill: tok.colors.border-strong,
+      type: .rect
+    }
+  }
+
+  sideRule = shape {
+    width: 100%,
+    height: 1px,
+    fill: tok.colors.border-strong,
+    type: .rect
+  }
+
+  treeGroup = frame : ctl.decadeTree {
+    width: 100%
+  }
+
+  btnToggleLeft = frame : ctl.panelToggleLeft {}
+
+  btnToggleRight = frame : ctl.panelToggleRight {}
+
+  tabBar = frame : ctl.shootTabBar {
+    width: 986px
+  }
+
+  cullPane = frame : ctl.cullPanel {
+    width: 100%
+  }
+
+  paneIcons = frame : ctl.paneIconBar {
+    paneCull {
+      fill[0].color: tok.colors.field-bg,
+
+      paneCullIcon {
+        fill[0].color: tok.colors.active-text
       }
     }
   }

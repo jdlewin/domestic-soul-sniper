@@ -120,16 +120,12 @@ export filmTopEdge = frame {
   }
 
   edgePrint = text {
-    left: 0px,
-    top: 0px,
-    width: 450px,
-    height: 16px,
     fill: tok.colors.text-secondary,
     contents: "2026-01-01 · SAFETY FILM · 2026-01-01 · SAFETY FILM",
     font-size: 11,
     font-family: "Oswald",
     font-style: "Medium",
-    letter-spacing: 46%,
+    letter-spacing: 26%,
     align: .center
   }
 }
@@ -165,5 +161,1982 @@ export filmBottomCell = frame {
     font-size: 11,
     letter-spacing: 10%,
     align: .right
+  }
+}
+
+export toggleSwitch = frame {
+  left: 0px,
+  top: 560px,
+  width: 38px,
+  height: 22px,
+  fill: tok.colors.field-bg,
+  border: tok.colors.field-border,
+  corner-radius: 11px,
+  children: knob,
+
+  knob = frame {
+    left: 3px,
+    top: 3px,
+    width: 16px,
+    height: 16px,
+    fill: tok.colors.text-dim,
+    corner-radius: 8px
+  }
+}
+
+export panelToggleLeft = frame {
+  left: 0px,
+  top: 600px,
+  layout: {stack: {align-items: .center}},
+  fill: tok.colors.field-bg,
+  border: tok.colors.field-border,
+  corner-radius: 5px,
+  padding: [6px, 8px],
+  children: iconL,
+
+  iconL = frame {
+    width: 18px,
+    height: 12px,
+    border: tok.colors.text-dim,
+    corner-radius: 2px,
+    overflow: .clip,
+    children: iconLSide,
+
+    iconLSide = shape {
+      left: 0px,
+      top: 0px,
+      width: 6px,
+      height: 12px,
+      fill: tok.colors.text-dim,
+      type: .rect
+    }
+  }
+}
+
+export panelToggleRight = frame {
+  left: 0px,
+  top: 640px,
+  layout: {stack: {align-items: .center}},
+  fill: tok.colors.field-bg,
+  border: tok.colors.field-border,
+  corner-radius: 5px,
+  padding: [6px, 8px],
+  children: iconR,
+
+  iconR = frame {
+    width: 18px,
+    height: 12px,
+    border: tok.colors.text-dim,
+    corner-radius: 2px,
+    overflow: .clip,
+    children: iconRSide,
+
+    iconRSide = shape {
+      left: 12px,
+      top: 0px,
+      width: 6px,
+      height: 12px,
+      fill: tok.colors.text-dim,
+      type: .rect
+    }
+  }
+}
+
+export ribbonRail = frame {
+  left: 0px,
+  top: 680px,
+  width: 60px,
+  layout: {stack: {direction: .column, align-items: .center, item-gap: 4px}},
+  fill: tok.colors.strip-bg,
+  padding: [10px, 4px],
+  children: [railProofs, railGrading, railExport, railLibrary, railOtd],
+
+  railProofs = frame {
+    width: 52px,
+    layout: {stack: {direction: .column, align-items: .center, item-gap: 3px}},
+    corner-radius: 6px,
+    padding: [11px, 2px],
+    children: railProofsIcon,
+
+    railProofsIcon = text {
+      fill: tok.colors.text-dim,
+      contents: "▦",
+      font-size: 18
+    }
+  }
+
+  railGrading = frame {
+    width: 52px,
+    layout: {stack: {direction: .column, align-items: .center, item-gap: 3px}},
+    corner-radius: 6px,
+    padding: [11px, 2px],
+    children: railGradingIcon,
+
+    railGradingIcon = text {
+      fill: tok.colors.text-dim,
+      contents: "◐",
+      font-size: 18
+    }
+  }
+
+  railExport = frame {
+    width: 52px,
+    layout: {stack: {direction: .column, align-items: .center, item-gap: 3px}},
+    corner-radius: 6px,
+    padding: [11px, 2px],
+    children: railExportIcon,
+
+    railExportIcon = text {
+      fill: tok.colors.text-dim,
+      contents: "⇪",
+      font-size: 18
+    }
+  }
+
+  railLibrary = frame {
+    width: 52px,
+    layout: {stack: {direction: .column, align-items: .center, item-gap: 3px}},
+    corner-radius: 6px,
+    padding: [11px, 2px],
+    children: railLibraryIcon,
+
+    railLibraryIcon = text {
+      fill: tok.colors.text-dim,
+      contents: "☰",
+      font-size: 18
+    }
+  }
+
+  railOtd = frame {
+    width: 52px,
+    layout: {stack: {direction: .column, align-items: .center, item-gap: 3px}},
+    corner-radius: 6px,
+    padding: [11px, 2px],
+    children: railOtdIcon,
+
+    railOtdIcon = text {
+      fill: tok.colors.text-dim,
+      contents: "◷",
+      font-size: 18
+    }
+  }
+}
+
+export shootTabBar = frame {
+  left: 0px,
+  top: 1660px,
+  width: 1110px,
+  layout: {stack: {direction: .column}},
+  fill: tok.colors.background-secondary,
+  children: [tabsRow, tabRule],
+
+  tabsRow = frame {
+    width: 100%,
+    layout: {stack: {align-items: .end, item-gap: 2px}},
+    padding: [6px, 12px, 0px],
+    children: [tabActive, tab2, tab3, tabPlus],
+
+    tabActive = frame {
+      layout: {stack: {align-items: .center, item-gap: 8px}},
+      fill: tok.colors.field-bg,
+      corner-radius: [6px, 6px, 0px, 0px],
+      padding: [7px, 10px],
+      children: [tabActiveLabel, tabActiveClose],
+
+      tabActiveLabel = text {
+        fill: tok.colors.text,
+        contents: "2026-12-09-koland-boys",
+        font-size: 12
+      }
+
+      tabActiveClose = text {
+        fill: tok.colors.text-dim,
+        contents: "×",
+        font-size: 12
+      }
+    }
+
+    tab2 = frame {
+      layout: {stack: {align-items: .center}},
+      padding: [7px, 10px],
+      children: tab2Label,
+
+      tab2Label = text {
+        fill: tok.colors.text-dim,
+        contents: "2026-12-06-shoot-1206",
+        font-size: 12
+      }
+    }
+
+    tab3 = frame {
+      layout: {stack: {align-items: .center}},
+      padding: [7px, 10px],
+      children: tab3Label,
+
+      tab3Label = text {
+        fill: tok.colors.text-dim,
+        contents: "2026-10-31-676-fuji",
+        font-size: 12
+      }
+    }
+
+    tabPlus = frame {
+      layout: {stack: {align-items: .center}},
+      padding: [5px, 8px],
+      children: tabPlusText,
+
+      tabPlusText = text {
+        fill: tok.colors.text-dim,
+        contents: "+",
+        font-size: 14
+      }
+    }
+  }
+
+  tabRule = shape {
+    width: 100%,
+    height: 1px,
+    fill: tok.colors.border-strong,
+    type: .rect
+  }
+}
+
+export decadeTree = frame {
+  left: 0px,
+  top: 960px,
+  width: 226px,
+  layout: {stack: {direction: .column, item-gap: 2px}},
+  children: [
+    dec2020s,
+    y2026,
+    m202612,
+    m202611,
+    y2025,
+    y2024,
+    y2023,
+    y2022,
+    y2021,
+    m202110,
+    m202109,
+    dec2010s,
+    dec2000s,
+    dec1990s,
+    dec1980s,
+    dec1960s
+  ],
+
+  dec2020s = frame {
+    width: 100%,
+    layout: {stack: {align-items: .center, item-gap: 6px}},
+    corner-radius: 5px,
+    padding: [4px, 6px],
+    children: [dec2020sChev, dec2020sLabel],
+
+    dec2020sChev = text {
+      width: 14px,
+      fill: tok.colors.text-dim,
+      contents: "⌄",
+      font-size: 14,
+      align: .center
+    }
+
+    dec2020sLabel = text {
+      width: 120px,
+      fill: tok.colors.text-secondary,
+      contents: "2020s",
+      font-size: 12
+    }
+  }
+
+  y2026 = frame {
+    width: 100%,
+    layout: {stack: {align-items: .center, item-gap: 6px}},
+    corner-radius: 5px,
+    padding: [4px, 6px, 4px, 18px],
+    children: [y2026Chev, y2026Label, y2026Count],
+
+    y2026Chev = text {
+      width: 14px,
+      fill: tok.colors.text-dim,
+      contents: "⌄",
+      font-size: 14,
+      align: .center
+    }
+
+    y2026Label = text {
+      width: 120px,
+      fill: tok.colors.text-secondary,
+      contents: "2026",
+      font-size: 12
+    }
+
+    y2026Count = text {
+      fill: tok.colors.text-faint,
+      contents: "2,190",
+      font-size: 10
+    }
+  }
+
+  m202612 = frame {
+    width: 100%,
+    layout: {stack: {align-items: .center, item-gap: 6px}},
+    fill: tok.colors.field-bg,
+    corner-radius: 5px,
+    padding: [4px, 6px, 4px, 34px],
+    children: [m202612Label, m202612Count],
+
+    m202612Label = text {
+      width: 120px,
+      fill: tok.colors.text,
+      contents: "2026-12",
+      font-size: 12
+    }
+
+    m202612Count = text {
+      fill: tok.colors.text-faint,
+      contents: "1,204",
+      font-size: 10
+    }
+  }
+
+  m202611 = frame {
+    width: 100%,
+    layout: {stack: {align-items: .center, item-gap: 6px}},
+    corner-radius: 5px,
+    padding: [4px, 6px, 4px, 34px],
+    children: [m202611Label, m202611Count],
+
+    m202611Label = text {
+      width: 120px,
+      fill: tok.colors.text-secondary,
+      contents: "2026-11",
+      font-size: 12
+    }
+
+    m202611Count = text {
+      fill: tok.colors.text-faint,
+      contents: "986",
+      font-size: 10
+    }
+  }
+
+  y2025 = frame {
+    width: 100%,
+    layout: {stack: {align-items: .center, item-gap: 6px}},
+    corner-radius: 5px,
+    padding: [4px, 6px, 4px, 18px],
+    children: [y2025Chev, y2025Label, y2025Count],
+
+    y2025Chev = text {
+      width: 14px,
+      fill: tok.colors.text-dim,
+      contents: "›",
+      font-size: 14,
+      align: .center
+    }
+
+    y2025Label = text {
+      width: 120px,
+      fill: tok.colors.text-secondary,
+      contents: "2025",
+      font-size: 12
+    }
+
+    y2025Count = text {
+      fill: tok.colors.text-faint,
+      contents: "3,412",
+      font-size: 10
+    }
+  }
+
+  y2024 = frame {
+    width: 100%,
+    layout: {stack: {align-items: .center, item-gap: 6px}},
+    corner-radius: 5px,
+    padding: [4px, 6px, 4px, 18px],
+    children: [y2024Chev, y2024Label, y2024Count],
+
+    y2024Chev = text {
+      width: 14px,
+      fill: tok.colors.text-dim,
+      contents: "›",
+      font-size: 14,
+      align: .center
+    }
+
+    y2024Label = text {
+      width: 120px,
+      fill: tok.colors.text-secondary,
+      contents: "2024",
+      font-size: 12
+    }
+
+    y2024Count = text {
+      fill: tok.colors.text-faint,
+      contents: "2,890",
+      font-size: 10
+    }
+  }
+
+  y2023 = frame {
+    width: 100%,
+    layout: {stack: {align-items: .center, item-gap: 6px}},
+    corner-radius: 5px,
+    padding: [4px, 6px, 4px, 18px],
+    children: [y2023Chev, y2023Label, y2023Count],
+
+    y2023Chev = text {
+      width: 14px,
+      fill: tok.colors.text-dim,
+      contents: "›",
+      font-size: 14,
+      align: .center
+    }
+
+    y2023Label = text {
+      width: 120px,
+      fill: tok.colors.text-secondary,
+      contents: "2023",
+      font-size: 12
+    }
+
+    y2023Count = text {
+      fill: tok.colors.text-faint,
+      contents: "1,764",
+      font-size: 10
+    }
+  }
+
+  y2022 = frame {
+    width: 100%,
+    layout: {stack: {align-items: .center, item-gap: 6px}},
+    corner-radius: 5px,
+    padding: [4px, 6px, 4px, 18px],
+    children: [y2022Chev, y2022Label, y2022Count],
+
+    y2022Chev = text {
+      width: 14px,
+      fill: tok.colors.text-dim,
+      contents: "›",
+      font-size: 14,
+      align: .center
+    }
+
+    y2022Label = text {
+      width: 120px,
+      fill: tok.colors.text-secondary,
+      contents: "2022",
+      font-size: 12
+    }
+
+    y2022Count = text {
+      fill: tok.colors.text-faint,
+      contents: "1,864",
+      font-size: 10
+    }
+  }
+
+  y2021 = frame {
+    width: 100%,
+    layout: {stack: {align-items: .center, item-gap: 6px}},
+    corner-radius: 5px,
+    padding: [4px, 6px, 4px, 18px],
+    children: [y2021Chev, y2021Label, y2021Count],
+
+    y2021Chev = text {
+      width: 14px,
+      fill: tok.colors.text-dim,
+      contents: "⌄",
+      font-size: 14,
+      align: .center
+    }
+
+    y2021Label = text {
+      width: 120px,
+      fill: tok.colors.text-secondary,
+      contents: "2021",
+      font-size: 12
+    }
+
+    y2021Count = text {
+      fill: tok.colors.text-faint,
+      contents: "3,728",
+      font-size: 10
+    }
+  }
+
+  m202110 = frame {
+    width: 100%,
+    layout: {stack: {align-items: .center, item-gap: 6px}},
+    corner-radius: 5px,
+    padding: [4px, 6px, 4px, 34px],
+    children: [m202110Label, m202110Count],
+
+    m202110Label = text {
+      width: 120px,
+      fill: tok.colors.text-secondary,
+      contents: "2021-10",
+      font-size: 12
+    }
+
+    m202110Count = text {
+      fill: tok.colors.text-faint,
+      contents: "964",
+      font-size: 10
+    }
+  }
+
+  m202109 = frame {
+    width: 100%,
+    layout: {stack: {align-items: .center, item-gap: 6px}},
+    corner-radius: 5px,
+    padding: [4px, 6px, 4px, 34px],
+    children: [m202109Label, m202109Count],
+
+    m202109Label = text {
+      width: 120px,
+      fill: tok.colors.text-secondary,
+      contents: "2021-09",
+      font-size: 12
+    }
+
+    m202109Count = text {
+      fill: tok.colors.text-faint,
+      contents: "126",
+      font-size: 10
+    }
+  }
+
+  dec2010s = frame {
+    width: 100%,
+    layout: {stack: {align-items: .center, item-gap: 6px}},
+    corner-radius: 5px,
+    padding: [4px, 6px],
+    children: [dec2010sChev, dec2010sLabel],
+
+    dec2010sChev = text {
+      width: 14px,
+      fill: tok.colors.text-dim,
+      contents: "›",
+      font-size: 14,
+      align: .center
+    }
+
+    dec2010sLabel = text {
+      width: 120px,
+      fill: tok.colors.text-secondary,
+      contents: "2010s",
+      font-size: 12
+    }
+  }
+
+  dec2000s = frame {
+    width: 100%,
+    layout: {stack: {align-items: .center, item-gap: 6px}},
+    corner-radius: 5px,
+    padding: [4px, 6px],
+    children: [dec2000sChev, dec2000sLabel],
+
+    dec2000sChev = text {
+      width: 14px,
+      fill: tok.colors.text-dim,
+      contents: "›",
+      font-size: 14,
+      align: .center
+    }
+
+    dec2000sLabel = text {
+      width: 120px,
+      fill: tok.colors.text-secondary,
+      contents: "2000s",
+      font-size: 12
+    }
+  }
+
+  dec1990s = frame {
+    width: 100%,
+    layout: {stack: {align-items: .center, item-gap: 6px}},
+    corner-radius: 5px,
+    padding: [4px, 6px],
+    children: [dec1990sChev, dec1990sLabel],
+
+    dec1990sChev = text {
+      width: 14px,
+      fill: tok.colors.text-dim,
+      contents: "›",
+      font-size: 14,
+      align: .center
+    }
+
+    dec1990sLabel = text {
+      width: 120px,
+      fill: tok.colors.text-secondary,
+      contents: "1990s",
+      font-size: 12
+    }
+  }
+
+  dec1980s = frame {
+    width: 100%,
+    layout: {stack: {align-items: .center, item-gap: 6px}},
+    corner-radius: 5px,
+    padding: [4px, 6px],
+    children: [dec1980sChev, dec1980sLabel],
+
+    dec1980sChev = text {
+      width: 14px,
+      fill: tok.colors.text-dim,
+      contents: "›",
+      font-size: 14,
+      align: .center
+    }
+
+    dec1980sLabel = text {
+      width: 120px,
+      fill: tok.colors.text-secondary,
+      contents: "1980s",
+      font-size: 12
+    }
+  }
+
+  dec1960s = frame {
+    width: 100%,
+    layout: {stack: {align-items: .center, item-gap: 6px}},
+    corner-radius: 5px,
+    padding: [4px, 6px],
+    children: [dec1960sChev, dec1960sLabel],
+
+    dec1960sChev = text {
+      width: 14px,
+      fill: tok.colors.text-dim,
+      contents: "›",
+      font-size: 14,
+      align: .center
+    }
+
+    dec1960sLabel = text {
+      width: 120px,
+      fill: tok.colors.text-secondary,
+      contents: "1960s",
+      font-size: 12
+    }
+  }
+}
+
+export calendarCard = frame {
+  left: 0px,
+  top: 1400px,
+  width: 276px,
+  layout: {stack: {direction: .column, item-gap: 6px}},
+  fill: tok.colors.background-tertiary,
+  border: tok.colors.border,
+  corner-radius: 8px,
+  padding: [10px, 12px],
+  children: [calHead, calWeekdays, wk1, wk2, wk3, wk4, wk5, wk6],
+
+  calHead = frame {
+    width: 100%,
+    layout: {stack: {justify-content: .space-between, align-items: .center}},
+    children: [calTitle, calNav],
+
+    calTitle = frame {
+      layout: {stack: {align-items: .center, item-gap: 6px}},
+      children: [calMonthText, calYearText],
+
+      calMonthText = text {
+        fill: tok.colors.text,
+        contents: "Dec",
+        font-size: 15
+      }
+
+      calYearText = text {
+        fill: tok.colors.state-session-text,
+        contents: "2026",
+        font-size: 15
+      }
+    }
+
+    calNav = frame {
+      layout: {stack: {align-items: .center, item-gap: 8px}},
+      children: [calPrev, calToday, calNext],
+
+      calPrev = text {
+        fill: tok.colors.text-dim,
+        contents: "‹",
+        font-size: 14
+      }
+
+      calToday = text {
+        fill: tok.colors.text-dim,
+        contents: "TODAY",
+        font-size: 10,
+        letter-spacing: 12%
+      }
+
+      calNext = text {
+        fill: tok.colors.text-dim,
+        contents: "›",
+        font-size: 14
+      }
+    }
+  }
+
+  calWeekdays = frame {
+    width: 100%,
+    layout: {stack: {}},
+    children: [wdMon, wdTue, wdWed, wdThu, wdFri, wdSat, wdSun],
+
+    wdMon = text {
+      width: 36px,
+      fill: tok.colors.text-faint,
+      contents: "MON",
+      font-size: 9,
+      letter-spacing: 8%,
+      align: .center
+    }
+
+    wdTue = text {
+      width: 36px,
+      fill: tok.colors.text-faint,
+      contents: "TUE",
+      font-size: 9,
+      letter-spacing: 8%,
+      align: .center
+    }
+
+    wdWed = text {
+      width: 36px,
+      fill: tok.colors.text-faint,
+      contents: "WED",
+      font-size: 9,
+      letter-spacing: 8%,
+      align: .center
+    }
+
+    wdThu = text {
+      width: 36px,
+      fill: tok.colors.text-faint,
+      contents: "THU",
+      font-size: 9,
+      letter-spacing: 8%,
+      align: .center
+    }
+
+    wdFri = text {
+      width: 36px,
+      fill: tok.colors.text-faint,
+      contents: "FRI",
+      font-size: 9,
+      letter-spacing: 8%,
+      align: .center
+    }
+
+    wdSat = text {
+      width: 36px,
+      fill: tok.colors.text-faint,
+      contents: "SAT",
+      font-size: 9,
+      letter-spacing: 8%,
+      align: .center
+    }
+
+    wdSun = text {
+      width: 36px,
+      fill: tok.colors.text-faint,
+      contents: "SUN",
+      font-size: 9,
+      letter-spacing: 8%,
+      align: .center
+    }
+  }
+
+  wk1 = frame {
+    width: 100%,
+    layout: {stack: {}},
+    children: [cW1C1, cW1C2, cW1C3, cW1C4, cW1C5, cW1C6, cW1C7],
+
+    cW1C1 = frame {
+      width: 36px,
+      layout: {stack: {direction: .column, align-items: .center, item-gap: 1px}},
+      corner-radius: 4px,
+      padding: [4px, 0px],
+      children: tW1C1,
+
+      tW1C1 = text {
+        fill: tok.colors.text-faint,
+        contents: "30",
+        font-size: 11
+      }
+    }
+
+    cW1C2 = frame {
+      width: 36px,
+      layout: {stack: {direction: .column, align-items: .center, item-gap: 1px}},
+      corner-radius: 4px,
+      padding: [4px, 0px],
+      children: [tW1C2, dW1C2],
+
+      tW1C2 = text {
+        fill: tok.colors.text-secondary,
+        contents: "1",
+        font-size: 11
+      }
+
+      dW1C2 = shape {
+        width: 4px,
+        height: 4px,
+        fill: tok.colors.text-dim,
+        type: .rect,
+        corner-radius: 2px
+      }
+    }
+
+    cW1C3 = frame {
+      width: 36px,
+      layout: {stack: {direction: .column, align-items: .center, item-gap: 1px}},
+      corner-radius: 4px,
+      padding: [4px, 0px],
+      children: [tW1C3, dW1C3],
+
+      tW1C3 = text {
+        fill: tok.colors.text-secondary,
+        contents: "2",
+        font-size: 11
+      }
+
+      dW1C3 = shape {
+        width: 4px,
+        height: 4px,
+        fill: tok.colors.text-dim,
+        type: .rect,
+        corner-radius: 2px
+      }
+    }
+
+    cW1C4 = frame {
+      width: 36px,
+      layout: {stack: {direction: .column, align-items: .center, item-gap: 1px}},
+      corner-radius: 4px,
+      padding: [4px, 0px],
+      children: [tW1C4, dW1C4],
+
+      tW1C4 = text {
+        fill: tok.colors.text-secondary,
+        contents: "3",
+        font-size: 11
+      }
+
+      dW1C4 = shape {
+        width: 4px,
+        height: 4px,
+        fill: tok.colors.text-dim,
+        type: .rect,
+        corner-radius: 2px
+      }
+    }
+
+    cW1C5 = frame {
+      width: 36px,
+      layout: {stack: {direction: .column, align-items: .center, item-gap: 1px}},
+      corner-radius: 4px,
+      padding: [4px, 0px],
+      children: tW1C5,
+
+      tW1C5 = text {
+        fill: tok.colors.text-secondary,
+        contents: "4",
+        font-size: 11
+      }
+    }
+
+    cW1C6 = frame {
+      width: 36px,
+      layout: {stack: {direction: .column, align-items: .center, item-gap: 1px}},
+      corner-radius: 4px,
+      padding: [4px, 0px],
+      children: tW1C6,
+
+      tW1C6 = text {
+        fill: tok.colors.text-secondary,
+        contents: "5",
+        font-size: 11
+      }
+    }
+
+    cW1C7 = frame {
+      width: 36px,
+      layout: {stack: {direction: .column, align-items: .center, item-gap: 1px}},
+      corner-radius: 4px,
+      padding: [4px, 0px],
+      children: tW1C7,
+
+      tW1C7 = text {
+        fill: tok.colors.text-secondary,
+        contents: "6",
+        font-size: 11
+      }
+    }
+  }
+
+  wk2 = frame {
+    width: 100%,
+    layout: {stack: {}},
+    children: [cW2C1, cW2C2, cW2C3, cW2C4, cW2C5, cW2C6, cW2C7],
+
+    cW2C1 = frame {
+      width: 36px,
+      layout: {stack: {direction: .column, align-items: .center, item-gap: 1px}},
+      corner-radius: 4px,
+      padding: [4px, 0px],
+      children: [tW2C1, dW2C1],
+
+      tW2C1 = text {
+        fill: tok.colors.text-secondary,
+        contents: "7",
+        font-size: 11
+      }
+
+      dW2C1 = shape {
+        width: 4px,
+        height: 4px,
+        fill: tok.colors.text-dim,
+        type: .rect,
+        corner-radius: 2px
+      }
+    }
+
+    cW2C2 = frame {
+      width: 36px,
+      layout: {stack: {direction: .column, align-items: .center, item-gap: 1px}},
+      corner-radius: 4px,
+      padding: [4px, 0px],
+      children: [tW2C2, dW2C2],
+
+      tW2C2 = text {
+        fill: tok.colors.text-secondary,
+        contents: "8",
+        font-size: 11
+      }
+
+      dW2C2 = shape {
+        width: 4px,
+        height: 4px,
+        fill: tok.colors.text-dim,
+        type: .rect,
+        corner-radius: 2px
+      }
+    }
+
+    cW2C3 = frame {
+      width: 36px,
+      layout: {stack: {direction: .column, align-items: .center, item-gap: 1px}},
+      corner-radius: 4px,
+      padding: [4px, 0px],
+      children: [tW2C3, dW2C3],
+
+      tW2C3 = text {
+        fill: tok.colors.text-secondary,
+        contents: "9",
+        font-size: 11
+      }
+
+      dW2C3 = shape {
+        width: 4px,
+        height: 4px,
+        fill: tok.colors.text-dim,
+        type: .rect,
+        corner-radius: 2px
+      }
+    }
+
+    cW2C4 = frame {
+      width: 36px,
+      layout: {stack: {direction: .column, align-items: .center, item-gap: 1px}},
+      corner-radius: 4px,
+      padding: [4px, 0px],
+      children: [tW2C4, dW2C4],
+
+      tW2C4 = text {
+        fill: tok.colors.text-secondary,
+        contents: "10",
+        font-size: 11
+      }
+
+      dW2C4 = shape {
+        width: 4px,
+        height: 4px,
+        fill: tok.colors.text-dim,
+        type: .rect,
+        corner-radius: 2px
+      }
+    }
+
+    cW2C5 = frame {
+      width: 36px,
+      layout: {stack: {direction: .column, align-items: .center, item-gap: 1px}},
+      corner-radius: 4px,
+      padding: [4px, 0px],
+      children: tW2C5,
+
+      tW2C5 = text {
+        fill: tok.colors.text-secondary,
+        contents: "11",
+        font-size: 11
+      }
+    }
+
+    cW2C6 = frame {
+      width: 36px,
+      layout: {stack: {direction: .column, align-items: .center, item-gap: 1px}},
+      corner-radius: 4px,
+      padding: [4px, 0px],
+      children: tW2C6,
+
+      tW2C6 = text {
+        fill: tok.colors.text-secondary,
+        contents: "12",
+        font-size: 11
+      }
+    }
+
+    cW2C7 = frame {
+      width: 36px,
+      layout: {stack: {direction: .column, align-items: .center, item-gap: 1px}},
+      corner-radius: 4px,
+      padding: [4px, 0px],
+      children: tW2C7,
+
+      tW2C7 = text {
+        fill: tok.colors.text-secondary,
+        contents: "13",
+        font-size: 11
+      }
+    }
+  }
+
+  wk3 = frame {
+    width: 100%,
+    layout: {stack: {}},
+    children: [cW3C1, cW3C2, cW3C3, cW3C4, cW3C5, cW3C6, cW3C7],
+
+    cW3C1 = frame {
+      width: 36px,
+      layout: {stack: {direction: .column, align-items: .center, item-gap: 1px}},
+      corner-radius: 4px,
+      padding: [4px, 0px],
+      children: [tW3C1, dW3C1],
+
+      tW3C1 = text {
+        fill: tok.colors.text-secondary,
+        contents: "14",
+        font-size: 11
+      }
+
+      dW3C1 = shape {
+        width: 4px,
+        height: 4px,
+        fill: tok.colors.text-dim,
+        type: .rect,
+        corner-radius: 2px
+      }
+    }
+
+    cW3C2 = frame {
+      width: 36px,
+      layout: {stack: {direction: .column, align-items: .center, item-gap: 1px}},
+      corner-radius: 4px,
+      padding: [4px, 0px],
+      children: [tW3C2, dW3C2],
+
+      tW3C2 = text {
+        fill: tok.colors.text-secondary,
+        contents: "15",
+        font-size: 11
+      }
+
+      dW3C2 = shape {
+        width: 4px,
+        height: 4px,
+        fill: tok.colors.text-dim,
+        type: .rect,
+        corner-radius: 2px
+      }
+    }
+
+    cW3C3 = frame {
+      width: 36px,
+      layout: {stack: {direction: .column, align-items: .center, item-gap: 1px}},
+      corner-radius: 4px,
+      padding: [4px, 0px],
+      children: [tW3C3, dW3C3],
+
+      tW3C3 = text {
+        fill: tok.colors.text-secondary,
+        contents: "16",
+        font-size: 11
+      }
+
+      dW3C3 = shape {
+        width: 4px,
+        height: 4px,
+        fill: tok.colors.text-dim,
+        type: .rect,
+        corner-radius: 2px
+      }
+    }
+
+    cW3C4 = frame {
+      width: 36px,
+      layout: {stack: {direction: .column, align-items: .center, item-gap: 1px}},
+      corner-radius: 4px,
+      padding: [4px, 0px],
+      children: [tW3C4, dW3C4],
+
+      tW3C4 = text {
+        fill: tok.colors.text-secondary,
+        contents: "17",
+        font-size: 11
+      }
+
+      dW3C4 = shape {
+        width: 4px,
+        height: 4px,
+        fill: tok.colors.text-dim,
+        type: .rect,
+        corner-radius: 2px
+      }
+    }
+
+    cW3C5 = frame {
+      width: 36px,
+      layout: {stack: {direction: .column, align-items: .center, item-gap: 1px}},
+      corner-radius: 4px,
+      padding: [4px, 0px],
+      children: tW3C5,
+
+      tW3C5 = text {
+        fill: tok.colors.text-secondary,
+        contents: "18",
+        font-size: 11
+      }
+    }
+
+    cW3C6 = frame {
+      width: 36px,
+      layout: {stack: {direction: .column, align-items: .center, item-gap: 1px}},
+      corner-radius: 4px,
+      padding: [4px, 0px],
+      children: tW3C6,
+
+      tW3C6 = text {
+        fill: tok.colors.text-secondary,
+        contents: "19",
+        font-size: 11
+      }
+    }
+
+    cW3C7 = frame {
+      width: 36px,
+      layout: {stack: {direction: .column, align-items: .center, item-gap: 1px}},
+      corner-radius: 4px,
+      padding: [4px, 0px],
+      children: tW3C7,
+
+      tW3C7 = text {
+        fill: tok.colors.text-secondary,
+        contents: "20",
+        font-size: 11
+      }
+    }
+  }
+
+  wk4 = frame {
+    width: 100%,
+    layout: {stack: {}},
+    children: [cW4C1, cW4C2, cW4C3, cW4C4, cW4C5, cW4C6, cW4C7],
+
+    cW4C1 = frame {
+      width: 36px,
+      layout: {stack: {direction: .column, align-items: .center, item-gap: 1px}},
+      corner-radius: 4px,
+      padding: [4px, 0px],
+      children: tW4C1,
+
+      tW4C1 = text {
+        fill: tok.colors.text-secondary,
+        contents: "21",
+        font-size: 11
+      }
+    }
+
+    cW4C2 = frame {
+      width: 36px,
+      layout: {stack: {direction: .column, align-items: .center, item-gap: 1px}},
+      fill: tok.colors.interactive-accent,
+      corner-radius: 4px,
+      padding: [4px, 0px],
+      children: [tW4C2, dW4C2],
+
+      tW4C2 = text {
+        fill: .black,
+        contents: "22",
+        font-size: 11
+      }
+
+      dW4C2 = shape {
+        width: 4px,
+        height: 4px,
+        fill: .black,
+        type: .rect,
+        corner-radius: 2px
+      }
+    }
+
+    cW4C3 = frame {
+      width: 36px,
+      layout: {stack: {direction: .column, align-items: .center, item-gap: 1px}},
+      corner-radius: 4px,
+      padding: [4px, 0px],
+      children: tW4C3,
+
+      tW4C3 = text {
+        fill: tok.colors.text-secondary,
+        contents: "23",
+        font-size: 11
+      }
+    }
+
+    cW4C4 = frame {
+      width: 36px,
+      layout: {stack: {direction: .column, align-items: .center, item-gap: 1px}},
+      corner-radius: 4px,
+      padding: [4px, 0px],
+      children: tW4C4,
+
+      tW4C4 = text {
+        fill: tok.colors.text-secondary,
+        contents: "24",
+        font-size: 11
+      }
+    }
+
+    cW4C5 = frame {
+      width: 36px,
+      layout: {stack: {direction: .column, align-items: .center, item-gap: 1px}},
+      corner-radius: 4px,
+      padding: [4px, 0px],
+      children: tW4C5,
+
+      tW4C5 = text {
+        fill: tok.colors.text-secondary,
+        contents: "25",
+        font-size: 11
+      }
+    }
+
+    cW4C6 = frame {
+      width: 36px,
+      layout: {stack: {direction: .column, align-items: .center, item-gap: 1px}},
+      corner-radius: 4px,
+      padding: [4px, 0px],
+      children: tW4C6,
+
+      tW4C6 = text {
+        fill: tok.colors.text-secondary,
+        contents: "26",
+        font-size: 11
+      }
+    }
+
+    cW4C7 = frame {
+      width: 36px,
+      layout: {stack: {direction: .column, align-items: .center, item-gap: 1px}},
+      corner-radius: 4px,
+      padding: [4px, 0px],
+      children: tW4C7,
+
+      tW4C7 = text {
+        fill: tok.colors.text-secondary,
+        contents: "27",
+        font-size: 11
+      }
+    }
+  }
+
+  wk5 = frame {
+    width: 100%,
+    layout: {stack: {}},
+    children: [cW5C1, cW5C2, cW5C3, cW5C4, cW5C5, cW5C6, cW5C7],
+
+    cW5C1 = frame {
+      width: 36px,
+      layout: {stack: {direction: .column, align-items: .center, item-gap: 1px}},
+      corner-radius: 4px,
+      padding: [4px, 0px],
+      children: tW5C1,
+
+      tW5C1 = text {
+        fill: tok.colors.text-secondary,
+        contents: "28",
+        font-size: 11
+      }
+    }
+
+    cW5C2 = frame {
+      width: 36px,
+      layout: {stack: {direction: .column, align-items: .center, item-gap: 1px}},
+      corner-radius: 4px,
+      padding: [4px, 0px],
+      children: tW5C2,
+
+      tW5C2 = text {
+        fill: tok.colors.text-secondary,
+        contents: "29",
+        font-size: 11
+      }
+    }
+
+    cW5C3 = frame {
+      width: 36px,
+      layout: {stack: {direction: .column, align-items: .center, item-gap: 1px}},
+      corner-radius: 4px,
+      padding: [4px, 0px],
+      children: tW5C3,
+
+      tW5C3 = text {
+        fill: tok.colors.text-secondary,
+        contents: "30",
+        font-size: 11
+      }
+    }
+
+    cW5C4 = frame {
+      width: 36px,
+      layout: {stack: {direction: .column, align-items: .center, item-gap: 1px}},
+      corner-radius: 4px,
+      padding: [4px, 0px],
+      children: tW5C4,
+
+      tW5C4 = text {
+        fill: tok.colors.text-secondary,
+        contents: "31",
+        font-size: 11
+      }
+    }
+
+    cW5C5 = frame {
+      width: 36px,
+      layout: {stack: {direction: .column, align-items: .center, item-gap: 1px}},
+      corner-radius: 4px,
+      padding: [4px, 0px],
+      children: tW5C5,
+
+      tW5C5 = text {
+        fill: tok.colors.text-faint,
+        contents: "1",
+        font-size: 11
+      }
+    }
+
+    cW5C6 = frame {
+      width: 36px,
+      layout: {stack: {direction: .column, align-items: .center, item-gap: 1px}},
+      corner-radius: 4px,
+      padding: [4px, 0px],
+      children: tW5C6,
+
+      tW5C6 = text {
+        fill: tok.colors.text-faint,
+        contents: "2",
+        font-size: 11
+      }
+    }
+
+    cW5C7 = frame {
+      width: 36px,
+      layout: {stack: {direction: .column, align-items: .center, item-gap: 1px}},
+      corner-radius: 4px,
+      padding: [4px, 0px],
+      children: tW5C7,
+
+      tW5C7 = text {
+        fill: tok.colors.text-faint,
+        contents: "3",
+        font-size: 11
+      }
+    }
+  }
+
+  wk6 = frame {
+    width: 100%,
+    layout: {stack: {}},
+    children: [cW6C1, cW6C2, cW6C3, cW6C4, cW6C5, cW6C6, cW6C7],
+
+    cW6C1 = frame {
+      width: 36px,
+      layout: {stack: {direction: .column, align-items: .center, item-gap: 1px}},
+      corner-radius: 4px,
+      padding: [4px, 0px],
+      children: tW6C1,
+
+      tW6C1 = text {
+        fill: tok.colors.text-faint,
+        contents: "4",
+        font-size: 11
+      }
+    }
+
+    cW6C2 = frame {
+      width: 36px,
+      layout: {stack: {direction: .column, align-items: .center, item-gap: 1px}},
+      corner-radius: 4px,
+      padding: [4px, 0px],
+      children: tW6C2,
+
+      tW6C2 = text {
+        fill: tok.colors.text-faint,
+        contents: "5",
+        font-size: 11
+      }
+    }
+
+    cW6C3 = frame {
+      width: 36px,
+      layout: {stack: {direction: .column, align-items: .center, item-gap: 1px}},
+      corner-radius: 4px,
+      padding: [4px, 0px],
+      children: tW6C3,
+
+      tW6C3 = text {
+        fill: tok.colors.text-faint,
+        contents: "6",
+        font-size: 11
+      }
+    }
+
+    cW6C4 = frame {
+      width: 36px,
+      layout: {stack: {direction: .column, align-items: .center, item-gap: 1px}},
+      corner-radius: 4px,
+      padding: [4px, 0px],
+      children: tW6C4,
+
+      tW6C4 = text {
+        fill: tok.colors.text-faint,
+        contents: "7",
+        font-size: 11
+      }
+    }
+
+    cW6C5 = frame {
+      width: 36px,
+      layout: {stack: {direction: .column, align-items: .center, item-gap: 1px}},
+      corner-radius: 4px,
+      padding: [4px, 0px],
+      children: tW6C5,
+
+      tW6C5 = text {
+        fill: tok.colors.text-faint,
+        contents: "8",
+        font-size: 11
+      }
+    }
+
+    cW6C6 = frame {
+      width: 36px,
+      layout: {stack: {direction: .column, align-items: .center, item-gap: 1px}},
+      corner-radius: 4px,
+      padding: [4px, 0px],
+      children: tW6C6,
+
+      tW6C6 = text {
+        fill: tok.colors.text-faint,
+        contents: "9",
+        font-size: 11
+      }
+    }
+
+    cW6C7 = frame {
+      width: 36px,
+      layout: {stack: {direction: .column, align-items: .center, item-gap: 1px}},
+      corner-radius: 4px,
+      padding: [4px, 0px],
+      children: tW6C7,
+
+      tW6C7 = text {
+        fill: tok.colors.text-faint,
+        contents: "10",
+        font-size: 11
+      }
+    }
+  }
+}
+
+export sessionizePanel = frame {
+  left: 0px,
+  top: 1720px,
+  width: 276px,
+  layout: {stack: {direction: .column, item-gap: 8px}},
+  children: [
+    sideTitle,
+    sideSub,
+    selInfo,
+    divider1,
+    modeLabel,
+    btnModeCopied,
+    btnModeRef,
+    divider2,
+    splitLabel,
+    btnSplitBefore,
+    btnSplitAfter,
+    btnSplitRemove,
+    divider3,
+    rangesLabel,
+    rangeRank1,
+    nameField1,
+    rangeMeta1,
+    rangeRank2,
+    nameField2,
+    rangeMeta2,
+    divider4,
+    btnConfirm,
+    sessStatus
+  ],
+
+  sideTitle = text {
+    fill: tok.colors.text,
+    contents: "Sessionize",
+    font-size: 13
+  }
+
+  sideSub = text {
+    width: 100%,
+    fill: tok.colors.text-dim,
+    contents: "Split the visible frames into named shoots.",
+    font-size: 11
+  }
+
+  selInfo = text {
+    fill: tok.colors.state-session-text,
+    contents: "selected frames 1–4",
+    font-size: 12
+  }
+
+  divider1 = shape {
+    width: 100%,
+    height: 1px,
+    fill: tok.colors.divider,
+    type: .rect
+  }
+
+  modeLabel = text {
+    fill: tok.colors.text-dim,
+    contents: "mode",
+    font-size: 11,
+    letter-spacing: 12%
+  }
+
+  btnModeCopied = frame : button {
+    width: 100%,
+    border[0].color: tok.colors.active-border,
+    fill[0].color: tok.colors.active-bg,
+
+    btnLabel {
+      fill[0].color: tok.colors.active-text,
+      contents: "copied — new shoot"
+    }
+  }
+
+  btnModeRef = frame : button {
+    width: 100%,
+
+    btnLabel {
+      contents: "referenced — backlog"
+    }
+  }
+
+  divider2 = shape {
+    width: 100%,
+    height: 1px,
+    fill: tok.colors.divider,
+    type: .rect
+  }
+
+  splitLabel = text {
+    fill: tok.colors.text-dim,
+    contents: "splits",
+    font-size: 11,
+    letter-spacing: 12%
+  }
+
+  btnSplitBefore = frame : button {
+    width: 100%,
+
+    btnLabel {
+      contents: "split before selection"
+    }
+  }
+
+  btnSplitAfter = frame : button {
+    width: 100%,
+
+    btnLabel {
+      contents: "split after selection"
+    }
+  }
+
+  btnSplitRemove = frame : button {
+    width: 100%,
+
+    btnLabel {
+      contents: "remove marker at selection start"
+    }
+  }
+
+  divider3 = shape {
+    width: 100%,
+    height: 1px,
+    fill: tok.colors.divider,
+    type: .rect
+  }
+
+  rangesLabel = text {
+    fill: tok.colors.text-dim,
+    contents: "ranges",
+    font-size: 11,
+    letter-spacing: 12%
+  }
+
+  rangeRank1 = text {
+    fill: tok.colors.text-secondary,
+    contents: "#1 · frames 1–4",
+    font-size: 12
+  }
+
+  nameField1 = frame : textField {
+    width: 100%,
+
+    fieldText {
+      contents: "alpha"
+    }
+  }
+
+  rangeMeta1 = text {
+    width: 100%,
+    fill: tok.colors.text-dim,
+    contents: "4 photos · 2016-10-24 ⟶ 2021-09-19",
+    font-size: 11
+  }
+
+  rangeRank2 = text {
+    fill: tok.colors.text-secondary,
+    contents: "#2 · frames 5–8",
+    font-size: 12
+  }
+
+  nameField2 = frame : textField {
+    width: 100%,
+
+    fieldText {
+      contents: "bravo"
+    }
+  }
+
+  rangeMeta2 = text {
+    width: 100%,
+    fill: tok.colors.text-dim,
+    contents: "4 photos · 1969 ⟶ 2021-09",
+    font-size: 11
+  }
+
+  divider4 = shape {
+    width: 100%,
+    height: 1px,
+    fill: tok.colors.divider,
+    type: .rect
+  }
+
+  btnConfirm = frame : button {
+    width: 100%,
+    border[0].color: tok.colors.active-border,
+    fill[0].color: tok.colors.active-bg,
+
+    btnLabel {
+      fill[0].color: tok.colors.active-text,
+      contents: "confirm — create sessions"
+    }
+  }
+
+  sessStatus = text {
+    width: 100%,
+    fill: tok.colors.text-dim,
+    contents: "8 frames · 2 ranges — rename each range, then confirm.",
+    font-size: 11
+  }
+}
+
+export paneIconBar = frame {
+  left: 0px,
+  top: 2280px,
+  width: 100%,
+  layout: {stack: {justify-content: .end, item-gap: 6px}},
+  children: [paneCull, paneGrading, paneExport, paneSessionize],
+
+  paneCull = frame {
+    layout: {stack: {align-items: .center}},
+    corner-radius: 5px,
+    padding: [5px, 7px],
+    children: paneCullIcon,
+
+    paneCullIcon = text {
+      fill: tok.colors.text-dim,
+      contents: "⚑",
+      font-size: 14
+    }
+  }
+
+  paneGrading = frame {
+    layout: {stack: {align-items: .center}},
+    corner-radius: 5px,
+    padding: [5px, 7px],
+    children: paneGradingIcon,
+
+    paneGradingIcon = text {
+      fill: tok.colors.text-dim,
+      contents: "◐",
+      font-size: 14
+    }
+  }
+
+  paneExport = frame {
+    layout: {stack: {align-items: .center}},
+    corner-radius: 5px,
+    padding: [5px, 7px],
+    children: paneExportIcon,
+
+    paneExportIcon = text {
+      fill: tok.colors.text-dim,
+      contents: "⇪",
+      font-size: 14
+    }
+  }
+
+  paneSessionize = frame {
+    layout: {stack: {align-items: .center}},
+    corner-radius: 5px,
+    padding: [5px, 7px],
+    children: paneSessionizeIcon,
+
+    paneSessionizeIcon = text {
+      fill: tok.colors.text-dim,
+      contents: "✂",
+      font-size: 14
+    }
+  }
+}
+
+export cullPanel = frame {
+  left: 0px,
+  top: 2320px,
+  width: 276px,
+  layout: {stack: {direction: .column, item-gap: 8px}},
+  children: [
+    cullTitle,
+    filter1,
+    filter2,
+    filter3,
+    sizeLabel,
+    sizeField,
+    btnCull,
+    btnClearFlags,
+    btnDeleteRejected,
+    selHint
+  ],
+
+  cullTitle = text {
+    fill: tok.colors.text,
+    contents: "Cull",
+    font-size: 13
+  }
+
+  filter1 = frame : button {
+    width: 100%,
+    border[0].color: tok.colors.active-border,
+    fill[0].color: tok.colors.active-bg,
+
+    btnLabel {
+      fill[0].color: tok.colors.active-text,
+      contents: "everything"
+    }
+  }
+
+  filter2 = frame : button {
+    width: 100%,
+
+    btnLabel {
+      contents: "picks only"
+    }
+  }
+
+  filter3 = frame : button {
+    width: 100%,
+
+    btnLabel {
+      contents: "unflagged only"
+    }
+  }
+
+  sizeLabel = text {
+    fill: tok.colors.text-dim,
+    contents: "frame size",
+    font-size: 11,
+    letter-spacing: 12%
+  }
+
+  sizeField = frame : textField {
+    width: 100%,
+
+    fieldText {
+      contents: "240 px"
+    }
+  }
+
+  btnCull = frame : button {
+    width: 100%,
+
+    btnLabel {
+      contents: "cull"
+    }
+  }
+
+  btnClearFlags = frame : button {
+    width: 100%,
+
+    btnLabel {
+      contents: "clear flags"
+    }
+  }
+
+  btnDeleteRejected = frame : button {
+    width: 100%,
+    fill[0].color: tok.colors.reject-bg,
+
+    btnLabel {
+      fill[0].color: tok.colors.reject-text,
+      contents: "delete rejected…"
+    }
+  }
+
+  selHint = text {
+    width: 100%,
+    fill: tok.colors.text-dim,
+    contents: "[ ] or Shift-click selects; no selection means all non-rejected",
+    font-size: 11
+  }
+}
+
+export exportPanel = frame {
+  left: 0px,
+  top: 2680px,
+  width: 276px,
+  layout: {stack: {direction: .column, item-gap: 8px}},
+  children: [
+    expTitle,
+    packLabel,
+    btnPrint,
+    btnWeb,
+    varLabel,
+    btnMono,
+    btnColor,
+    btnStrip,
+    btnExport,
+    exportStatus
+  ],
+
+  expTitle = text {
+    fill: tok.colors.text,
+    contents: "Export",
+    font-size: 13
+  }
+
+  packLabel = text {
+    fill: tok.colors.text-dim,
+    contents: "export packs",
+    font-size: 11,
+    letter-spacing: 12%
+  }
+
+  btnPrint = frame : button {
+    width: 100%,
+    border[0].color: tok.colors.active-border,
+    fill[0].color: tok.colors.active-bg,
+
+    btnLabel {
+      fill[0].color: tok.colors.active-text,
+      contents: "print"
+    }
+  }
+
+  btnWeb = frame : button {
+    width: 100%,
+
+    btnLabel {
+      contents: "web"
+    }
+  }
+
+  varLabel = text {
+    fill: tok.colors.text-dim,
+    contents: "variants",
+    font-size: 11,
+    letter-spacing: 12%
+  }
+
+  btnMono = frame : button {
+    width: 100%,
+    border[0].color: tok.colors.active-border,
+    fill[0].color: tok.colors.active-bg,
+
+    btnLabel {
+      fill[0].color: tok.colors.active-text,
+      contents: "mono acros"
+    }
+  }
+
+  btnColor = frame : button {
+    width: 100%,
+
+    btnLabel {
+      contents: "color velvia"
+    }
+  }
+
+  btnStrip = frame : button {
+    width: 100%,
+    border[0].color: tok.colors.active-border,
+    fill[0].color: tok.colors.active-bg,
+
+    btnLabel {
+      fill[0].color: tok.colors.active-text,
+      contents: "strip GPS/serials"
+    }
+  }
+
+  btnExport = frame : button {
+    width: 100%,
+    border[0].color: tok.colors.active-border,
+    fill[0].color: tok.colors.active-bg,
+
+    btnLabel {
+      fill[0].color: tok.colors.active-text,
+      contents: "export"
+    }
+  }
+
+  exportStatus = text {
+    width: 100%,
+    fill: tok.colors.text-dim,
+    contents: "picked frames only · strip GPS on",
+    font-size: 11
   }
 }

@@ -1,6 +1,6 @@
+import "sessionize-strip.elyx" as Strip
 import "tokens/colors.elyx" as tok
 import "components/controls.elyx" as ctl
-import "sessionize-strip.elyx" as Strip
 
 // Sessionizer page (/sessionize): pick a parent folder, confirm ranges,
 // create one session per range. The strip block itself lives in
@@ -8,11 +8,11 @@ import "sessionize-strip.elyx" as Strip
 sessionizeScreen = frame {
   doc: "Sessionizer page. Parent folder on top, the strip block (capture-order thumbnails, split markers, range name boxes) in the middle, create/cancel actions below.",
   meta: {code: "src/domestic_soul_sniper/web.py#SESSIONIZE_PAGE"},
-  width: 1360px,
-  layout: {stack: {direction: .column, item-gap: 12px}},
+  width: 1973px,
+  layout: {stack: {align-items: .stretch}},
   fill: tok.colors.page-bg,
-  padding: [12px, 16px],
-  children: [sessTitle, stripBlock, sessActions],
+  padding: 0px,
+  children: [ribbonRail, vDiv1, sidebar, vDiv2, mainCol, vDiv3, rightSidebar],
 
   sessTitle = text {
     fill: tok.colors.text,
@@ -39,6 +39,126 @@ sessionizeScreen = frame {
     btnCancel = frame : ctl.button {
       btnLabel {
         contents: "cancel"
+      }
+    }
+  }
+
+  ribbonRail = frame : ctl.ribbonRail {}
+
+  vDiv1 = frame {
+    width: 1px,
+    fill: tok.colors.border-strong
+  }
+
+  vDiv2 = frame {
+    width: 1px,
+    fill: tok.colors.border-strong
+  }
+
+  vDiv3 = frame {
+    width: 1px,
+    fill: tok.colors.border-strong
+  }
+
+  sidebar = frame {
+    width: 250px,
+    layout: {stack: {direction: .column, item-gap: 4px}},
+    fill: tok.colors.sidebar-bg,
+    padding: [6px, 12px, 12px],
+    children: [sideSearch, sideRule, treeGroup],
+
+    sideSearch = frame : ctl.textField {
+      width: 100%,
+      height: 29px,
+
+      fieldText {
+        contents: "search catalog"
+      }
+    }
+
+    sideRule = shape {
+      width: 100%,
+      height: 1px,
+      fill: tok.colors.border-strong,
+      type: .rect
+    }
+
+    treeGroup = frame : ctl.decadeTree {
+      width: 100%
+    }
+  }
+
+  mainCol = frame {
+    width: 1360px,
+    layout: {stack: {direction: .column, item-gap: 12px}},
+    fill: tok.colors.page-bg,
+    padding: 0px,
+    children: [topbar, contentWrap]
+  }
+
+  rightSidebar = frame {
+    width: 300px,
+    layout: {stack: {direction: .column, item-gap: 8px}},
+    fill: tok.colors.sidebar-bg,
+    padding: 12px,
+    children: [paneIcons, calCard, otdCaption, divider0, sessPanel],
+
+    calCard = frame : ctl.calendarCard {}
+
+    otdCaption = text {
+      width: 100%,
+      fill: tok.colors.text-dim,
+      contents: "On this day — Dec 22 across all years · 8 frames (2003–2025)",
+      font-size: 11
+    }
+
+    divider0 = shape {
+      width: 100%,
+      height: 1px,
+      fill: tok.colors.border-strong,
+      type: .rect
+    }
+
+    sessPanel = frame : ctl.sessionizePanel {
+      width: 100%
+    }
+  }
+
+  topbar = frame {
+    width: 100%,
+    layout: {
+      stack: {
+        justify-content: .space-between,
+        align-items: .center,
+        item-gap: 12px
+      }
+    },
+    fill: tok.colors.header-bg,
+    padding: [4px, 16px],
+    children: [btnToggleLeft, tabBar, btnToggleRight],
+
+    btnToggleLeft = frame : ctl.panelToggleLeft {}
+
+    btnToggleRight = frame : ctl.panelToggleRight {}
+  }
+
+  tabBar = frame : ctl.shootTabBar {
+    width: 1236px
+  }
+
+  contentWrap = frame {
+    width: 100%,
+    layout: {stack: {direction: .column, item-gap: 12px}},
+    padding: [12px, 16px],
+    children: [sessTitle, stripBlock, sessActions]
+  }
+
+  paneIcons = frame : ctl.paneIconBar {
+    paneSessionize {
+      fill[0].color: tok.colors.field-bg,
+
+      paneSessionizeIcon {
+        fill[0].color: tok.colors.active-text
       }
     }
   }

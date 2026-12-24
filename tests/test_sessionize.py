@@ -116,6 +116,9 @@ def _catalog_fixture(tmp_path: Path):
         "2021/2021-09/2021-09-19T12-05-00_b.RAF": b"II*\x00" + b"b" * 300,
         "2021/2021-09/clip.mov": b"fake mov bytes",
         "2021/2021-10/2021-10-01T09-00-00_z.jpg": b"\xff\xd8" + b"z" * 300,
+        # Undated phone export: no EXIF/filename datetime anywhere; only
+        # the folder month 2022-01 can date it (the reported failure).
+        "2022/2022-01/IMG_4073.HEIC": b"ftypheic" + b"h" * 300,
     }
     for rel, payload in payloads.items():
         target = root / rel
@@ -229,6 +232,58 @@ def test_create_session_from_explicit_frames_rejects_missing(tmp_path: Path) -> 
             "nope",
             mode="referenced",
         )
+
+
+def test_create_session_from_undated_heic_uses_folder_month(
+    tmp_path: Path,
+) -> None:
+    cfg, _root, _payloads = _catalog_fixture(tmp_path)
+
+    session = sessionize.create_session_from_frames(
+        cfg,
+        "Family Photos",
+        ["2022/2022-01/IMG_4073.HEIC"],
+        "undated-heic",
+        mode="referenced",
+    )
+
+    assert session.date == "2022-01-01"
+    assert session.counts["raw"] == 1
+    assert list(session.source_paths.values()) == [
+        str(_root / "2022/2022-01/IMG_4073.HEIC")
+    ]
+
+
+def test_create_copied_heic_session_fills_proofs(tmp_path: Path, monkeypatch) -> None:
+    from domestic_soul_sniper import thumbs
+
+    cfg, _root, _payloads = _catalog_fixture(tmp_path)
+
+    def _boom(*_a, **_k):
+        raise AssertionError("RAF proof path must not run for HEIC-only sessions")
+
+    monkeypatch.setattr(sessionize.proof, "run_proof", _boom)
+    monkeypatch.setattr(
+        thumbs,
+        "thumb_for",
+        lambda cfg, source, rel, edge=320: {
+            "body": b"\xff\xd8proof\xff\xd9",
+            "placeholder": False,
+        },
+    )
+
+    session = sessionize.create_session_from_frames(
+        cfg,
+        "Family Photos",
+        ["2022/2022-01/IMG_4073.HEIC"],
+        "heic-copy",
+        mode="copied",
+    )
+
+    proof = session.proof_neutral_dir() / "IMG_4073.jpg"
+    assert proof.is_file()
+    assert proof.read_bytes().startswith(b"\xff\xd8")
+    assert session.stages.proofed is True
 
 
 def test_list_frames_is_capture_order(fake_exiftool, tmp_path: Path) -> None:

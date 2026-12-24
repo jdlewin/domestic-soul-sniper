@@ -289,8 +289,39 @@ def _fetch_catalog_file(
     )
 
 
+def _fill_catalog_proofs(
+    cfg: UserConfig, session: Session, source: str, frames: list[dict]
+) -> int:
+    """Fill proof JPEGs for copied catalog frames the RAF proof path skips
+    (HEIC/JPG stills have no embedded-preview extraction in ``run_proof``,
+    and HEIC-only sessions make it refuse outright).  Uses the catalog
+    thumbnail pipeline, which already decodes HEIC via ffmpeg.  Returns
+    how many proof files were written.
+    """
+    from . import thumbs
+
+    proof_dir = session.proof_neutral_dir()
+    proof_dir.mkdir(parents=True, exist_ok=True)
+    written = 0
+    for frame in frames:
+        stem = Path(frame["name"]).stem
+        if (proof_dir / f"{stem}.jpg").exists() or (proof_dir / f"{stem}.JPG").exists():
+            continue
+        try:
+            result = thumbs.thumb_for(
+                cfg, source, frame["relative_path"], edge=thumbs.LARGE_EDGE
+            )
+        except Exception:  # noqa: BLE001 — proof fill is best-effort here
+            continue
+        if result.get("placeholder"):
+            continue
+        (proof_dir / f"{stem}.jpg").write_bytes(result["body"])
+        written += 1
+    return written
+
+
 def _create_copied_from_catalog(
-    cfg: UserConfig, source_root: str, item: dict, source_label: str
+    cfg: UserConfig, source_root: str, item: dict, source_label: str, source: str = ""
 ) -> Session:
     """Copied-mode twin of ``_create_referenced`` for catalog frames."""
     from .grade import validate_color_stock
@@ -322,7 +353,15 @@ def _create_copied_from_catalog(
     }
     session.stages.imported = True
     save_session(session)
-    session = proof.run_proof(cfg, session)
+    if session.list_raws():
+        session = proof.run_proof(cfg, session)
+    if source:
+        _fill_catalog_proofs(cfg, session, source, item["frames"])
+        if not session.stages.proofed and list(
+            session.proof_neutral_dir().glob("*.jpg")
+        ):
+            session.stages.proofed = True
+            save_session(session)
     _log_seed_marks(
         session,
         seed_session_marks(cfg, session, Path(source_root), item["frames"]),
@@ -373,7 +412,9 @@ def create_sessions_from_catalog(
         if mode == "referenced":
             session = _create_referenced(cfg, root_path, item)
         else:
-            session = _create_copied_from_catalog(cfg, root_str, item, source_label)
+            session = _create_copied_from_catalog(
+                cfg, root_str, item, source_label, source=source
+            )
         created.append(session)
         if progress:
             progress(index, total, f"{session.name}: {item['count']} frames")
@@ -430,7 +471,9 @@ def create_session_from_frames(
     if mode == "referenced":
         session = _create_referenced(cfg, root_path, item)
     else:
-        session = _create_copied_from_catalog(cfg, root_str, item, root_str)
+        session = _create_copied_from_catalog(
+            cfg, root_str, item, root_str, source=source
+        )
     if progress:
         progress(1, 1, f"{session.name}: {item['count']} frames")
     return session

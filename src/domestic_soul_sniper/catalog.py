@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
@@ -1895,6 +1896,40 @@ def catalog_library(
 CATALOG_STILL_LIMIT = 20000
 
 
+def _synthesized_catalog_dt(row: dict[str, Any]) -> str:
+    """Best folder-derived datetime for a row with no resolved date.
+
+    Undated phone exports (e.g. ``IMG_4073.HEIC`` in a ``2022/01`` folder)
+    carry no EXIF/filename/folder datetime at all; the folder month is the
+    honest approximation left — first of the month, ordered by filename.
+    Falls back to a year found in the folder path, else ``""``.
+    """
+    ym = str(row.get("folder_year_month") or "")
+    if re.fullmatch(r"\d{4}-\d{2}", ym):
+        return f"{ym}-01T00:00:00"
+    match = re.search(r"(?<!\d)(\d{4})(?!\d)", str(row.get("folder") or ""))
+    if match and 1900 <= int(match.group(1)) <= 2100:
+        return f"{match.group(1)}-01-01T00:00:00"
+    return ""
+
+
+def _cull_frames_with_dt_fallback(rows: list[Any]) -> list[dict[str, Any]]:
+    """``_cull_frame`` each row, synthesizing a folder-month date where the
+    catalog has none, sorted by (dt, relative_path)."""
+    frames: list[dict[str, Any]] = []
+    for row in rows:
+        raw = dict(row)
+        frame = _cull_frame(raw)
+        if not frame.get("dt"):
+            synth = _synthesized_catalog_dt(raw)
+            if synth:
+                frame["dt"] = synth
+                frame["date_source"] = "folder"
+        frames.append(frame)
+    frames.sort(key=lambda f: (f.get("dt") or "", f["relative_path"]))
+    return frames
+
+
 def catalog_still_frames(
     path: str | Path | None = None,
     *,
@@ -1907,8 +1942,10 @@ def catalog_still_frames(
     scanned NAS root is not a local folder, so listing/creation work from
     catalog rows (resolved capture date, relative path) instead of walking
     the filesystem.  ``prefix`` is a catalog relative folder (``""`` = the
-    whole source).  Raises ``ValueError`` for a traversal-ish prefix or a
-    prefix holding more than ``CATALOG_STILL_LIMIT`` stills.
+    whole source).  Undated stills get a folder-month date; stills with
+    neither a resolved date nor a folder month are excluded.  Raises
+    ``ValueError`` for a traversal-ish prefix or a prefix holding more
+    than ``CATALOG_STILL_LIMIT`` stills.
     """
     prefix = str(prefix or "").strip("/").strip()
     if prefix:
@@ -1925,7 +1962,6 @@ def catalog_still_frames(
         clauses = [
             "source = ?",
             "frame_class IN ('raw', 'jpeg', 'tiff', 'png', 'heic', 'image')",
-            "resolved_dt IS NOT NULL AND resolved_dt <> ''",
         ]
         qparams = [*params, source]
         if prefix:
@@ -1940,7 +1976,8 @@ def catalog_still_frames(
         rows = conn.execute(
             f"""
             SELECT * FROM ({sub}) {where}
-            ORDER BY resolved_dt ASC, relative_path ASC
+            ORDER BY COALESCE(NULLIF(resolved_dt, ''), folder_year_month) ASC,
+                     relative_path ASC
             LIMIT ?
             """,
             [*qparams, CATALOG_STILL_LIMIT + 1],
@@ -1952,7 +1989,8 @@ def catalog_still_frames(
             f"more than {CATALOG_STILL_LIMIT} still frames under {source}:{prefix} "
             "— narrow the selection to one folder"
         )
-    return [_cull_frame(dict(row)) for row in rows]
+    frames = _cull_frames_with_dt_fallback(rows)
+    return [f for f in frames if f.get("dt")]
 
 
 def catalog_frames_for_paths(
@@ -1999,21 +2037,27 @@ def catalog_frames_for_paths(
             SELECT * FROM ({sub})
             WHERE source = ?
               AND frame_class IN ('raw', 'jpeg', 'tiff', 'png', 'heic', 'image')
-              AND resolved_dt IS NOT NULL AND resolved_dt <> ''
               AND relative_path IN ({placeholders})
-            ORDER BY resolved_dt ASC, relative_path ASC
+            ORDER BY COALESCE(NULLIF(resolved_dt, ''), folder_year_month) ASC,
+                     relative_path ASC
             """,
             [*params, source, *wanted],
         ).fetchall()
     finally:
         conn.close()
-    frames = [_cull_frame(dict(row)) for row in rows]
+    frames = _cull_frames_with_dt_fallback(rows)
     found = {f["relative_path"] for f in frames}
     missing = [rel for rel in wanted if rel not in found]
     if missing:
         raise ValueError(
             "selected frames are not catalog stills in this source: "
             + ", ".join(missing[:5])
+        )
+    undated = [f["relative_path"] for f in frames if not f.get("dt")]
+    if undated:
+        raise ValueError(
+            "selected frames have no capture date in the catalog and no "
+            "folder month to derive one from: " + ", ".join(undated[:5])
         )
     return frames
 

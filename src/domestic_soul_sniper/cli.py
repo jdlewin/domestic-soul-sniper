@@ -346,6 +346,12 @@ def build_parser() -> argparse.ArgumentParser:
         help=f"Confirmation word ({PURGE_CONFIRM}) required for a real run",
     )
     purge.add_argument(
+        "--expected-images",
+        type=int,
+        default=None,
+        help="Refuse the run if the reviewed image count changed",
+    )
+    purge.add_argument(
         "--expected-files",
         type=int,
         default=None,
@@ -1559,6 +1565,7 @@ def main(argv: list[str] | None = None) -> int:
                 session,
                 cfg=cfg,
                 confirm=args.confirm,
+                expected_images=args.expected_images,
                 expected_files=args.expected_files,
                 dry_run=bool(args.dry_run),
             )

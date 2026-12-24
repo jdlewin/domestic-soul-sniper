@@ -183,11 +183,25 @@ the Plex folders (GSD-304).
 
 ## Step 7: first real purge (owner gate)
 
+Parked until the cooling-off window ends (owner decision 2026-12-23): the
+109 rejects in `2026-10-31-676-fuji` (221 files, 5.55 GB) cool off between
+2027-01-04 and 2027-01-08. Steps 1-6 are done for the test frame. On
+2027-01-04 the dry run is re-checked against those exact counts and posted
+here; nothing is deleted until the owner says yes.
+
 Nothing is deleted before the gate is recorded. Read the dry run first:
 
 ```bash
 photo purge <session> --dry-run        # paths, count, bytes, waiting rejects, eligible-at
 photo hygiene <session> --json         # cooling_off_days + source, rejects_waiting
+```
+
+Pin the reviewed counts so a changed list refuses to run:
+
+```bash
+photo purge <session> --dry-run --expected-images 109 --expected-files 221
+# exit 1 with "purge images/files changed ... review the dry run again"
+# means the list moved: post it and go back to the owner.
 ```
 
 Cooling off blocks the test-shoot rejects (default 30 days). jd picks one, in a
@@ -203,10 +217,10 @@ photo hygiene <session> --cooling-off-days 0
 photo purge <session> --dry-run        # confirm the list matches what jd approved
 ```
 
-Then the real run, with the reviewed file count so a changed list is refused:
+Then the real run, with the reviewed counts so a changed list is refused:
 
 ```bash
-photo purge <session> --confirm PURGE --expected-files <N from the dry run>
+photo purge <session> --confirm PURGE --expected-images 109 --expected-files 221
 photo acceptance <session> --stage 7
 ```
 

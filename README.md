@@ -48,7 +48,7 @@ photo catalog sharpness   [--db PATH] [--source SHARE] [--month YYYY-MM] [--mont
 photo catalog snapshot    [--db PATH] [--push | --pull] [--out PATH] [--snapshot ID] [--root PATH] [--host HOST] [--remote-root PATH] [--json]
 photo catalog restore <snapshot> [--db PATH] [--snapshots-dir PATH] [--force] [--json]
 photo hygiene <session> [--json] [--cooling-off-days N | --clear-cooling-off-days]
-photo purge   <session> [--dry-run] [--confirm PURGE] [--expected-files N] [--json]
+photo purge   <session> [--dry-run] [--confirm PURGE] [--expected-images N] [--expected-files N] [--json]
 photo watch-cards <mount> [--port N] [--state-dir DIR] [--no-open] [--json]
 photo watch-cards --watch [--root DIR]... [--port N] [--poll-seconds S] [--no-open] [--json]
 ```
@@ -716,8 +716,8 @@ photo hygiene <session> --clear-cooling-off-days
 photo purge <session> --dry-run
 photo purge <session> --dry-run --json
 
-# real run: needs the confirmation word and the reviewed file count
-photo purge <session> --confirm PURGE --expected-files 5
+# real run: needs the confirmation word and the reviewed image + file counts
+photo purge <session> --confirm PURGE --expected-images 1 --expected-files 5
 ```
 
 Gates (all must hold before a reject is purge-eligible):

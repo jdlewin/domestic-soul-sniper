@@ -13,6 +13,7 @@ import json
 import mimetypes
 import os
 import shutil
+import subprocess
 import threading
 import time
 import urllib.error
@@ -308,7 +309,11 @@ input{background:#3b4252;color:#d8dee9;border:1px solid #4c566a;border-radius:6p
 #cat-modal.open{display:flex}
 #cat-modal .cm-box{background:#3b4252;border:1px solid #4c566a;border-radius:8px;max-width:min(1100px,96vw);max-height:94vh;overflow:auto}
 #cat-modal img{display:block;max-width:100%;max-height:72vh;margin:0 auto;background:#000}
+#cat-modal video{display:block;max-width:100%;max-height:72vh;margin:0 auto;background:#000}
 #cat-modal .cm-meta{padding:10px 12px;font:12px "JetBrainsMono NF",ui-monospace,monospace;color:#c3cad6;line-height:1.5}
+.fplay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#eceff4;font-size:34px;text-shadow:0 2px 10px rgba(0,0,0,.85);pointer-events:none}
+.fbadge.video{background:var(--ds-colors-state-session-bg,#1d2f44);color:var(--ds-colors-state-session-text,#a8c8ee)}
+.cthumb-wrap{position:relative}
 /* GSD-328 filmstrip rows: design/elyx/screens/library.elyx + cull-proofs.elyx */
 .film-list{display:flex;flex-direction:column;align-items:flex-start;gap:16px;padding:12px 16px}
 #grid.film-mode{gap:16px;padding:12px 16px;align-items:flex-start}
@@ -395,7 +400,7 @@ input{background:#3b4252;color:#d8dee9;border:1px solid #4c566a;border-radius:6p
 <div id="cat-sentinel" style="height:8px"></div>
 </div>
 <div id="cat-modal" onclick="if(event.target===this)closeCatModal()">
-  <div class="cm-box"><img id="cat-modal-img" alt="enlarged preview"><div class="cm-meta" id="cat-modal-meta"></div></div>
+  <div class="cm-box"><img id="cat-modal-img" alt="enlarged preview"><video id="cat-modal-video" controls playsinline preload="metadata" style="display:none"></video><div class="cm-meta" id="cat-modal-meta"></div></div>
 </div>
 <div id="light"><div id="lightmeta"></div><img id="lightimg"><div id="lightcap"></div></div>
 </main>
@@ -934,19 +939,37 @@ let CAT_PAGE=1, CAT_LOCK=false, CAT_DONE=false, CAT_OBS=null;
 function todayMd(){const d=new Date(),p=n=>String(n).padStart(2,'0');return p(d.getMonth()+1)+'-'+p(d.getDate());}
 function thumbUrlFor(f){return f.thumb||(f.links&&f.links.thumb)||('/api/thumb?source='+encodeURIComponent(f.source||'')+'&path='+encodeURIComponent(f.relative_path||''));}
 function largeUrlFor(f){const small=thumbUrlFor(f);return f.thumb_large||(f.links&&f.links.thumb_large)||(small+(small.includes('?')?'&':'?')+'edge=1024');}
+function videoUrlFor(f){return f.video||('/api/video?source='+encodeURIComponent(f.source||'')+'&path='+encodeURIComponent(f.relative_path||''));}
 function fmtSize(n){if(!n)return 'size unknown';if(n>=1048576)return (n/1048576).toFixed(1)+' MB';return Math.round(n/1024)+' KB';}
 function openCatModal(card){
-  document.getElementById('cat-modal-img').src=card.dataset.large;
+  const img=document.getElementById('cat-modal-img');
+  const video=document.getElementById('cat-modal-video');
+  if(card.dataset.kind==='video'){
+    img.style.display='none';img.removeAttribute('src');
+    video.style.display='block';
+    video.src=card.dataset.video||videoUrlFor({source:card.dataset.source,relative_path:card.dataset.path});
+    if(video.play)video.play().catch(()=>{});
+  }else{
+    video.pause();video.removeAttribute('src');if(video.load)video.load();video.style.display='none';
+    img.style.display='block';img.src=card.dataset.large;
+  }
   document.getElementById('cat-modal-meta').innerHTML='<b>'+escapeHtml(card.dataset.name)+'</b><br>captured '+escapeHtml(card.dataset.dt||'unknown')+' · '+escapeHtml(card.dataset.source||'')+' · '+fmtSize(+card.dataset.size)+'<br>folder '+escapeHtml(card.dataset.folder||'—');
   document.getElementById('cat-modal').classList.add('open');
 }
-function closeCatModal(){document.getElementById('cat-modal').classList.remove('open');}
+function closeCatModal(){
+  const video=document.getElementById('cat-modal-video');
+  if(video){video.pause();video.removeAttribute('src');if(video.load)video.load();}
+  document.getElementById('cat-modal').classList.remove('open');
+}
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeCatModal();});
 function catCard(f,extra){
   const st=f.cull_state||'';
   const small=thumbUrlFor(f), big=largeUrlFor(f);
-  return `<article class="ccard ${st}" data-source="${escapeHtml(f.source||'')}" data-path="${escapeHtml(f.relative_path||'')}" data-large="${escapeHtml(big)}" data-name="${escapeHtml(f.filename||f.relative_path||'')}" data-dt="${escapeHtml(f.dt||'')}" data-size="${escapeHtml(f.size_bytes||0)}" data-folder="${escapeHtml(f.folder||'')}">
-    <img class="cthumb" loading="lazy" src="${escapeHtml(small)}" alt="${escapeHtml(f.filename||f.relative_path||'')}" onclick="openCatModal(this.closest('.ccard'))">
+  const video=f.frame_class==='video';
+  const img=`<img class="cthumb" loading="lazy" src="${escapeHtml(small)}" alt="${escapeHtml(f.filename||f.relative_path||'')}" onclick="openCatModal(this.closest('.ccard'))">`;
+  const thumbHtml=video?`<div class="cthumb-wrap">${img}<span class="fplay">▶</span></div>`:img;
+  return `<article class="ccard ${st}" data-source="${escapeHtml(f.source||'')}" data-path="${escapeHtml(f.relative_path||'')}" data-large="${escapeHtml(big)}" data-name="${escapeHtml(f.filename||f.relative_path||'')}" data-dt="${escapeHtml(f.dt||'')}" data-size="${escapeHtml(f.size_bytes||0)}" data-folder="${escapeHtml(f.folder||'')}"${video?` data-kind="video" data-video="${escapeHtml(videoUrlFor(f))}"`:''}>
+    ${thumbHtml}
     <div class="cbadges"><span class="cstate ${st}">${escapeHtml(st||'unmarked')}</span><span style="color:#888;font-weight:400;letter-spacing:0;text-transform:none">${escapeHtml((f.dt||'').slice(11,16))}</span></div>
     <div class="cname" title="${escapeHtml(f.relative_path||'')}">${escapeHtml(f.filename||f.relative_path||'')}</div>
     <div class="csub">${escapeHtml((f.dt||'').slice(0,10))} · ${escapeHtml(f.source||'')}${extra||''}</div>
@@ -968,6 +991,7 @@ function libBadge(f){
   const st=f.cull_state||'';
   if(st==='keep')return {cls:'keep',text:'keep'};
   if(st==='reject')return {cls:'reject',text:'reject'};
+  if(f.frame_class==='video')return {cls:'video',text:'video'};
   if(f.session_ref)return {cls:'session',text:'in_session'};
   if(f.date_trusted===false)return {cls:'needs',text:'needs_date_fix'};
   return {cls:'',text:'backlog'};
@@ -979,8 +1003,9 @@ function filmCard(f,n){
   const soft=f.looks_soft?`<span class="fbadge soft" title="sharpness ${escapeHtml(String(f.sharpness??''))} is under the soft line">looks soft</span>`:'';
   const name=escapeHtml(f.filename||f.relative_path||'');
   const selected=(typeof LIB_SELECTED!=='undefined')&&LIB_SELECTED.has(f.relative_path);
-  return `<article class="fcard ${escapeHtml(st)}${selected?' selected':''}" data-n="${n}" data-source="${escapeHtml(f.source||'')}" data-path="${escapeHtml(f.relative_path||'')}" data-large="${escapeHtml(big)}" data-name="${name}" data-dt="${escapeHtml(f.dt||'')}" data-size="${escapeHtml(f.size_bytes||0)}" data-folder="${escapeHtml(f.folder||'')}" data-session="${escapeHtml(f.session_ref||'')}" data-trusted="${f.date_trusted===false?'0':'1'}">
-    <div class="fthumb"><img loading="lazy" src="${escapeHtml(small)}" alt="${name}" onclick="libCardClick(event,this.closest('.fcard'))"><span class="fbadge ${badge.cls}">${badge.text}</span>${soft}
+  const video=f.frame_class==='video';
+  return `<article class="fcard ${escapeHtml(st)}${selected?' selected':''}" data-n="${n}" data-source="${escapeHtml(f.source||'')}" data-path="${escapeHtml(f.relative_path||'')}" data-large="${escapeHtml(big)}" data-name="${name}" data-dt="${escapeHtml(f.dt||'')}" data-size="${escapeHtml(f.size_bytes||0)}" data-folder="${escapeHtml(f.folder||'')}" data-session="${escapeHtml(f.session_ref||'')}" data-trusted="${f.date_trusted===false?'0':'1'}"${video?` data-kind="video" data-video="${escapeHtml(videoUrlFor(f))}"`:''}>
+    <div class="fthumb"><img loading="lazy" src="${escapeHtml(small)}" alt="${name}" onclick="libCardClick(event,this.closest('.fcard'))">${video?'<span class="fplay">▶</span>':''}<span class="fbadge ${badge.cls}">${badge.text}</span>${soft}
       <div class="cacts"><button onclick="markCatCard(this,'keep',event)">keep</button><button onclick="markCatCard(this,'reject',event)">reject</button><button onclick="markCatCard(this,'clear',event)">clear</button></div>
     </div>
   </article>`;
@@ -1006,7 +1031,7 @@ function applyCatMark(card,state){
   if(badge){badge.textContent=state||'unmarked';badge.className='cstate '+(state||'');}
   const fbadge=card.querySelector('.fbadge');
   if(fbadge){
-    const b=state==='keep'?{cls:'keep',text:'keep'}:state==='reject'?{cls:'reject',text:'reject'}:libBadge({cull_state:'',session_ref:card.dataset.session,date_trusted:card.dataset.trusted!=='0'});
+    const b=state==='keep'?{cls:'keep',text:'keep'}:state==='reject'?{cls:'reject',text:'reject'}:libBadge({cull_state:'',frame_class:card.dataset.kind==='video'?'video':'',session_ref:card.dataset.session,date_trusted:card.dataset.trusted!=='0'});
     fbadge.textContent=b.text;fbadge.className='fbadge '+b.cls;
   }
 }
@@ -2994,6 +3019,36 @@ def _do_job(cfg: UserConfig, path: str, op: str, extra: dict) -> None:
                            "error": str(e), "updated": time.time()}
 
 
+def _parse_http_range(header: str | None, size: int) -> tuple[int, int, bool]:
+    """Parse a single-range ``Range`` header against a file size.
+
+    Returns ``(start, end_inclusive, is_partial)``.  A missing or malformed
+    header serves the whole file; a well-formed but unsatisfiable range
+    raises ``ValueError`` so the caller can answer 416.
+    """
+    if size <= 0:
+        raise ValueError("empty file has no ranges")
+    if not header or not header.strip().lower().startswith("bytes="):
+        return 0, size - 1, False
+    spec = header.strip()[6:].split(",", 1)[0].strip()
+    if "-" not in spec:
+        return 0, size - 1, False
+    first, _, last = spec.partition("-")
+    try:
+        if first.strip() == "":
+            suffix = int(last.strip())
+            if suffix <= 0:
+                return 0, size - 1, False
+            return max(0, size - suffix), size - 1, True
+        start = int(first.strip())
+        end = size - 1 if last.strip() == "" else int(last.strip())
+    except ValueError:
+        return 0, size - 1, False
+    if start < 0 or start >= size or end < start:
+        raise ValueError("range not satisfiable")
+    return start, min(end, size - 1), True
+
+
 def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
     """Build the local HTTP server (separated from serve_forever for tests)."""
     # Upgrade an older catalog before serving (GSD-320): the cull views need
@@ -3177,6 +3232,93 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
                     result["content_type"],
                     {"Cache-Control": cache_ctl},
                 )
+            elif u.path == "/api/video":
+                # Catalog video playback: streams the original (local file,
+                # or a bounded SSH range read from the NAS) with HTTP Range
+                # support so the browser player can seek.  The row lookup
+                # means no arbitrary filesystem path is ever served.
+                source = q.get("source", [""])[0]
+                rel = q.get("path", [""])[0]
+                if not source or not rel:
+                    self.send_error(400, "source and path are required")
+                    return
+                try:
+                    from . import thumbs
+
+                    media = thumbs.video_playback(cfg, source, rel)
+                except CatalogSchemaError as e:
+                    self.send_error(500, str(e))
+                    return
+                except ValueError as e:
+                    self.send_error(400, str(e))
+                    return
+                local_path = media["local_path"]
+                remote_path = media["remote_path"]
+                if local_path is None and (
+                    not remote_path or not cfg.nas_host
+                ):
+                    self.send_error(404, "no playable source for that video")
+                    return
+                size = int(media["size"])
+                if size <= 0:
+                    self.send_error(404, "video file is empty or missing")
+                    return
+                try:
+                    start, end, partial = _parse_http_range(
+                        self.headers.get("Range"), size
+                    )
+                except ValueError:
+                    self.send_response(416)
+                    self.send_header("Content-Range", f"bytes */{size}")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                length = end - start + 1
+                self.send_response(206 if partial else 200)
+                self.send_header("Content-Type", media["content_type"])
+                self.send_header("Content-Length", str(length))
+                self.send_header("Accept-Ranges", "bytes")
+                if partial:
+                    self.send_header(
+                        "Content-Range", f"bytes {start}-{end}/{size}"
+                    )
+                self.send_header("Cache-Control", "private, max-age=3600")
+                self.end_headers()
+                proc = None
+                try:
+                    if local_path is not None:
+                        with local_path.open("rb") as fh:
+                            fh.seek(start)
+                            remaining = length
+                            while remaining > 0:
+                                chunk = fh.read(min(256 * 1024, remaining))
+                                if not chunk:
+                                    break
+                                self.wfile.write(chunk)
+                                remaining -= len(chunk)
+                    else:
+                        proc = subprocess.Popen(
+                            thumbs.remote_range_argv(
+                                cfg.nas_host, remote_path, start, length
+                            ),
+                            stdout=subprocess.PIPE,
+                            stderr=subprocess.DEVNULL,
+                        )
+                        remaining = length
+                        while remaining > 0:
+                            chunk = proc.stdout.read(min(256 * 1024, remaining))
+                            if not chunk:
+                                break
+                            self.wfile.write(chunk)
+                            remaining -= len(chunk)
+                except (BrokenPipeError, ConnectionResetError, OSError):
+                    pass  # client sought away or disconnected mid-stream
+                finally:
+                    if proc is not None:
+                        try:
+                            proc.terminate()
+                        except OSError:
+                            pass
             elif u.path == "/api/library":
                 # Catalog-backed library cull view (GSD-320): filters, header
                 # counts by cull state, one page of 60 rows at a time.
@@ -3215,6 +3357,10 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
                         frame["relative_path"],
                         edge=thumbs.LARGE_EDGE,
                     )
+                    if frame.get("frame_class") == "video":
+                        frame["video"] = thumbs.video_url(
+                            frame["source"], frame["relative_path"]
+                        )
                 try:
                     payload["roots"] = catalog_source_roots(cfg.catalog_path)
                 except CatalogSchemaError:

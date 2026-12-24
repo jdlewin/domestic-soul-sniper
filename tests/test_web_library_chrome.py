@@ -228,6 +228,7 @@ vm.runInThisContext('renderCatalogTree();renderCalendar();');
 process.stdout.write(JSON.stringify({
   tree: els['catalog-tree'] ? els['catalog-tree'].innerHTML : '',
   cal: els['cal-grid'] ? els['cal-grid'].innerHTML : '',
+  matches: (typeof findSessionsByName==='function') ? findSessionsByName('weaving').map(function(s){return s.name;}) : [],
 }));
 """
 
@@ -257,7 +258,7 @@ def _render_page(
     )
     assert result.returncode == 0, result.stderr
     out = json.loads(result.stdout)
-    return {"tree": out["tree"], "cal": out["cal"]}
+    return {"tree": out["tree"], "cal": out["cal"], "matches": out.get("matches", [])}
 
 
 def test_tree_opens_the_active_month_branch_and_calendar_draws_dots(tmp_path: Path) -> None:
@@ -319,6 +320,16 @@ def test_tree_reveals_session_in_non_active_month_when_expanded(tmp_path: Path) 
         tmp_path, months, {}, sessions=sessions, expand_month="2021-12"
     )
     assert "2021-12-15 reception" in shown["tree"]
+
+
+def test_session_name_search_finds_sessions_by_name(tmp_path: Path) -> None:
+    months = [{"month": "2021-12", "files": 5}]
+    sessions = [
+        {"name": "676-fuji", "date": "2026-10-31", "path": "/a/2026-10-31-676-fuji", "raw": 1},
+        {"name": "weaving-demo", "date": "2021-12-15", "path": "/a/2021-12-15-weaving-demo", "raw": 3},
+    ]
+    out = _render_page(tmp_path, months, {}, sessions=sessions)
+    assert out["matches"] == ["weaving-demo"]
 
 
 def test_mono_font_route_serves_jetbrains_and_404s_when_missing(

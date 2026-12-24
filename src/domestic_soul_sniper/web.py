@@ -349,7 +349,7 @@ input{background:#3b4252;color:#d8dee9;border:1px solid #4c566a;border-radius:6p
 <div id="layout">
 <aside id="sidebar">
 <div id="sidebar-inner">
-<input id="catalog-search" placeholder="search catalog" size="20" title="search catalog by filename" aria-label="search catalog">
+<input id="catalog-search" placeholder="search catalog" size="20" title="search catalog by filename, or by session name" aria-label="search catalog">
 <div id="catalog-tree" aria-label="catalog and shoots tree"></div>
 <button id="b-import-toggle" title="copy a card into today's automatic inbox">⇪ import card</button>
 <div id="import-panel" style="display:none;background:#141414;border-bottom:1px solid #222;padding:12px 0;font-size:13px">
@@ -1444,6 +1444,11 @@ function pruneSessionTabs(){
   OPEN_TABS=OPEN_TABS.filter(t=>t.kind!=='session'||paths.has(t.path));
   if(ACTIVE_TAB&&!OPEN_TABS.some(t=>t.key===ACTIVE_TAB.key))ACTIVE_TAB=OPEN_TABS[0]||null;
 }
+function findSessionsByName(q){
+  const needle=String(q||'').trim().toLowerCase();
+  if(!needle)return [];
+  return (SESSIONS||[]).filter(s=>String(s.name||'').toLowerCase().includes(needle));
+}
 function expandTreeToMonth(monthKey){
   if(!monthKey||!/^\\d{4}-\\d{2}$/.test(monthKey))return;
   const y=monthKey.slice(0,4);
@@ -1992,9 +1997,23 @@ document.getElementById('b-new-shoot-tab').onclick=()=>document.getElementById('
 document.getElementById('cal-prev').onclick=()=>{CAL_MONTH--;if(CAL_MONTH<0){CAL_MONTH=11;CAL_YEAR--;}renderCalendar();};
 document.getElementById('cal-next').onclick=()=>{CAL_MONTH++;if(CAL_MONTH>11){CAL_MONTH=0;CAL_YEAR++;}renderCalendar();};
 document.getElementById('cal-today').onclick=()=>{const now=new Date();CAL_YEAR=now.getFullYear();CAL_MONTH=now.getMonth();CAL_SELECTED_MD=todayMd();renderCalendar();};
+document.getElementById('catalog-search').addEventListener('input',e=>{
+  const q=e.target.value.trim();
+  if(q.length<2)return;
+  findSessionsByName(q).forEach(s=>expandTreeToMonth(String(s.date||'').slice(0,7)));
+  renderCatalogTree();
+});
 document.getElementById('catalog-search').addEventListener('keydown',async e=>{
   if(e.key==='Enter'){
     const v=e.target.value.trim();
+    const matches=findSessionsByName(v);
+    if(matches.length){
+      const s=matches[matches.length-1];
+      expandTreeToMonth(String(s.date||'').slice(0,7));
+      openSessionTab(s.path);
+      setProgress(matches.length>1?`found ${matches.length} sessions matching "${v}" — opened ${s.date}-${s.name}`:`found session ${s.date}-${s.name}`,1,1);
+      return;
+    }
     const tab=activeTab();
     if(!(tab&&tab.kind==='month'))await setMode('library');
     document.getElementById('lib-name').value=v;

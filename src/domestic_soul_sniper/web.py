@@ -575,12 +575,18 @@ function setProgress(message,done=null,total=null){
   }
 }
 async function loadSessions(){
+  const prevPaths=new Set((SESSIONS||[]).map(s=>s.path));
   try{
     SESSIONS=await api('/api/sessions');
   }catch(e){
     document.getElementById('bar').textContent='sessions failed: '+e.message;
     SESSIONS=[];
   }
+  // Sessions that appeared since the last load (just created): open their
+  // tree branches so they are actually visible in the left pane.
+  if(prevPaths.size)SESSIONS.forEach(s=>{
+    if(!prevPaths.has(s.path))expandTreeToMonth(String(s.date||'').slice(0,7));
+  });
   if(SESSIONS.length){
     if(!SESS||!SESSIONS.some(s=>s.path===SESS))SESS=SESSIONS[0].path;
   }else if(TABS_READY){
@@ -1438,9 +1444,22 @@ function pruneSessionTabs(){
   OPEN_TABS=OPEN_TABS.filter(t=>t.kind!=='session'||paths.has(t.path));
   if(ACTIVE_TAB&&!OPEN_TABS.some(t=>t.key===ACTIVE_TAB.key))ACTIVE_TAB=OPEN_TABS[0]||null;
 }
+function expandTreeToMonth(monthKey){
+  if(!monthKey||!/^\\d{4}-\\d{2}$/.test(monthKey))return;
+  const y=monthKey.slice(0,4);
+  TREE_OPEN[(Math.floor(Number(y)/10)*10)+'s']=true;
+  TREE_OPEN[y]=true;
+  TREE_OPEN['m:'+monthKey]=true;
+}
 function activateTab(tab){
   let pending=null;
   ACTIVE_TAB=tab;
+  // Always reveal the active tab's branch in the left tree, even when the
+  // session's capture month differs from the folder month being browsed.
+  const revealMonth=tab.kind==='session'
+    ? String(((SESSIONS||[]).find(x=>x.path===tab.path)||{}).date||'').slice(0,7)
+    : (tab.month||'');
+  expandTreeToMonth(revealMonth);
   persistSidebarState();renderTabs();renderCatalogTree();
   const grid=document.getElementById('grid'),cat=document.getElementById('cat-panel');
   document.getElementById('light').classList.remove('open');
@@ -2039,7 +2058,9 @@ async function szPoll(){
       szStatus('created: '+made);
       document.getElementById('sz-confirm').disabled=false;
       document.getElementById('sz-create-new').disabled=false;
-      loadSessions();
+      await loadSessions();
+      // Open the new sessions so they show up as tabs and in the left tree.
+      (j.sessions||[]).forEach(s=>{if(s.path)openSessionTab(s.path);});
       return;
     }
     SZ.timer=setTimeout(szPoll,500);

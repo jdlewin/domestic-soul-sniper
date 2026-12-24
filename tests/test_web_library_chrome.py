@@ -317,6 +317,32 @@ def test_tree_highlights_no_month_when_the_shoot_month_is_absent(tmp_path: Path)
     assert 'tree-row month' in out["tree"]
 
 
+def test_tree_ignores_a_stale_month_box_when_a_shoot_is_open(tmp_path: Path) -> None:
+    # Proofs keeps the old library month in the month box. With a shoot open
+    # whose month is not in the catalog, that stale value must not be painted.
+    months = [{"month": "2022-01", "files": 10}]
+    pre = (
+        "document.getElementById('lib-month').value='2022-01';"
+        "SESSIONS=[{path:'/s/skate',date:'2019-07-04',name:'old',raw:1}];"
+        "SESS='/s/skate';MODE='proofs';"
+    )
+    out = _render_page(tmp_path, months, {}, pre=pre)
+    assert 'tree-row month active' not in out["tree"]
+    assert 'tree-row month' in out["tree"]
+
+
+def test_tree_still_highlights_the_month_box_in_library(tmp_path: Path) -> None:
+    months = [
+        {"month": "2022-01", "files": 10},
+        {"month": "2021-09", "files": 7},
+    ]
+    pre = "document.getElementById('lib-month').value='2021-09';MODE='library';"
+    out = _render_page(tmp_path, months, {}, pre=pre)
+    rows = re.findall(r'class="tree-row (decade|year|month)( active)?"[^>]*>.*?tlabel">([^<]*)<', out["tree"])
+    assert ("month", " active", "2021-09") in rows
+    assert ("month", " active", "2022-01") not in rows
+
+
 def test_sessionize_panel_is_hidden_outside_library(tmp_path: Path) -> None:
     months = [{"month": "2021-12", "files": 40}]
     proofs = _render_page(tmp_path, months, {}, pre="MODE='proofs';updateRailChrome('proofs');")

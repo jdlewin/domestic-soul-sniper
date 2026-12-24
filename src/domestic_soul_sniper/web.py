@@ -1405,6 +1405,9 @@ function renderCatalogTree(){
   const shootMonth=openShoot&&/^\\d{4}-\\d{2}/.test(String(openShoot.date||''))?String(openShoot.date).slice(0,7):'';
   let active=(document.getElementById('lib-month')?.value||'').trim();
   if(!/^\\d{4}-\\d{1,2}$/.test(active))active='';
+  // The month box is the library filter. In the session views it can still hold
+  // an old library month, so ignore it whenever a shoot is open.
+  if(!libView&&openShoot)active='';
   let focus='';
   if(libView){
     if(!active){

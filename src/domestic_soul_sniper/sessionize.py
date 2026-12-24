@@ -292,12 +292,14 @@ def _catalog_rows(
         rel = str(item.get("relative_path") or "")
         if not rel:
             continue
-        suffix = Path(rel).suffix.lower()
-        if suffix not in STILL_FORMATS:
+        # list_frames is RAF-only (copied-mode import takes RAFs), so pull
+        # only the rows the page can list.  Catalog JPG siblings used to be
+        # pulled into the work folder and never shown (GSD-337 review).
+        if Path(rel).suffix.lower() != ".raf":
             continue
         out.append(item)
     if not out:
-        raise ValueError(f"no still frames in catalog folder {source}:{prefix or '/'}")
+        raise ValueError(f"no RAF frames in catalog folder {source}:{prefix or '/'}")
     return root_path, out
 
 

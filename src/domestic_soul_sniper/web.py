@@ -1013,7 +1013,6 @@ async function loadLibrary(reset){
   try{
     const d=await api('/api/library?'+libQuery(CAT_PAGE).toString());
     if(!d.initialized){document.getElementById('cat-grid').innerHTML='<div class="cnote">catalog not initialized — run photo catalog init</div>';document.getElementById('cat-counts').textContent='';return;}
-    LIB_ROOTS=(d.roots&&typeof d.roots==='object')?d.roots:(LIB_ROOTS||{});
     LIB_CURRENT_PAGE=d.page||CAT_PAGE;
     const c=d.counts||{};
     document.getElementById('cat-counts').textContent=`${Number(d.total).toLocaleString()} scanned · ${Number(c.unmarked||0).toLocaleString()} unmarked · ${Number(c.keep||0).toLocaleString()} keep · ${Number(c.reject||0).toLocaleString()} reject · ${d.frames.length} on page`;
@@ -1317,7 +1316,7 @@ document.getElementById('b-do-import').onclick=async()=>{
   }catch(e){button.disabled=false;setProgress('import failed: '+e.message);}
 };
 // --- GSD-329 library chrome: ribbon rail, catalog tree, shoot tabs, calendar + sessionize rail, command palette ---
-let LIB_FRAMES=[], LIB_ROOTS={}, LIB_SELECTED=new Set(), LIB_ANCHOR=null, LIB_HIDE=false, LIB_CURRENT_PAGE=1;
+let LIB_FRAMES=[], LIB_SELECTED=new Set(), LIB_ANCHOR=null, LIB_HIDE=false, LIB_CURRENT_PAGE=1;
 let CAT_MONTHS=[], TREE_OPEN={}, DAY_COUNTS={}, CAL_YEAR=null, CAL_MONTH=null, CAL_SELECTED_MD='';
 let PALETTE_OPEN=false, PALETTE_ITEMS=[], PALETTE_INDEX=0;
 const SZ={parent:'',catalog:null,frames:[],cuts:new Set([0]),names:{},anchor:null,selStart:0,selEnd:0,mode:'copied',jobKey:null,timer:null,visiblePaths:new Set()};

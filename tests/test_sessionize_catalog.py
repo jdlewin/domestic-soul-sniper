@@ -60,13 +60,18 @@ def _sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def _fixture(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict:
+def _fixture(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    extra: dict[str, bytes] | None = None,
+) -> dict:
     local_root = tmp_path / "nas" / SOURCE
     payloads = {
         REL_4614: b"fake-raf-4614-" + b"a" * 2000,
         REL_4615: b"fake-raf-4615-" + b"b" * 2000,
         REL_5000: b"fake-raf-5000-" + b"c" * 2000,
     }
+    payloads.update(extra or {})
     for rel, data in payloads.items():
         p = local_root / rel
         p.parent.mkdir(parents=True, exist_ok=True)
@@ -523,6 +528,21 @@ def test_materialize_only_refuses_anything_that_is_not_a_catalog_row(
     with pytest.raises(ValueError):
         sessionize.materialize_catalog_folder(fx["cfg"], SOURCE, "2020/03", only=[""])
     assert fx["pulled"] == []
+
+
+def test_catalog_keeps_raf_rows_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A catalog JPG next to the RAFs is not pulled or listed (GSD-337 review)."""
+    jpg = "2020/03/DSCF4614.JPG"
+    fx = _fixture(
+        tmp_path, monkeypatch, extra={jpg: b"\xff\xd8fake-jpg-" + b"z" * 500}
+    )
+    got = sessionize.materialize_catalog_folder(fx["cfg"], SOURCE, "2020/03")
+    assert sorted(got["rows"]) == ["DSCF4614.RAF", "DSCF4615.RAF"]
+    assert [p[1] for p in fx["pulled"]] == [
+        f"{NAS_ROOT}/{REL_4614}",
+        f"{NAS_ROOT}/{REL_4615}",
+    ]
+    assert not (Path(got["path"]) / "DSCF4614.JPG").exists()
 
 
 def test_catalog_thumb_route_pulls_one_row_and_rejects_unknown(

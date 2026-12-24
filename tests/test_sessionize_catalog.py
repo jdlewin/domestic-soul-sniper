@@ -593,3 +593,95 @@ def test_cold_pulls_in_one_process_do_not_share_a_holding_file(
         fx["payloads"][REL_4614]
     )
     assert sorted(p.name for p in work.iterdir()) == ["DSCF4614.RAF"]
+
+
+_STANDALONE_SHIM = r"""
+function makeEl(id){
+  return {id, textContent:'', innerHTML:'', value:'', checked:false, dataset:{}, disabled:false,
+    style:{}, children:[],
+    classList:{_s:new Set(), add(...c){c.forEach(x=>this._s.add(x))}, remove(...c){c.forEach(x=>this._s.delete(x))},
+      toggle(c,f){f?this._s.add(c):this._s.delete(c)}, contains(c){return this._s.has(c)}},
+    querySelectorAll(){return []}, querySelector(){return null},
+    addEventListener(){}, click(){}, focus(){}, remove(){},
+    getAttribute(){return null}, setAttribute(){}, closest(){return null}};
+}
+const els={};
+function getEl(id){ if(!els[id]) els[id]=makeEl(id); return els[id]; }
+global.document={
+  getElementById:getEl,
+  createElement:(t)=>makeEl(t),
+  querySelectorAll:()=>[],
+  querySelector:()=>null,
+  addEventListener(){},
+  body:makeEl('body'), documentElement:makeEl('html'), cookie:''};
+const FETCHED=[];
+global.window={addEventListener(){}, location:{search:'',href:'http://x/'},
+  localStorage:{getItem(){return null},setItem(){}}, history:{replaceState(){}},
+  setInterval:()=>0, clearInterval(){}, setTimeout:()=>0, clearTimeout:()=>0};
+global.location=global.window.location; global.localStorage=global.window.localStorage;
+global.history=global.window.history;
+const RESPONSES={
+  path:{path:'/Users/lawrence/Pictures/sony-card', frames:[
+    {relative_path:'DSCF0001.RAF', name:'DSCF0001.RAF', dt:'2020-03-14T09:00:00'}],
+    proposed:[{start:0, name:'alpha'}]},
+  source:{path:'/tmp/work/abc', display_path:'/volume1/Family Photos/2020/03',
+    catalog:{source:'Family Photos', prefix:'2020/03'},
+    frames:[{relative_path:'DSCF4614.RAF', name:'DSCF4614.RAF', dt:'2020-03-14T09:00:00',
+      catalog_source:'Family Photos', catalog_relative_path:'2020/03/DSCF4614.RAF'}],
+    proposed:[{start:0, name:'alpha'}]},
+};
+global.fetch=(url)=>{
+  FETCHED.push(String(url));
+  const body=String(url).includes('source=')?RESPONSES.source:RESPONSES.path;
+  return Promise.resolve({ok:true, json:()=>Promise.resolve(body), text:()=>Promise.resolve('')});
+};
+global.navigator={userAgent:'node'};
+const vm=require('vm'), fs=require('fs');
+vm.runInThisContext(fs.readFileSync(process.argv[2],'utf8'),{filename:'page.js'});
+(async () => {
+  document.getElementById('parent').value='/Users/lawrence/Pictures/sony-card';
+  await load();
+  const localUrl=FETCHED[FETCHED.length-1];
+  const localThumb=thumbUrl({relative_path:'DSCF0001.RAF'});
+  const localNameCount=Object.keys(NAMES||{}).length;
+  await load('Family Photos','2020/03');
+  const catUrl=FETCHED[FETCHED.length-1];
+  const catThumb=thumbUrl({relative_path:'DSCF4614.RAF'});
+  const out={localUrl, localThumb, localNameCount, catUrl, catThumb,
+    fetched:FETCHED.slice()};
+  process.stdout.write(JSON.stringify(out));
+})().catch(e=>{ process.stderr.write(String(e&&e.stack||e)); process.exit(1); });
+"""
+
+
+def test_standalone_sessionize_page_local_and_catalog_loads(tmp_path: Path) -> None:
+    """The /sessionize page keeps local folders and adds catalog mode (GSD-337)."""
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed on this box")
+    script = re.search(r"<script>(.*)</script>", SESSIONIZE_PAGE, re.DOTALL).group(1)
+    (tmp_path / "page.js").write_text(script)
+    (tmp_path / "shim.js").write_text(_STANDALONE_SHIM)
+    result = subprocess.run(
+        [node, str(tmp_path / "shim.js"), str(tmp_path / "page.js")],
+        capture_output=True, text=True, check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    out = json.loads(result.stdout)
+    local = "/Users/lawrence/Pictures/sony-card"
+    # Local folder regression: the old path query and path-based previews stay.
+    assert out["localUrl"] == "/api/sessionize?path=" + urllib.parse.quote(local, safe="")
+    assert out["localThumb"] == (
+        "/api/sessionize/thumb?path=" + urllib.parse.quote(local, safe="")
+        + "&rel=DSCF0001.RAF"
+    )
+    assert out["localNameCount"] == 1
+    # Catalog mode: no raw folder path is sent; previews name a catalog row.
+    assert out["catUrl"] == (
+        "/api/sessionize?source=Family%20Photos&prefix=2020%2F03"
+    )
+    assert out["catThumb"] == (
+        "/api/sessionize/thumb?source=Family%20Photos&prefix=2020%2F03"
+        "&rel=DSCF4614.RAF"
+    )
+    assert "/volume1" not in out["catThumb"] and "/volume1" not in out["catUrl"]

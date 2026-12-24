@@ -29,9 +29,10 @@ sessions only in the tests.
        every file with relative path, kind, stem, bytes and sha256, plus
        waiting rejects (with their eligible-at time) and session-level
        blockers. Deletes nothing.
-     - Real run: needs `confirm="PURGE"` and, when passed, a matching
-       `--expected-files` count. Hashes are re-checked immediately before
-       deleting; a changed or vanished file stops the run.
+     - Real run: needs `confirm="PURGE"` and, when passed, matching
+       `--expected-images` / `--expected-files` counts. Hashes are
+       re-checked immediately before deleting; a changed or vanished file
+       stops the run.
      - Manifest: `logs/purge-manifest-<epoch>.json` — one entry per deleted
        file (`path`, `relative`, `kind`, `stem`, `bytes`, `sha256`),
        `bytes_freed`, `images`, `files`, `errors`, `created_at`, and the `nas`
@@ -93,8 +94,8 @@ folder standing in for the NAS:
   variant exports)
 - referenced session refused, originals untouched
 - dry-run accuracy (every file with sha256/bytes, nothing deleted) and the
-  confirmed run deleting exactly that set; stale `--expected-files` refused;
-  confirmation word required
+  confirmed run deleting exactly that set; stale `--expected-images` /
+  `--expected-files` counts refused; confirmation word required
 - deletion manifest contents (entries, sha256, bytes_freed, timestamp,
   confirm, nas block) and `logs/purge.log`
 - local evict never touches the NAS; purge never touches the NAS; purge after

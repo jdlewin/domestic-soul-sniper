@@ -535,11 +535,29 @@ def _refresh_after_purge(session: Session, deleted_raw_names: set[str]) -> None:
     save_session(session)
 
 
+def _check_expected(
+    plan: dict[str, Any],
+    expected_images: int | None,
+    expected_files: int | None,
+) -> None:
+    if expected_images is not None and expected_images != plan["images"]:
+        raise RuntimeError(
+            f"purge images changed ({expected_images} reviewed, {plan['images']} now); "
+            "review the dry run again"
+        )
+    if expected_files is not None and expected_files != plan["files"]:
+        raise RuntimeError(
+            f"purge files changed ({expected_files} reviewed, {plan['files']} now); "
+            "review the dry run again"
+        )
+
+
 def purge_rejected_masters(
     session: Session,
     *,
     cfg: UserConfig | None = None,
     confirm: str | None = None,
+    expected_images: int | None = None,
     expected_files: int | None = None,
     dry_run: bool = False,
     now: float | None = None,
@@ -547,15 +565,17 @@ def purge_rejected_masters(
     """Delete rejected masters (RAW + derivatives) after the cooling-off period.
 
     Dry run returns the plan and changes nothing.  A real run needs
-    ``confirm="PURGE"`` and, when given, an ``expected_files`` count that still
-    matches the plan.  Every deleted file is recorded in a manifest under
-    ``logs/`` with path, sha256, bytes freed, and timestamp.  The NAS copy is
-    never deleted here; the manifest lists the NAS targets for a deliberate
-    deletion sync.  Reject markers stay in place as the decision record.
+    ``confirm="PURGE"`` and, when given, ``expected_images`` /
+    ``expected_files`` counts that still match the plan.  Every deleted file
+    is recorded in a manifest under ``logs/`` with path, sha256, bytes freed,
+    and timestamp.  The NAS copy is never deleted here; the manifest lists
+    the NAS targets for a deliberate deletion sync.  Reject markers stay in
+    place as the decision record.
     """
     now_ts = _now_ts(now)
     plan = purge_plan(session, cfg=cfg, now=now_ts)
     if dry_run:
+        _check_expected(plan, expected_images, expected_files)
         return plan
     if session.source_mode == "referenced":
         raise RuntimeError(
@@ -571,11 +591,7 @@ def purge_rejected_masters(
             f"refusing to purge rejected masters: confirmation required "
             f"(review the dry run, then pass confirm='{PURGE_CONFIRM}')"
         )
-    if expected_files is not None and expected_files != plan["files"]:
-        raise RuntimeError(
-            f"purge files changed ({expected_files} reviewed, {plan['files']} now); "
-            "review the dry run again"
-        )
+    _check_expected(plan, expected_images, expected_files)
 
     entries = plan["entries"]
     if not entries:

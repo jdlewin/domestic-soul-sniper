@@ -349,6 +349,28 @@ def test_dry_run_lists_every_file_and_a_real_run_matches_the_manifest(
         purge_rejected_masters(session, cfg=cfg, confirm=PURGE_CONFIRM, expected_files=99)
     assert len(_artifacts(session, REJECTED)) == 5
 
+    # Image count and file count can both pin the reviewed list; a changed
+    # image count stops even a dry run before the owner sees a different list.
+    with pytest.raises(RuntimeError, match="purge images changed"):
+        purge_rejected_masters(session, cfg=cfg, dry_run=True, expected_images=99)
+    with pytest.raises(RuntimeError, match="purge images changed"):
+        purge_rejected_masters(
+            session,
+            cfg=cfg,
+            confirm=PURGE_CONFIRM,
+            expected_images=99,
+            expected_files=plan["files"],
+        )
+    pinned = purge_rejected_masters(
+        session,
+        cfg=cfg,
+        dry_run=True,
+        expected_images=plan["images"],
+        expected_files=plan["files"],
+    )
+    assert pinned["dry_run"] is True
+    assert len(_artifacts(session, REJECTED)) == 5
+
     # Confirmed run deletes exactly what the dry run listed.
     result = purge_rejected_masters(
         session, cfg=cfg, confirm=PURGE_CONFIRM, expected_files=plan["files"]
@@ -580,6 +602,25 @@ def test_cli_hygiene_and_purge(
     assert "purge dry run" in out
     assert "delete raw/20261208_120002_X-E3_DSCF1002.RAF" in out
     assert "nas targets" in out
+    assert len(_artifacts(session, REJECTED)) == 5
+
+    # Pinned counts pass when they match the list, and stop a changed list.
+    rc = cli.main(
+        [
+            "purge",
+            str(sdir),
+            "--dry-run",
+            "--expected-images",
+            "1",
+            "--expected-files",
+            "5",
+        ]
+    )
+    assert rc == 0
+    assert "purge dry run" in capsys.readouterr().out
+    rc = cli.main(["purge", str(sdir), "--dry-run", "--expected-images", "99"])
+    assert rc == 1
+    assert "purge images changed" in capsys.readouterr().err
     assert len(_artifacts(session, REJECTED)) == 5
 
     # No confirmation word: refused, nothing deleted.

@@ -106,7 +106,14 @@ def test_http_day_counts_and_library_roots(tmp_path: Path) -> None:
 
 def test_library_chrome_and_palette_are_present() -> None:
     for needle in (
-        'id="ribbon-rail"',
+        'id="pane-cull"',
+        'id="pane-grade"',
+        'id="pane-tag"',
+        'id="pane-export"',
+        'id="pane-sessionize"',
+        'id="pane-calendar"',
+        'data-pane="cull"',
+        'data-pane="calendar"',
         'id="catalog-search"',
         'id="catalog-tree"',
         'id="shoot-tabs"',
@@ -129,6 +136,9 @@ def test_library_chrome_and_palette_are_present() -> None:
         'id="palette-input"',
         'id="palette-list"',
         'id="palette-preview"',
+        'id="cat-modal-video"',
+        "/api/video",
+        "videoUrlFor",
         "↑↓ navigate · ⏎ run · esc close",
         "Sessionize visible frames…",
         "Sessionize folder…",
@@ -165,10 +175,11 @@ def test_page_scripts_are_valid_javascript(tmp_path: Path) -> None:
 # --- GSD-330: the three owner fixes on top of the GSD-329 chrome -----------
 
 def test_topbar_has_one_on_this_day_control() -> None:
-    # The mode tab is the only On This Day control; the old top bar link is gone.
+    # The calendar pane icon is the only On This Day control; the old top bar
+    # link and mode tabs are gone (sidebar redesign).
     assert PAGE.count(">on this day<") == 1
     assert '<a href="/today"' not in PAGE
-    assert 'data-mode="onthisday"' in PAGE
+    assert 'data-pane="calendar"' in PAGE
 
 
 def test_calendar_dot_mark_is_bright_and_big_enough() -> None:
@@ -211,29 +222,43 @@ const vm=require('vm'), fs=require('fs');
 vm.runInThisContext(fs.readFileSync(process.argv[2],'utf8'),{filename:'page.js'});
 const cfg=JSON.parse(fs.readFileSync(process.argv[3],'utf8'));
 vm.runInThisContext('CAT_MONTHS='+JSON.stringify(cfg.months)+';DAY_COUNTS='+JSON.stringify(cfg.days)+';');
+if(cfg.sessions)vm.runInThisContext('SESSIONS='+JSON.stringify(cfg.sessions)+';');
+if(cfg.expandMonth)vm.runInThisContext('expandTreeToMonth('+JSON.stringify(cfg.expandMonth)+');');
 vm.runInThisContext('renderCatalogTree();renderCalendar();');
 process.stdout.write(JSON.stringify({
   tree: els['catalog-tree'] ? els['catalog-tree'].innerHTML : '',
   cal: els['cal-grid'] ? els['cal-grid'].innerHTML : '',
+  matches: (typeof findSessionsByName==='function') ? findSessionsByName('weaving').map(function(s){return s.name;}) : [],
 }));
 """
 
 
-def _render_page(tmp_path: Path, months: list, days: dict) -> dict:
+def _render_page(
+    tmp_path: Path,
+    months: list,
+    days: dict,
+    sessions: list | None = None,
+    expand_month: str | None = None,
+) -> dict:
     node = shutil.which("node")
     if node is None:
         pytest.skip("node is not installed on this box")
     script = re.search(r"<script>(.*)</script>", PAGE, re.DOTALL).group(1)
     (tmp_path / "page.js").write_text(script)
     (tmp_path / "shim.js").write_text(_SHIM)
-    (tmp_path / "data.json").write_text(json.dumps({"months": months, "days": days}))
+    cfg = {"months": months, "days": days}
+    if sessions is not None:
+        cfg["sessions"] = sessions
+    if expand_month is not None:
+        cfg["expandMonth"] = expand_month
+    (tmp_path / "data.json").write_text(json.dumps(cfg))
     result = subprocess.run(
         [node, str(tmp_path / "shim.js"), str(tmp_path / "page.js"), str(tmp_path / "data.json")],
         capture_output=True, text=True, check=False,
     )
     assert result.returncode == 0, result.stderr
     out = json.loads(result.stdout)
-    return {"tree": out["tree"], "cal": out["cal"]}
+    return {"tree": out["tree"], "cal": out["cal"], "matches": out.get("matches", [])}
 
 
 def test_tree_opens_the_active_month_branch_and_calendar_draws_dots(tmp_path: Path) -> None:
@@ -269,6 +294,42 @@ def test_tree_opens_the_active_month_branch_and_calendar_draws_dots(tmp_path: Pa
     assert len(cells) == 42
     dots = re.findall(r'data-md="(\d{2}-\d{2})"[^>]*><span>\d+</span><span class="cal-dot"', out["cal"])
     assert sorted(set(dots)) == ["12-05", "12-23"]
+
+
+def test_tree_reveals_session_in_non_active_month_when_expanded(tmp_path: Path) -> None:
+    months = [
+        {"month": "2022-01", "files": 10},
+        {"month": "2021-12", "files": 5},
+    ]
+    sessions = [
+        {
+            "name": "reception",
+            "date": "2021-12-15",
+            "path": "/archive/2021/2021-12-15-reception",
+            "raw": 3,
+        }
+    ]
+    # Default tree state: the active month is 2022-01, so the 2021 branch
+    # (and the shoot in it) stays collapsed — the reported bug.
+    hidden = _render_page(tmp_path, months, {}, sessions=sessions)
+    assert "reception" not in hidden["tree"]
+
+    # After expandTreeToMonth (now done on tab activation and when a reload
+    # discovers new sessions), the shoot row is rendered under 2021-12.
+    shown = _render_page(
+        tmp_path, months, {}, sessions=sessions, expand_month="2021-12"
+    )
+    assert "2021-12-15 reception" in shown["tree"]
+
+
+def test_session_name_search_finds_sessions_by_name(tmp_path: Path) -> None:
+    months = [{"month": "2021-12", "files": 5}]
+    sessions = [
+        {"name": "676-fuji", "date": "2026-10-31", "path": "/a/2026-10-31-676-fuji", "raw": 1},
+        {"name": "weaving-demo", "date": "2021-12-15", "path": "/a/2021-12-15-weaving-demo", "raw": 3},
+    ]
+    out = _render_page(tmp_path, months, {}, sessions=sessions)
+    assert out["matches"] == ["weaving-demo"]
 
 
 def test_mono_font_route_serves_jetbrains_and_404s_when_missing(

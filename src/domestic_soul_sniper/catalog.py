@@ -1645,6 +1645,55 @@ def cull_marks_for_paths(
         conn.close()
 
 
+def cull_marks_for_source_paths(
+    path: str | Path | None = None,
+    *,
+    source: str,
+    relative_paths: list[str] | tuple[str, ...],
+) -> dict[str, str]:
+    """Read-only: catalog marks for catalog paths already relative to source.
+
+    Used by the sessionizer when frames come from the catalog (GSD-337), where
+    the folder is a materialized work folder and not inside any scanned root.
+    Returns only marked frames (``keep``/``reject``), keyed by catalog path.
+    """
+    if not relative_paths:
+        return {}
+    db_path = Path(path).expanduser() if path is not None else default_catalog_path()
+    if not db_path.is_file():
+        return {}
+    _, version, _ = _inspect(db_path)
+    if version is None:
+        return {}
+    rels: list[str] = []
+    for rel in relative_paths:
+        try:
+            rels.append(_clean_catalog_relative(rel))
+        except ValueError:
+            continue
+    out: dict[str, str] = {}
+    if not rels:
+        return out
+    conn = connect(db_path)
+    try:
+        unique = sorted(set(rels))
+        for start in range(0, len(unique), 400):
+            batch = unique[start : start + 400]
+            placeholders = ", ".join("?" for _ in batch)
+            rows = conn.execute(
+                "SELECT relative_path, cull_state FROM files "
+                f"WHERE source = ? AND relative_path IN ({placeholders})",
+                [source, *batch],
+            ).fetchall()
+            for row in rows:
+                state = row["cull_state"] or None
+                if state in CULL_STATES:
+                    out[str(row["relative_path"])] = state
+        return out
+    finally:
+        conn.close()
+
+
 def _cull_frame(row: dict[str, Any]) -> dict[str, Any]:
     resolved = resolve_date(row)
     trusted = is_trusted_date(resolved) if resolved.dt else False

@@ -1013,7 +1013,6 @@ async function loadLibrary(reset){
   try{
     const d=await api('/api/library?'+libQuery(CAT_PAGE).toString());
     if(!d.initialized){document.getElementById('cat-grid').innerHTML='<div class="cnote">catalog not initialized — run photo catalog init</div>';document.getElementById('cat-counts').textContent='';return;}
-    LIB_ROOTS=(d.roots&&typeof d.roots==='object')?d.roots:(LIB_ROOTS||{});
     LIB_CURRENT_PAGE=d.page||CAT_PAGE;
     const c=d.counts||{};
     document.getElementById('cat-counts').textContent=`${Number(d.total).toLocaleString()} scanned · ${Number(c.unmarked||0).toLocaleString()} unmarked · ${Number(c.keep||0).toLocaleString()} keep · ${Number(c.reject||0).toLocaleString()} reject · ${d.frames.length} on page`;
@@ -1317,10 +1316,10 @@ document.getElementById('b-do-import').onclick=async()=>{
   }catch(e){button.disabled=false;setProgress('import failed: '+e.message);}
 };
 // --- GSD-329 library chrome: ribbon rail, catalog tree, shoot tabs, calendar + sessionize rail, command palette ---
-let LIB_FRAMES=[], LIB_ROOTS={}, LIB_SELECTED=new Set(), LIB_ANCHOR=null, LIB_HIDE=false, LIB_CURRENT_PAGE=1;
+let LIB_FRAMES=[], LIB_SELECTED=new Set(), LIB_ANCHOR=null, LIB_HIDE=false, LIB_CURRENT_PAGE=1;
 let CAT_MONTHS=[], TREE_OPEN={}, DAY_COUNTS={}, CAL_YEAR=null, CAL_MONTH=null, CAL_SELECTED_MD='';
 let PALETTE_OPEN=false, PALETTE_ITEMS=[], PALETTE_INDEX=0;
-const SZ={parent:'',frames:[],cuts:new Set([0]),names:{},anchor:null,selStart:0,selEnd:0,mode:'copied',jobKey:null,timer:null,visiblePaths:new Set()};
+const SZ={parent:'',catalog:null,frames:[],cuts:new Set([0]),names:{},anchor:null,selStart:0,selEnd:0,mode:'copied',jobKey:null,timer:null,visiblePaths:new Set()};
 const SZ_DEFAULT_NAMES=['alpha','bravo','charlie','delta','echo','foxtrot','golf','hotel','india','juliet','kilo','lima','mike','november','oscar','papa'];
 const MONTH_NAMES=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 function updateRailChrome(mode){
@@ -1503,7 +1502,7 @@ function updateSzFromLibrary(){
   if(!SZ.frames.length)return;
   const selected=LIB_SELECTED.size?LIB_SELECTED:new Set(LIB_FRAMES.map(f=>f.relative_path));
   const idxs=[];
-  SZ.frames.forEach((f,i)=>{if(selected.has(f.relative_path)||selected.has(f.name))idxs.push(i);});
+  SZ.frames.forEach((f,i)=>{if(selected.has(f.relative_path)||selected.has(f.name)||(f.catalog_relative_path&&selected.has(f.catalog_relative_path)))idxs.push(i);});
   if(idxs.length){
     SZ.anchor=idxs[0];
     SZ.selStart=Math.min(...idxs);
@@ -1564,18 +1563,25 @@ function renderSz(){
   if(footer)footer.textContent=SZ.frames.length?`${SZ.frames.length} frames · ${szRanges().length} ranges — rename each range, then confirm.`:'';
   document.querySelectorAll('#sessionize-panel .sz-mode').forEach(b=>b.classList.toggle('active',b.dataset.mode===SZ.mode));
 }
-async function szLoad(parent,selectedPaths){
-  SZ.parent=parent;
+async function szLoad(target,selectedPaths){
+  const isCat=!!(target&&target.source);
+  SZ.parent=isCat?String(target.parent||(target.source+(target.prefix?'/'+target.prefix:''))):String((target&&target.path)||target||'');
+  SZ.catalog=isCat?{source:target.source,prefix:target.prefix||''}:null;
   szStatus('reading…');
   try{
-    const d=await api('/api/sessionize?path='+encodeURIComponent(parent));
+    const qs=isCat
+      ?'source='+encodeURIComponent(SZ.catalog.source)+'&prefix='+encodeURIComponent(SZ.catalog.prefix)
+      :'path='+encodeURIComponent(SZ.parent);
+    const d=await api('/api/sessionize?'+qs);
     SZ.frames=d.frames||[];
+    if(d.catalog)SZ.catalog={source:d.catalog.source,prefix:d.catalog.prefix||''};
+    if(d.display_path)SZ.parent=d.display_path;
     SZ.cuts=new Set([0,SZ.frames.length]);
     SZ.names={};
     (d.proposed||[]).forEach(p=>{SZ.cuts.add(p.start);SZ.names[p.start]=p.name;});
     SZ.anchor=null;SZ.selStart=0;SZ.selEnd=Math.max(0,SZ.frames.length-1);
     if(selectedPaths&&selectedPaths.size){
-      const idxs=[];SZ.frames.forEach((f,i)=>{if(selectedPaths.has(f.relative_path)||selectedPaths.has(f.name))idxs.push(i);});
+      const idxs=[];SZ.frames.forEach((f,i)=>{if(selectedPaths.has(f.relative_path)||selectedPaths.has(f.name)||(f.catalog_relative_path&&selectedPaths.has(f.catalog_relative_path)))idxs.push(i);});
       if(idxs.length){SZ.anchor=idxs[0];SZ.selStart=Math.min(...idxs);SZ.selEnd=Math.max(...idxs);}
     }
     szStatus('');
@@ -1590,16 +1596,23 @@ function commonLibraryParent(frames){
   const sources=[...new Set(frames.map(f=>f.source||''))];
   if(sources.length!==1)return {error:'visible frames span multiple sources — pick one source'};
   const source=sources[0];
-  const root=LIB_ROOTS[source]||'';
-  if(!root)return {error:'source root unknown for '+source};
-  const dirs=frames.map(f=>{const rel=String(f.relative_path||'');const i=rel.lastIndexOf('/');return i>=0?rel.slice(0,i):'';});
-  let prefix=dirs[0];
-  for(const d of dirs.slice(1)){
-    while(prefix&&!d.startsWith(prefix)){const j=prefix.lastIndexOf('/');prefix=j>=0?prefix.slice(0,j):'';}
+  if(!source)return {error:'visible frames have no catalog source'};
+  const dirParts=frames.map(f=>{
+    const rel=String(f.relative_path||'');
+    const i=rel.lastIndexOf('/');
+    const dir=i>=0?rel.slice(0,i):'';
+    return dir?dir.split('/'):[];
+  });
+  let common=dirParts[0]?dirParts[0].slice():[];
+  for(const parts of dirParts.slice(1)){
+    let n=0;
+    while(n<common.length&&n<parts.length&&common[n]===parts[n])n++;
+    common=common.slice(0,n);
+    if(!common.length)break;
   }
-  const cleanRoot=String(root).replace(/\\/+$/,'');
-  const parent=prefix?`${cleanRoot}/${prefix}`:cleanRoot;
-  return {parent,selected:new Set(frames.map(f=>f.relative_path||f.name))};
+  const prefix=common.join('/');
+  const parent=source+(prefix?'/'+prefix:'');
+  return {source,prefix,parent,selected:new Set(frames.map(f=>f.relative_path||f.name))};
 }
 async function runSessionizeVisible(){
   closePalette();
@@ -1609,14 +1622,16 @@ async function runSessionizeVisible(){
   const chosen=LIB_SELECTED.size?visible.filter(f=>LIB_SELECTED.has(f.relative_path)):visible;
   const target=commonLibraryParent(chosen.length?chosen:visible);
   if(!target||target.error){szStatus((target&&target.error)||'no visible library frames to sessionize');return null;}
-  await szLoad(target.parent,target.selected);
+  await szLoad(target,target.selected);
   return target.parent;
 }
 function runSessionizeFolder(){
   closePalette();
   const frames=LIB_FRAMES.length?LIB_FRAMES:[];
   const target=commonLibraryParent(frames);
-  const qs=target&&target.parent?('?path='+encodeURIComponent(target.parent)):'';
+  const qs=target&&!target.error&&target.source
+    ?('?source='+encodeURIComponent(target.source)+'&prefix='+encodeURIComponent(target.prefix||''))
+    :(target&&target.parent?('?path='+encodeURIComponent(target.parent)):'');
   location.href='/sessionize'+qs;
 }
 function paletteSessionizeFolder(){
@@ -1771,7 +1786,7 @@ document.getElementById('sz-confirm').onclick=async()=>{
   szStatus('creating '+rs.length+' sessions…');
   try{
     const d=await api('/api/sessionize',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({path:SZ.parent,mode:SZ.mode,ranges:rs})});
+      body:JSON.stringify(SZ.catalog?{source:SZ.catalog.source,prefix:SZ.catalog.prefix||'',mode:SZ.mode,ranges:rs}:{path:SZ.parent,mode:SZ.mode,ranges:rs})});
     SZ.jobKey=d.job;
     szPoll();
   }catch(e){
@@ -2044,7 +2059,7 @@ h1{font-size:15px;margin:0;color:#d8dee9;font-weight:600}
 <div id="ranges" class="rangeList"></div>
 <div id="help">Click a photo to anchor, shift-click to select a range. Click a gap to add a split marker; click the orange marker or drag it to another gap. Rename each range below, then confirm.</div>
 <script>
-let PARENT='', FRAMES=[], CUTS=new Set([0]), NAMES={}, ANCHOR=null, SEL_START=0, SEL_END=0;
+let PARENT='', CATALOG=null, FRAMES=[], CUTS=new Set([0]), NAMES={}, ANCHOR=null, SEL_START=0, SEL_END=0;
 let MODE='copied', JOBKEY=null, POLL=null, DRAG_CUT=null;
 const DEFAULT_NAMES=['alpha','bravo','charlie','delta','echo','foxtrot','golf','hotel','india','juliet','kilo','lima','mike','november','oscar','papa'];
 function esc(v){return String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));}
@@ -2071,7 +2086,9 @@ function ensureNames(){
   }
   NAMES=next;
 }
-function thumbUrl(f){return '/api/sessionize/thumb?path='+encodeURIComponent(PARENT)+'&rel='+encodeURIComponent(f.relative_path);}
+function thumbUrl(f){return CATALOG
+  ? '/api/sessionize/thumb?source='+encodeURIComponent(CATALOG.source)+'&prefix='+encodeURIComponent(CATALOG.prefix||'')+'&rel='+encodeURIComponent(f.relative_path)
+  : '/api/sessionize/thumb?path='+encodeURIComponent(PARENT)+'&rel='+encodeURIComponent(f.relative_path);}
 function renderStrip(){
   const box=document.getElementById('strip');
   const cells=[];
@@ -2144,19 +2161,28 @@ function render(){
   document.getElementById('selinfo').textContent=ANCHOR===null?'click a photo, shift-click to select a range':
     (SEL_START===SEL_END?`selected photo ${SEL_START+1}`:`selected photos ${SEL_START+1}–${SEL_END+1}`);
 }
-async function load(){
-  const path=document.getElementById('parent').value.trim();
-  if(!path){setStatus('enter a parent folder');return;}
+async function load(source,prefix){
+  if(source){
+    CATALOG={source:String(source),prefix:String(prefix||'')};
+  }else{
+    const path=document.getElementById('parent').value.trim();
+    if(!path){setStatus('enter a parent folder');return;}
+    CATALOG=null;PARENT=path;
+  }
   setStatus('reading…');
   try{
-    const d=await api('/api/sessionize?path='+encodeURIComponent(path));
-    PARENT=d.path;FRAMES=d.frames;ANCHOR=null;SEL_START=0;SEL_END=0;
+    const qs=CATALOG
+      ?'source='+encodeURIComponent(CATALOG.source)+'&prefix='+encodeURIComponent(CATALOG.prefix||'')
+      :'path='+encodeURIComponent(PARENT);
+    const d=await api('/api/sessionize?'+qs);
+    if(d.catalog)CATALOG={source:d.catalog.source,prefix:d.catalog.prefix||''};
+    PARENT=d.display_path||d.path;FRAMES=d.frames;ANCHOR=null;SEL_START=0;SEL_END=0;
     CUTS=new Set([0,FRAMES.length]);NAMES={};
     (d.proposed||[]).forEach(p=>{CUTS.add(p.start);NAMES[p.start]=p.name;});
     render();
   }catch(e){setStatus('load failed: '+e.message);}
 }
-document.getElementById('b-load').onclick=load;
+document.getElementById('b-load').onclick=()=>load();
 document.getElementById('b-split-before').onclick=()=>{if(ANCHOR===null||SEL_START===0)return;CUTS.add(SEL_START);ensureNames();render();};
 document.getElementById('b-split-after').onclick=()=>{if(ANCHOR===null||SEL_END+1>=FRAMES.length)return;CUTS.add(SEL_END+1);ensureNames();render();};
 document.getElementById('b-remove-marker').onclick=()=>{if(ANCHOR===null||SEL_START===0)return;CUTS.delete(SEL_START);ensureNames();render();};
@@ -2168,7 +2194,7 @@ document.getElementById('b-confirm').onclick=async()=>{
   document.getElementById('b-confirm').disabled=true;
   try{
     const d=await api('/api/sessionize',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({path:PARENT,mode,ranges:rs})});
+      body:JSON.stringify(CATALOG?{source:CATALOG.source,prefix:CATALOG.prefix||'',mode,ranges:rs}:{path:PARENT,mode,ranges:rs})});
     JOBKEY=d.job;setJob('creating '+rs.length+' sessions…');poll();
   }catch(e){setJob('failed: '+e.message);document.getElementById('b-confirm').disabled=false;}
 };
@@ -2189,7 +2215,8 @@ async function poll(){
   }catch(e){setJob('poll failed: '+e.message);document.getElementById('b-confirm').disabled=false;}
 }
 const qp=new URLSearchParams(location.search);
-if(qp.get('path')){document.getElementById('parent').value=qp.get('path');load();}
+if(qp.get('source')){document.getElementById('parent').value=qp.get('source')+(qp.get('prefix')?'/'+qp.get('prefix'):'');load(qp.get('source'),qp.get('prefix')||'');}
+else if(qp.get('path')){document.getElementById('parent').value=qp.get('path');load();}
 </script></body></html>
 """
 
@@ -2653,6 +2680,7 @@ def _do_sessionize_job(
     parent: str,
     mode: str,
     ranges: object,
+    catalog: dict | None = None,
 ) -> None:
     """Background worker: create every confirmed range as a session."""
     from . import sessionize
@@ -2669,7 +2697,7 @@ def _do_sessionize_job(
 
         sessions = sessionize.create_sessions(
             cfg, Path(parent), ranges if isinstance(ranges, list) else [],
-            mode=mode, progress=_prog,
+            mode=mode, progress=_prog, catalog=catalog,
         )
         dt = time.time() - t0
         with _jobs_lock:
@@ -2870,8 +2898,25 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
                 try:
                     from . import sessionize
 
-                    parent = _allowed_source(Path(q.get("path", [""])[0]))
+                    source = q.get("source", [""])[0]
+                    catalog = None
+                    if source:
+                        catalog = sessionize.materialize_catalog_folder(
+                            cfg, source, q.get("prefix", [""])[0]
+                        )
+                        parent = Path(catalog["path"])
+                    else:
+                        parent = _allowed_source(Path(q.get("path", [""])[0]))
                     frames = sessionize.list_frames(cfg, parent)
+                    if catalog is not None:
+                        for frame in frames:
+                            info = catalog["rows"].get(
+                                str(frame.get("relative_path") or "")
+                            )
+                            if info:
+                                frame["catalog_source"] = info["source"]
+                                frame["catalog_relative_path"] = info["relative_path"]
+                                frame["catalog_sha256"] = info["sha256"]
                     gap_minutes = sessionize.resolve_gap_minutes(
                         cfg, q.get("gap_minutes", [None])[0]
                     )
@@ -2888,6 +2933,13 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
                         "gap_hours": gap_minutes / 60.0,
                         "gap_minutes": gap_minutes,
                     }
+                    if catalog is not None:
+                        payload["display_path"] = catalog["display_path"]
+                        payload["catalog"] = {
+                            "source": catalog["source"],
+                            "prefix": catalog["prefix"],
+                            "root_path": catalog["root_path"],
+                        }
                 except (OSError, RuntimeError, ValueError) as e:
                     self.send_error(400, str(e))
                     return
@@ -2896,7 +2948,15 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
                 try:
                     from . import sessionize
 
-                    parent = _allowed_source(Path(q.get("path", [""])[0]))
+                    source = q.get("source", [""])[0]
+                    catalog = None
+                    if source:
+                        catalog = sessionize.materialize_catalog_folder(
+                            cfg, source, q.get("prefix", [""])[0]
+                        )
+                        parent = Path(catalog["path"])
+                    else:
+                        parent = _allowed_source(Path(q.get("path", [""])[0]))
                     gap_minutes = sessionize.resolve_gap_minutes(
                         cfg, q.get("gap_minutes", [None])[0]
                     )
@@ -2906,6 +2966,13 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
                         gap_minutes=gap_minutes,
                         previews=q.get("previews", ["1"])[0] not in ("0", "false", "no"),
                     )
+                    if catalog is not None:
+                        payload["display_path"] = catalog["display_path"]
+                        payload["catalog"] = {
+                            "source": catalog["source"],
+                            "prefix": catalog["prefix"],
+                            "root_path": catalog["root_path"],
+                        }
                 except (OSError, RuntimeError, ValueError) as e:
                     self.send_error(400, str(e))
                     return
@@ -2914,8 +2981,26 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
                 try:
                     from . import sessionize
 
-                    parent = _allowed_source(Path(q.get("path", [""])[0]))
+                    source = q.get("source", [""])[0]
                     rel = q.get("rel", [""])[0]
+                    if source:
+                        # Catalog mode (GSD-337): a preview is one catalog row,
+                        # pulled and hash-checked alone. No raw path is read.
+                        catalog = sessionize.materialize_catalog_folder(
+                            cfg, source, q.get("prefix", [""])[0], only=[rel]
+                        )
+                        parent = Path(catalog["path"])
+                        entry = catalog["rows"].get(rel)
+                        if entry is None:
+                            for key, value in catalog["rows"].items():
+                                if value["relative_path"] == rel:
+                                    entry = value
+                                    rel = key
+                                    break
+                        if entry is None:
+                            raise ValueError("not a catalog row: " + rel)
+                    else:
+                        parent = _allowed_source(Path(q.get("path", [""])[0]))
                     thumb = sessionize.thumb_for(cfg, parent, rel) if rel else None
                 except (OSError, RuntimeError, ValueError):
                     thumb = None
@@ -3243,14 +3328,28 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
                 self.send_error(400, "bad json")
                 return
             if u.path == "/api/sessionize":
+                from . import sessionize
+
+                catalog = None
                 try:
-                    parent = _allowed_source(Path(str(data.get("path", ""))))
-                except (OSError, ValueError) as e:
+                    source = str(data.get("source") or "")
+                    if source:
+                        catalog = sessionize.materialize_catalog_folder(
+                            cfg, source, str(data.get("prefix") or "")
+                        )
+                        parent = Path(catalog["path"])
+                    else:
+                        parent = _allowed_source(Path(str(data.get("path", ""))))
+                except (OSError, RuntimeError, ValueError) as e:
                     self.send_error(400, str(e))
                     return
                 mode = str(data.get("mode") or "copied")
                 ranges = data.get("ranges")
-                job_key = f"sessionize:{parent}"
+                job_key = (
+                    f"sessionize:catalog:{catalog['source']}:{catalog['prefix']}"
+                    if catalog is not None
+                    else f"sessionize:{parent}"
+                )
                 with _jobs_lock:
                     cur = _jobs.get(job_key, {}).get("state", "idle")
                     if cur == "running":
@@ -3264,7 +3363,7 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
                     }
                 t = threading.Thread(
                     target=_do_sessionize_job,
-                    args=(cfg, job_key, str(parent), mode, ranges),
+                    args=(cfg, job_key, str(parent), mode, ranges, catalog),
                     daemon=True,
                 )
                 t.start()

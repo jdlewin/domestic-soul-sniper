@@ -208,6 +208,234 @@ def list_frames(cfg: UserConfig, parent: Path) -> list[dict]:
     return build_frame_list(cfg, parent)
 
 
+def _catalog_frame_dicts(
+    cfg: UserConfig, source: str, rows: list[dict]
+) -> list[dict]:
+    """Map catalog rows to build_frame_list-shaped frame records."""
+    from .catalog import catalog_source_roots
+
+    root = catalog_source_roots(cfg.catalog_path).get(source, "")
+    frames: list[dict] = []
+    for row in rows:
+        rel = str(row["relative_path"])
+        name = str(row.get("filename") or Path(rel).name)
+        frames.append({
+            "name": name,
+            "stem": Path(name).stem,
+            "relative_path": rel,
+            "source_path": str(Path(root) / rel) if root else rel,
+            "dt": row.get("dt") or "",
+            "dt_source": row.get("date_source") or "",
+            "size_bytes": int(row.get("size_bytes") or 0),
+            "format": str(row.get("extension") or Path(name).suffix.lstrip(".")).upper(),
+            "frame_class": str(row.get("frame_class") or ""),
+            "camera": "",
+            "source": source,
+        })
+    for index, frame in enumerate(frames):
+        frame["index"] = index
+    return frames
+
+
+def list_catalog_frames(
+    cfg: UserConfig, source: str, prefix: str = ""
+) -> list[dict]:
+    """Catalog-backed frame list for one source + folder prefix.
+
+    Same record shape as ``build_frame_list`` (name/stem/relative_path/dt/
+    size_bytes/...), but read from the catalog instead of walking a folder:
+    the web server often runs where the scanned root (e.g. a NAS path) is
+    not a local directory, so the filesystem listing cannot work there.
+    ``relative_path`` stays the *catalog* relative path; ``source_path`` is
+    the recorded absolute original (root + relative path).
+    """
+    from .catalog import catalog_still_frames
+
+    rows = catalog_still_frames(cfg.catalog_path, source=source, prefix=prefix)
+    if not rows:
+        raise FileNotFoundError(
+            f"no catalog still frames under {source}:{prefix}"
+        )
+    return _catalog_frame_dicts(cfg, source, rows)
+
+
+def list_catalog_frames_for_paths(
+    cfg: UserConfig, source: str, relative_paths: list[str]
+) -> list[dict]:
+    """Exactly the named catalog stills (capture order), for explicit
+    selection session creation — no folder listing, no ranges involved.
+    """
+    from .catalog import catalog_frames_for_paths
+
+    rows = catalog_frames_for_paths(
+        cfg.catalog_path, source=source, relative_paths=relative_paths
+    )
+    return _catalog_frame_dicts(cfg, source, rows)
+
+
+def _fetch_catalog_file(
+    cfg: UserConfig, source_root: str, rel: str, dest: Path
+) -> None:
+    """Copy one catalog original (local file or read-only SSH pull) to dest."""
+    from . import thumbs
+
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    local = thumbs._local_source_file(source_root, rel) if source_root else None
+    if local is not None:
+        shutil.copy2(local, dest)
+        return
+    thumbs._remote_fetch(
+        cfg.nas_host, f"{source_root}/{rel}", dest, timeout=300.0
+    )
+
+
+def _create_copied_from_catalog(
+    cfg: UserConfig, source_root: str, item: dict, source_label: str
+) -> Session:
+    """Copied-mode twin of ``_create_referenced`` for catalog frames."""
+    from .grade import validate_color_stock
+
+    shoot_date = date.fromisoformat(item["date"])
+    root = make_session_dir(cfg.archive_path(), shoot_date, item["slug"])
+    session = Session(
+        name=item["slug"],
+        date=item["date"],
+        path=str(root),
+        camera="X-E3",
+        stock=cfg.default_stock or "acros",
+        color_stock=validate_color_stock(cfg.color_stock),
+        source=source_label,
+        source_mode="copied",
+        original_first_dt=item["first_dt"],
+        corrected_first_dt=item["first_dt"],
+    )
+    session.ensure_dirs()
+    for frame in item["frames"]:
+        _fetch_catalog_file(
+            cfg, source_root, frame["relative_path"], session.raw_dir() / frame["name"]
+        )
+    session.counts = {
+        "raw": item["count"],
+        "imported_copied": item["count"],
+        "imported_skipped": 0,
+        "referenced": 0,
+    }
+    session.stages.imported = True
+    save_session(session)
+    session = proof.run_proof(cfg, session)
+    _log_seed_marks(
+        session,
+        seed_session_marks(cfg, session, Path(source_root), item["frames"]),
+    )
+    return session
+
+
+def create_sessions_from_catalog(
+    cfg: UserConfig,
+    source: str,
+    prefix: str,
+    ranges: list[dict],
+    *,
+    mode: str = "copied",
+    progress: Callable[[int, int, str], None] | None = None,
+) -> list[Session]:
+    """Create sessions from catalog frames (the sessionizer's catalog mode).
+
+    Ranges index into ``list_catalog_frames(cfg, source, prefix)`` exactly
+    as in ``create_sessions``; copied ranges fetch each original (locally
+    or over read-only SSH) into the new session and proof it, referenced
+    ranges point at the recorded originals in place.
+    """
+    if mode not in SOURCE_MODES:
+        raise ValueError(f"mode must be one of {', '.join(SOURCE_MODES)}")
+    from .catalog import catalog_source_roots
+
+    root_str = catalog_source_roots(cfg.catalog_path).get(source, "")
+    if not root_str:
+        raise ValueError(f"unknown catalog source: {source}")
+    root_path = Path(root_str)
+    frames = list_catalog_frames(cfg, source, prefix)
+    _check_unique_basenames(frames)
+    plan = normalize_ranges(frames, ranges)
+    for item in plan:
+        candidate = (
+            cfg.archive_path() / f"{item['date'][:4]}" / f"{item['date']}-{item['slug']}"
+        )
+        import_card.ensure_dest_outside_source(root_path, candidate)
+        if (candidate / SESSION_FILENAME).is_file():
+            raise FileExistsError(f"session already exists: {candidate}")
+    source_label = f"{root_str}/{prefix}" if prefix else root_str
+    total = len(plan)
+    created: list[Session] = []
+    for index, item in enumerate(plan, 1):
+        if progress:
+            progress(index - 1, total, f"creating {item['slug']}")
+        if mode == "referenced":
+            session = _create_referenced(cfg, root_path, item)
+        else:
+            session = _create_copied_from_catalog(cfg, root_str, item, source_label)
+        created.append(session)
+        if progress:
+            progress(index, total, f"{session.name}: {item['count']} frames")
+    return created
+
+
+def create_session_from_frames(
+    cfg: UserConfig,
+    source: str,
+    relative_paths: list[str],
+    name: str,
+    *,
+    mode: str = "copied",
+    progress: Callable[[int, int, str], None] | None = None,
+) -> Session:
+    """Create one session from an explicit list of catalog frames.
+
+    The selection is the input — frames need not be contiguous in any
+    folder listing.  They are ordered by capture time for the new session.
+    """
+    if mode not in SOURCE_MODES:
+        raise ValueError(f"mode must be one of {', '.join(SOURCE_MODES)}")
+    name = str(name or "").strip()
+    if not name:
+        raise ValueError("session needs a name")
+    from .catalog import catalog_source_roots
+
+    root_str = catalog_source_roots(cfg.catalog_path).get(source, "")
+    if not root_str:
+        raise ValueError(f"unknown catalog source: {source}")
+    root_path = Path(root_str)
+    frames = list_catalog_frames_for_paths(cfg, source, relative_paths)
+    _check_unique_basenames(frames)
+    slug = _slugify(name)
+    item = {
+        "start": 0,
+        "end": len(frames) - 1,
+        "name": name,
+        "slug": slug,
+        "count": len(frames),
+        "first_dt": frames[0]["dt"],
+        "last_dt": frames[-1]["dt"],
+        "date": str(frames[0]["dt"])[:10],
+        "frames": frames,
+    }
+    candidate = (
+        cfg.archive_path() / f"{item['date'][:4]}" / f"{item['date']}-{slug}"
+    )
+    import_card.ensure_dest_outside_source(root_path, candidate)
+    if (candidate / SESSION_FILENAME).is_file():
+        raise FileExistsError(f"session already exists: {candidate}")
+    if progress:
+        progress(0, 1, f"creating {slug}")
+    if mode == "referenced":
+        session = _create_referenced(cfg, root_path, item)
+    else:
+        session = _create_copied_from_catalog(cfg, root_str, item, root_str)
+    if progress:
+        progress(1, 1, f"{session.name}: {item['count']} frames")
+    return session
+
+
 def _default_name(index: int) -> str:
     if index < len(RANGE_NAMES):
         return RANGE_NAMES[index]

@@ -1892,6 +1892,132 @@ def catalog_library(
         conn.close()
 
 
+CATALOG_STILL_LIMIT = 20000
+
+
+def catalog_still_frames(
+    path: str | Path | None = None,
+    *,
+    source: str,
+    prefix: str = "",
+) -> list[dict[str, Any]]:
+    """Still frames under one catalog source + folder prefix, capture order.
+
+    Backs the sessionizer's catalog mode: the web server may run where the
+    scanned NAS root is not a local folder, so listing/creation work from
+    catalog rows (resolved capture date, relative path) instead of walking
+    the filesystem.  ``prefix`` is a catalog relative folder (``""`` = the
+    whole source).  Raises ``ValueError`` for a traversal-ish prefix or a
+    prefix holding more than ``CATALOG_STILL_LIMIT`` stills.
+    """
+    prefix = str(prefix or "").strip("/").strip()
+    if prefix:
+        parts = prefix.split("/")
+        if any(part in ("", ".", "..") for part in parts):
+            raise ValueError("bad catalog prefix")
+    db_path = Path(path).expanduser() if path is not None else default_catalog_path()
+    _, version, _ = _inspect(db_path)
+    if version is None:
+        return []
+    conn = connect(db_path)
+    try:
+        sub, params = _resolved_rows_cte("WHERE is_stub = 0", [])
+        clauses = [
+            "source = ?",
+            "frame_class IN ('raw', 'jpeg', 'tiff', 'png', 'heic', 'image')",
+            "resolved_dt IS NOT NULL AND resolved_dt <> ''",
+        ]
+        qparams = [*params, source]
+        if prefix:
+            escaped = (
+                prefix.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            )
+            clauses.append(
+                "(relative_path = ? OR relative_path LIKE ? ESCAPE '\\')"
+            )
+            qparams.extend([prefix, f"{escaped}/%"])
+        where = "WHERE " + " AND ".join(clauses)
+        rows = conn.execute(
+            f"""
+            SELECT * FROM ({sub}) {where}
+            ORDER BY resolved_dt ASC, relative_path ASC
+            LIMIT ?
+            """,
+            [*qparams, CATALOG_STILL_LIMIT + 1],
+        ).fetchall()
+    finally:
+        conn.close()
+    if len(rows) > CATALOG_STILL_LIMIT:
+        raise ValueError(
+            f"more than {CATALOG_STILL_LIMIT} still frames under {source}:{prefix} "
+            "— narrow the selection to one folder"
+        )
+    return [_cull_frame(dict(row)) for row in rows]
+
+
+def catalog_frames_for_paths(
+    path: str | Path | None = None,
+    *,
+    source: str,
+    relative_paths: list[str],
+) -> list[dict[str, Any]]:
+    """The catalog stills at exactly these paths, in capture order.
+
+    Backs explicit-selection session creation: the caller names the frames,
+    this returns those frames (and only those), sorted by resolved capture
+    date then relative path.  Raises ``ValueError`` for a bad path, an
+    empty selection, or paths that are not catalog stills in ``source``.
+    """
+    wanted: list[str] = []
+    seen: set[str] = set()
+    for raw in relative_paths or []:
+        rel = str(raw or "")
+        parts = rel.split("/")
+        if (
+            not rel
+            or "\x00" in rel
+            or "\\" in rel
+            or rel.startswith("/")
+            or any(part in ("", ".", "..") for part in parts)
+        ):
+            raise ValueError(f"bad catalog path: {rel!r}")
+        if rel not in seen:
+            seen.add(rel)
+            wanted.append(rel)
+    if not wanted:
+        raise ValueError("no frames selected")
+    db_path = Path(path).expanduser() if path is not None else default_catalog_path()
+    _, version, _ = _inspect(db_path)
+    if version is None:
+        raise ValueError("catalog is not initialized")
+    conn = connect(db_path)
+    try:
+        sub, params = _resolved_rows_cte("WHERE is_stub = 0", [])
+        placeholders = ", ".join("?" for _ in wanted)
+        rows = conn.execute(
+            f"""
+            SELECT * FROM ({sub})
+            WHERE source = ?
+              AND frame_class IN ('raw', 'jpeg', 'tiff', 'png', 'heic', 'image')
+              AND resolved_dt IS NOT NULL AND resolved_dt <> ''
+              AND relative_path IN ({placeholders})
+            ORDER BY resolved_dt ASC, relative_path ASC
+            """,
+            [*params, source, *wanted],
+        ).fetchall()
+    finally:
+        conn.close()
+    frames = [_cull_frame(dict(row)) for row in rows]
+    found = {f["relative_path"] for f in frames}
+    missing = [rel for rel in wanted if rel not in found]
+    if missing:
+        raise ValueError(
+            "selected frames are not catalog stills in this source: "
+            + ", ".join(missing[:5])
+        )
+    return frames
+
+
 def _scope_clause(
     *,
     source: str | None,

@@ -106,6 +106,131 @@ def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def _catalog_fixture(tmp_path: Path):
+    from domestic_soul_sniper.catalog import init_catalog
+    from domestic_soul_sniper.scanner import scan_local
+
+    root = tmp_path / "nas" / "Family Photos"
+    payloads = {
+        "2021/2021-09/2021-09-19T12-00-00_a.jpg": b"\xff\xd8" + b"a" * 300,
+        "2021/2021-09/2021-09-19T12-05-00_b.RAF": b"II*\x00" + b"b" * 300,
+        "2021/2021-09/clip.mov": b"fake mov bytes",
+        "2021/2021-10/2021-10-01T09-00-00_z.jpg": b"\xff\xd8" + b"z" * 300,
+    }
+    for rel, payload in payloads.items():
+        target = root / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(payload)
+    cfg = _cfg(tmp_path / "archive", tmp_path)
+    db = Path(cfg.catalog_path)
+    init_catalog(db)
+    scan_local(root, db, source="Family Photos")
+    return cfg, root, payloads
+
+
+def test_catalog_still_frames_lists_prefix_in_capture_order(tmp_path: Path) -> None:
+    cfg, _root, _payloads = _catalog_fixture(tmp_path)
+
+    frames = sessionize.list_catalog_frames(cfg, "Family Photos", "2021/2021-09")
+
+    # Stills only (the .mov is excluded), capture order, catalog rel paths.
+    assert [f["name"] for f in frames] == [
+        "2021-09-19T12-00-00_a.jpg",
+        "2021-09-19T12-05-00_b.RAF",
+    ]
+    assert frames[0]["relative_path"] == "2021/2021-09/2021-09-19T12-00-00_a.jpg"
+    assert frames[0]["dt"].startswith("2021-09-19T12:00")
+    assert frames[0]["index"] == 0
+
+
+def test_create_sessions_from_catalog_referenced(tmp_path: Path) -> None:
+    cfg, root, _payloads = _catalog_fixture(tmp_path)
+
+    created = sessionize.create_sessions_from_catalog(
+        cfg,
+        "Family Photos",
+        "2021/2021-09",
+        [{"start": 0, "end": 1, "name": "weaving"}],
+        mode="referenced",
+    )
+
+    assert len(created) == 1
+    session = created[0]
+    assert session.name == "weaving"
+    assert session.date == "2021-09-19"
+    assert session.source_mode == "referenced"
+    expected = str(root / "2021/2021-09/2021-09-19T12-00-00_a.jpg")
+    assert list(session.source_paths.values())[0] == expected
+    assert (Path(session.path) / "session.yaml").is_file()
+    loaded = load_session(session.path)
+    assert loaded.name == "weaving"
+    assert loaded.counts["raw"] == 2
+
+
+def test_create_sessions_from_catalog_copied(tmp_path: Path, monkeypatch) -> None:
+    cfg, _root, payloads = _catalog_fixture(tmp_path)
+
+    def _fake_proof(cfg, session, **_kw):
+        session.stages.proofed = True
+        return session
+
+    monkeypatch.setattr(sessionize.proof, "run_proof", _fake_proof)
+
+    created = sessionize.create_sessions_from_catalog(
+        cfg,
+        "Family Photos",
+        "2021/2021-09",
+        [{"start": 0, "end": 0, "name": "copied-one"}],
+        mode="copied",
+    )
+
+    assert len(created) == 1
+    session = created[0]
+    assert session.source_mode == "copied"
+    copied = Path(session.path) / "raw" / "2021-09-19T12-00-00_a.jpg"
+    assert copied.read_bytes() == payloads["2021/2021-09/2021-09-19T12-00-00_a.jpg"]
+    assert (Path(session.path) / "session.yaml").is_file()
+
+
+def test_create_session_from_explicit_frames(tmp_path: Path) -> None:
+    cfg, root, _payloads = _catalog_fixture(tmp_path)
+
+    # Non-contiguous, out of order input: exactly these two frames, capture
+    # order, no range slice of any folder listing involved.
+    session = sessionize.create_session_from_frames(
+        cfg,
+        "Family Photos",
+        [
+            "2021/2021-10/2021-10-01T09-00-00_z.jpg",
+            "2021/2021-09/2021-09-19T12-00-00_a.jpg",
+        ],
+        "explicit-two",
+        mode="referenced",
+    )
+
+    assert session.name == "explicit-two"
+    assert session.date == "2021-09-19"
+    assert session.counts["raw"] == 2
+    assert sorted(session.source_paths.values()) == sorted([
+        str(root / "2021/2021-09/2021-09-19T12-00-00_a.jpg"),
+        str(root / "2021/2021-10/2021-10-01T09-00-00_z.jpg"),
+    ])
+    assert (Path(session.path) / "session.yaml").is_file()
+
+
+def test_create_session_from_explicit_frames_rejects_missing(tmp_path: Path) -> None:
+    cfg, _root, _payloads = _catalog_fixture(tmp_path)
+
+    with pytest.raises(ValueError, match="not catalog stills"):
+        sessionize.create_session_from_frames(
+            cfg,
+            "Family Photos",
+            ["2021/2021-09/clip.mov"],
+            "nope",
+            mode="referenced",
+        )
+
+
 def test_list_frames_is_capture_order(fake_exiftool, tmp_path: Path) -> None:
     parent = tmp_path / "card"
     _make_fixture(parent)

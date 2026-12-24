@@ -427,6 +427,96 @@ def test_web_thumb_route_and_strip_links(tmp_path: Path, monkeypatch) -> None:
         srv.server_close()
 
 
+def test_web_sessionize_catalog_listing_and_create(tmp_path: Path, monkeypatch) -> None:
+    fixture = _fixture(tmp_path, monkeypatch)
+    srv, base = _serve(fixture["cfg"])
+    try:
+        listing = json.loads(
+            urllib.request.urlopen(
+                f"{base}/api/sessionize?"
+                + urllib.parse.urlencode({"source": SOURCE, "prefix": "2021/09"})
+            ).read()
+        )
+        assert [f["name"] for f in listing["frames"]] == [
+            "2021-09-19T12-00-00_shot.jpg",
+            "2021-09-19T12-05-00_shot.RAF",
+        ]
+        assert listing["source"] == SOURCE and listing["prefix"] == "2021/09"
+
+        body = json.dumps(
+            {
+                "source": SOURCE,
+                "prefix": "2021/09",
+                "mode": "referenced",
+                "ranges": [{"start": 0, "end": 1, "name": "catalog-test"}],
+            }
+        ).encode()
+        created = json.loads(
+            urllib.request.urlopen(
+                urllib.request.Request(
+                    f"{base}/api/sessionize",
+                    data=body,
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+            ).read()
+        )
+        job = created["job"]
+        state = ""
+        for _ in range(100):
+            payload = json.loads(
+                urllib.request.urlopen(
+                    f"{base}/api/job?path=" + urllib.parse.quote(job, safe="")
+                ).read()
+            )
+            state = payload.get("state", "")
+            if state in ("done", "error"):
+                break
+            time.sleep(0.1)
+        assert state == "done", payload
+        made_path = Path(payload["sessions"][0]["path"])
+        assert made_path.is_dir()
+        assert (made_path / "session.yaml").is_file()
+
+        # Explicit-selection create: exactly the named frames, no ranges.
+        body = json.dumps(
+            {
+                "source": SOURCE,
+                "paths": [RAW_REL],
+                "name": "explicit-test",
+                "mode": "referenced",
+            }
+        ).encode()
+        created = json.loads(
+            urllib.request.urlopen(
+                urllib.request.Request(
+                    f"{base}/api/sessionize",
+                    data=body,
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+            ).read()
+        )
+        job = created["job"]
+        state = ""
+        for _ in range(100):
+            payload = json.loads(
+                urllib.request.urlopen(
+                    f"{base}/api/job?path=" + urllib.parse.quote(job, safe="")
+                ).read()
+            )
+            state = payload.get("state", "")
+            if state in ("done", "error"):
+                break
+            time.sleep(0.1)
+        assert state == "done", payload
+        assert payload["sessions"][0]["count"] == 1
+        assert (Path(payload["sessions"][0]["path"]) / "session.yaml").is_file()
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
 def test_parse_http_range() -> None:
     assert web._parse_http_range(None, 100) == (0, 99, False)
     assert web._parse_http_range("bytes=10-19", 100) == (10, 19, True)

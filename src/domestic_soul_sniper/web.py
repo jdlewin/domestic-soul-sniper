@@ -1382,7 +1382,7 @@ document.getElementById('b-do-import').onclick=async()=>{
 let LIB_FRAMES=[], LIB_ROOTS={}, LIB_SELECTED=new Set(), LIB_ANCHOR=null, LIB_HIDE=false, LIB_CURRENT_PAGE=1;
 let CAT_MONTHS=[], TREE_OPEN={}, DAY_COUNTS={}, CAL_YEAR=null, CAL_MONTH=null, CAL_SELECTED_MD='';
 let PALETTE_OPEN=false, PALETTE_ITEMS=[], PALETTE_INDEX=0;
-const SZ={parent:'',frames:[],cuts:new Set([0]),names:{},anchor:null,selStart:0,selEnd:0,mode:'copied',jobKey:null,timer:null,visiblePaths:new Set()};
+const SZ={parent:'',source:'',prefix:'',frames:[],cuts:new Set([0]),names:{},anchor:null,selStart:0,selEnd:0,mode:'copied',jobKey:null,timer:null,visiblePaths:new Set()};
 const SZ_DEFAULT_NAMES=['alpha','bravo','charlie','delta','echo','foxtrot','golf','hotel','india','juliet','kilo','lima','mike','november','oscar','papa'];
 const MONTH_NAMES=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 function activeTab(){return ACTIVE_TAB;}
@@ -1810,14 +1810,18 @@ async function szCreateNew(){
     return;
   }
   if(MODE!=='library'){szStatus('open a month tab, select frames, then create the session here');return;}
+  // Explicit selection is the input: exactly the selected frames, in
+  // capture order — no folder listing and no contiguous range slice.
+  const chosen=LIB_FRAMES.filter(f=>LIB_SELECTED.has(f.relative_path));
+  if(!chosen.length){szStatus('select frames first — shift-click a range in this view, then create');return;}
+  const sources=[...new Set(chosen.map(f=>f.source||''))];
+  if(sources.length!==1){szStatus('selected frames span multiple sources — select within one source');return;}
   const btn=document.getElementById('sz-create-new');
   btn.disabled=true;
   try{
-    const parent=await runSessionizeVisible();
-    if(!parent||!SZ.frames.length){szStatus('no selected frames to sessionize');btn.disabled=false;return;}
-    szStatus('creating session '+name+'…');
+    szStatus(`creating session ${name} from ${chosen.length} selected frames…`);
     const d=await api('/api/sessionize',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({path:SZ.parent,mode:SZ.mode,ranges:[{start:SZ.selStart,end:SZ.selEnd,name}]})});
+      body:JSON.stringify({source:sources[0],paths:chosen.map(f=>f.relative_path),name,mode:SZ.mode})});
     SZ.jobKey=d.job;
     inp.value='';
     szPoll();
@@ -1826,26 +1830,47 @@ async function szCreateNew(){
     btn.disabled=false;
   }
 }
+function _szSetFrames(d,selectedPaths){
+  SZ.frames=d.frames||[];
+  SZ.cuts=new Set([0,SZ.frames.length]);
+  SZ.names={};
+  (d.proposed||[]).forEach(p=>{SZ.cuts.add(p.start);SZ.names[p.start]=p.name;});
+  SZ.anchor=null;SZ.selStart=0;SZ.selEnd=Math.max(0,SZ.frames.length-1);
+  if(selectedPaths&&selectedPaths.size){
+    const idxs=[];SZ.frames.forEach((f,i)=>{if(selectedPaths.has(f.relative_path)||selectedPaths.has(f.name))idxs.push(i);});
+    if(idxs.length){SZ.anchor=idxs[0];SZ.selStart=Math.min(...idxs);SZ.selEnd=Math.max(...idxs);}
+  }
+  szStatus('');
+  renderSz();
+}
+function _szLoadFailed(e){
+  SZ.frames=[];SZ.cuts=new Set([0]);SZ.names={};SZ.anchor=null;
+  renderSz();szStatus('load failed: '+e.message);
+  return false;
+}
 async function szLoad(parent,selectedPaths){
-  SZ.parent=parent;
+  SZ.parent=parent;SZ.source='';SZ.prefix='';
   szStatus('reading…');
   try{
     const d=await api('/api/sessionize?path='+encodeURIComponent(parent));
-    SZ.frames=d.frames||[];
-    SZ.cuts=new Set([0,SZ.frames.length]);
-    SZ.names={};
-    (d.proposed||[]).forEach(p=>{SZ.cuts.add(p.start);SZ.names[p.start]=p.name;});
-    SZ.anchor=null;SZ.selStart=0;SZ.selEnd=Math.max(0,SZ.frames.length-1);
-    if(selectedPaths&&selectedPaths.size){
-      const idxs=[];SZ.frames.forEach((f,i)=>{if(selectedPaths.has(f.relative_path)||selectedPaths.has(f.name))idxs.push(i);});
-      if(idxs.length){SZ.anchor=idxs[0];SZ.selStart=Math.min(...idxs);SZ.selEnd=Math.max(...idxs);}
-    }
-    szStatus('');
-    renderSz();
-  }catch(e){
-    SZ.frames=[];SZ.cuts=new Set([0]);SZ.names={};SZ.anchor=null;
-    renderSz();szStatus('load failed: '+e.message);
-  }
+    _szSetFrames(d,selectedPaths);
+    return true;
+  }catch(e){return _szLoadFailed(e);}
+}
+async function szLoadCatalog(source,prefix,selectedPaths){
+  SZ.source=source;SZ.prefix=prefix;
+  SZ.parent=`catalog ${source}${prefix?' · '+prefix:''}`;
+  szStatus('reading…');
+  try{
+    const d=await api('/api/sessionize?source='+encodeURIComponent(source)+'&prefix='+encodeURIComponent(prefix));
+    _szSetFrames(d,selectedPaths);
+    return true;
+  }catch(e){return _szLoadFailed(e);}
+}
+function szSessionizeBody(ranges){
+  const body={mode:SZ.mode,ranges};
+  if(SZ.source){body.source=SZ.source;body.prefix=SZ.prefix;}else{body.path=SZ.parent;}
+  return body;
 }
 function commonLibraryParent(frames){
   if(!frames||!frames.length)return null;
@@ -1863,16 +1888,27 @@ function commonLibraryParent(frames){
   const parent=prefix?`${cleanRoot}/${prefix}`:cleanRoot;
   return {parent,selected:new Set(frames.map(f=>f.relative_path||f.name))};
 }
+function commonLibraryScope(frames){
+  if(!frames||!frames.length)return null;
+  const sources=[...new Set(frames.map(f=>f.source||''))];
+  if(sources.length!==1)return {error:'visible frames span multiple sources — pick one source'};
+  const dirs=frames.map(f=>{const rel=String(f.relative_path||'');const i=rel.lastIndexOf('/');return i>=0?rel.slice(0,i):'';});
+  let prefix=dirs[0];
+  for(const d of dirs.slice(1)){
+    while(prefix&&!d.startsWith(prefix)){const j=prefix.lastIndexOf('/');prefix=j>=0?prefix.slice(0,j):'';}
+  }
+  return {source:sources[0],prefix,selected:new Set(frames.map(f=>f.relative_path||f.name))};
+}
 async function runSessionizeVisible(){
   closePalette();
   if(MODE!=='library'||!LIB_FRAMES.length)await setMode('library');
   const visible=LIB_FRAMES.slice();
   if(!visible.length){szStatus('no visible library frames to sessionize');return null;}
   const chosen=LIB_SELECTED.size?visible.filter(f=>LIB_SELECTED.has(f.relative_path)):visible;
-  const target=commonLibraryParent(chosen.length?chosen:visible);
+  const target=commonLibraryScope(chosen.length?chosen:visible);
   if(!target||target.error){szStatus((target&&target.error)||'no visible library frames to sessionize');return null;}
-  await szLoad(target.parent,target.selected);
-  return target.parent;
+  const ok=await szLoadCatalog(target.source,target.prefix,target.selected);
+  return ok?target:null;
 }
 function runSessionizeFolder(){
   closePalette();
@@ -2050,7 +2086,7 @@ document.getElementById('sz-confirm').onclick=async()=>{
   szStatus('creating '+rs.length+' sessions…');
   try{
     const d=await api('/api/sessionize',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({path:SZ.parent,mode:SZ.mode,ranges:rs})});
+      body:JSON.stringify(szSessionizeBody(rs))});
     SZ.jobKey=d.job;
     szPoll();
   }catch(e){
@@ -2937,6 +2973,8 @@ def _do_sessionize_job(
     parent: str,
     mode: str,
     ranges: object,
+    catalog: dict | None = None,
+    explicit: dict | None = None,
 ) -> None:
     """Background worker: create every confirmed range as a session."""
     from . import sessionize
@@ -2951,10 +2989,27 @@ def _do_sessionize_job(
                     "error": "", "updated": time.time(),
                 }
 
-        sessions = sessionize.create_sessions(
-            cfg, Path(parent), ranges if isinstance(ranges, list) else [],
-            mode=mode, progress=_prog,
-        )
+        if explicit:
+            sessions = [sessionize.create_session_from_frames(
+                cfg,
+                str(explicit.get("source") or ""),
+                [str(p) for p in (explicit.get("paths") or [])],
+                str(explicit.get("name") or ""),
+                mode=mode, progress=_prog,
+            )]
+        elif catalog:
+            sessions = sessionize.create_sessions_from_catalog(
+                cfg,
+                str(catalog.get("source") or ""),
+                str(catalog.get("prefix") or ""),
+                ranges if isinstance(ranges, list) else [],
+                mode=mode, progress=_prog,
+            )
+        else:
+            sessions = sessionize.create_sessions(
+                cfg, Path(parent), ranges if isinstance(ranges, list) else [],
+                mode=mode, progress=_prog,
+            )
         dt = time.time() - t0
         with _jobs_lock:
             _jobs[job_key] = {
@@ -3184,13 +3239,27 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
                 try:
                     from . import sessionize
 
-                    parent = _allowed_source(Path(q.get("path", [""])[0]))
-                    frames = sessionize.list_frames(cfg, parent)
+                    # Catalog mode (?source=&prefix=) lists stills from the
+                    # catalog: the scanned NAS root need not exist locally.
+                    cat_source = q.get("source", [""])[0]
+                    cat_prefix = q.get("prefix", [""])[0]
+                    if cat_source:
+                        parent = None
+                        frames = sessionize.list_catalog_frames(
+                            cfg, cat_source, cat_prefix
+                        )
+                        payload_path = f"catalog:{cat_source}:{cat_prefix}"
+                    else:
+                        parent = _allowed_source(Path(q.get("path", [""])[0]))
+                        frames = sessionize.list_frames(cfg, parent)
+                        payload_path = str(parent)
                     gap_minutes = sessionize.resolve_gap_minutes(
                         cfg, q.get("gap_minutes", [None])[0]
                     )
                     payload = {
-                        "path": str(parent),
+                        "path": payload_path,
+                        "source": cat_source,
+                        "prefix": cat_prefix if cat_source else "",
                         "count": len(frames),
                         "frames": frames,
                         "proposed": sessionize.proposed_ranges(
@@ -3650,14 +3719,35 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
                 self.send_error(400, "bad json")
                 return
             if u.path == "/api/sessionize":
-                try:
-                    parent = _allowed_source(Path(str(data.get("path", ""))))
-                except (OSError, ValueError) as e:
-                    self.send_error(400, str(e))
-                    return
                 mode = str(data.get("mode") or "copied")
                 ranges = data.get("ranges")
-                job_key = f"sessionize:{parent}"
+                cat_source = str(data.get("source") or "")
+                catalog = None
+                explicit = None
+                parent = None
+                if cat_source and isinstance(data.get("paths"), list):
+                    # Explicit selection: create from exactly these frames.
+                    explicit = {
+                        "source": cat_source,
+                        "paths": [str(p) for p in data["paths"]],
+                        "name": str(data.get("name") or ""),
+                    }
+                    job_key = f"sessionize:explicit:{cat_source}:{explicit['name']}"
+                elif cat_source:
+                    catalog = {
+                        "source": cat_source,
+                        "prefix": str(data.get("prefix") or ""),
+                    }
+                    job_key = (
+                        f"sessionize:catalog:{cat_source}:{catalog['prefix']}"
+                    )
+                else:
+                    try:
+                        parent = _allowed_source(Path(str(data.get("path", ""))))
+                    except (OSError, ValueError) as e:
+                        self.send_error(400, str(e))
+                        return
+                    job_key = f"sessionize:{parent}"
                 with _jobs_lock:
                     cur = _jobs.get(job_key, {}).get("state", "idle")
                     if cur == "running":
@@ -3671,7 +3761,7 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
                     }
                 t = threading.Thread(
                     target=_do_sessionize_job,
-                    args=(cfg, job_key, str(parent), mode, ranges),
+                    args=(cfg, job_key, str(parent or ""), mode, ranges, catalog, explicit),
                     daemon=True,
                 )
                 t.start()

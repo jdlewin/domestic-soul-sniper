@@ -305,11 +305,11 @@ def prune_state(state_dir: Path | None = None) -> dict:
 
 def sessionize_url(mount: Path, port: int = DEFAULT_PORT) -> str:
     query = urllib.parse.urlencode({"path": str(mount)})
-    return f"http://127.0.0.1:{int(port)}/sessionize?{query}"
+    return f"http://127.0.0.1:{int(port)}/?pane=sessionize&{query}"
 
 
 def server_is_up(port: int = DEFAULT_PORT, timeout: float = 0.75) -> bool:
-    url = f"http://127.0.0.1:{int(port)}/sessionize"
+    url = f"http://127.0.0.1:{int(port)}/"
     try:
         with urllib.request.urlopen(url, timeout=timeout) as resp:
             body = resp.read()

@@ -10,8 +10,9 @@ any row in the catalog:
 * On a miss the original is read locally when the source root is on this
   machine, otherwise pulled read-only over SSH from ``cfg.nas_host``.
 * RAW frames use the camera's embedded preview (PreviewImage, then
-  JpgFromRaw), JPG/PNG/TIFF originals are resized directly.  Non-images and
-  videos get a placeholder tile.
+  JpgFromRaw), JPG/PNG/TIFF originals are resized directly.  Videos get a
+  representative frame extracted with ffmpeg; other non-images keep a
+  placeholder tile.
 * Anything that cannot make a thumbnail yields a placeholder SVG tile with
   the filename, logged to ``placeholder-log.jsonl``.  A bad request (unknown
   row, traversal path) is a ThumbRequestError, which the web layer maps to
@@ -22,6 +23,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import mimetypes
 import os
 import shlex
 import shutil
@@ -46,10 +48,17 @@ MAX_BYTES = 200 * 1024
 RESIZE_QUALITIES = (80, 70, 60, 45)
 REMOTE_TIMEOUT = 45.0
 RESIZE_TIMEOUT = 30.0
+VIDEO_FRAME_TIMEOUT = 60.0
+VIDEO_RANGE_TIMEOUT = 120.0
 SSH_CONNECT_TIMEOUT = 10
 JPEG_MAGIC = b"\xff\xd8"
+# Remote videos: pull whole files only up to this size; larger MOV/MP4
+# thumbnails are made from a spliced head+moov range read instead.
+REMOTE_VIDEO_PULL_MAX_BYTES = 64 * 1024 * 1024
+VIDEO_HEAD_BYTES = 32 * 1024 * 1024
+VIDEO_TAIL_SIZES = (8 * 1024 * 1024, 32 * 1024 * 1024, 128 * 1024 * 1024)
 
-_IMAGE_CLASSES = {"jpeg", "raw", "tiff", "png", "heic", "image"}
+_IMAGE_CLASSES = {"jpeg", "raw", "tiff", "png", "heic", "image", "video"}
 _KEYS_LOCK = threading.Lock()
 _KEY_LOCKS: dict[str, threading.Lock] = {}
 
@@ -161,6 +170,116 @@ def _remote_fetch(
         raise OSError(f"ssh {host} failed ({proc.returncode}): {detail}")
 
 
+def _range_argv(host: str, remote_path: str, start: int, length: int) -> list[str]:
+    """SSH argv streaming ``length`` bytes of a remote file from ``start``."""
+    cmdline = (
+        f"tail -c +{int(start) + 1} -- {shlex.quote(remote_path)}"
+        f" | head -c {int(length)}"
+    )
+    return [
+        "ssh",
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        f"ConnectTimeout={SSH_CONNECT_TIMEOUT}",
+        host,
+        cmdline,
+    ]
+
+
+def remote_range_argv(host: str, remote_path: str, start: int, length: int) -> list[str]:
+    """Public seam for the web layer's video range streaming."""
+    return _range_argv(host, remote_path, start, length)
+
+
+def _remote_read_range(
+    host: str,
+    remote_path: str,
+    start: int,
+    length: int,
+    timeout: float = VIDEO_RANGE_TIMEOUT,
+) -> bytes:
+    """Read one bounded byte range of a remote file over SSH (test seam)."""
+    if length <= 0:
+        return b""
+    if not host:
+        raise OSError("no NAS host configured")
+    proc = subprocess.run(
+        _range_argv(host, remote_path, start, length),
+        capture_output=True,
+        timeout=timeout,
+        check=False,
+    )
+    if proc.returncode != 0:
+        detail = proc.stderr.decode("utf-8", "replace").strip()[:200]
+        raise OSError(f"ssh {host} range read failed ({proc.returncode}): {detail}")
+    return proc.stdout[: int(length)]
+
+
+def _find_moov_offset(
+    segment: bytes, segment_start: int, file_size: int, *, require_end: bool
+) -> int | None:
+    """Offset of a plausible ``moov`` box inside a fetched file segment."""
+    idx = segment.rfind(b"moov")
+    while idx != -1:
+        if idx >= 4:
+            box_size = int.from_bytes(segment[idx - 4 : idx], "big")
+            box_start = segment_start + idx - 4
+            if box_size >= 8 and (
+                not require_end or box_start + box_size == file_size
+            ):
+                return box_start
+        idx = segment.rfind(b"moov", 0, idx)
+    return None
+
+
+def _spliced_remote_video(
+    cfg: UserConfig, source_root: str, rel: str, size_bytes: int, work: Path
+) -> Path | None:
+    """Local sparse stand-in for a big remote MOV/MP4: real head bytes (the
+    first samples) plus the real tail bytes (the ``moov`` box), at their
+    original offsets.  ffmpeg can then seek to an early frame without
+    pulling gigabytes.  Small files are simply pulled whole.
+    """
+    suffix = Path(rel).suffix or ".mov"
+    remote_path = f"{source_root}/{rel}"
+    dest = work / ("spliced" + suffix)
+    try:
+        if size_bytes <= REMOTE_VIDEO_PULL_MAX_BYTES:
+            _remote_fetch(cfg.nas_host, remote_path, dest, timeout=VIDEO_RANGE_TIMEOUT)
+            return dest if dest.is_file() and dest.stat().st_size > 0 else None
+        head_len = min(size_bytes, VIDEO_HEAD_BYTES)
+        head = _remote_read_range(cfg.nas_host, remote_path, 0, head_len)
+        if not head:
+            return None
+        with dest.open("wb") as fh:
+            fh.write(head)
+            if _find_moov_offset(head, 0, size_bytes, require_end=False) is None:
+                found = False
+                for tail_size in VIDEO_TAIL_SIZES:
+                    tail_len = min(size_bytes, tail_size)
+                    tail = _remote_read_range(
+                        cfg.nas_host, remote_path, size_bytes - tail_len, tail_len
+                    )
+                    if not tail:
+                        continue
+                    if (
+                        _find_moov_offset(
+                            tail, size_bytes - len(tail), size_bytes, require_end=True
+                        )
+                        is not None
+                    ):
+                        fh.seek(size_bytes - len(tail))
+                        fh.write(tail)
+                        found = True
+                        break
+                if not found:
+                    return None
+        return dest
+    except Exception:  # noqa: BLE001 — caller turns this into a placeholder
+        return None
+
+
 def _extract_embedded_preview(
     cfg: UserConfig, src: Path, work: Path
 ) -> tuple[Path | None, str | None]:
@@ -246,6 +365,99 @@ def _resize_jpeg(cfg: UserConfig, src: Path, dest: Path, edge: int) -> bool:
         else:
             return False
     return False
+
+
+def _ffmpeg_decode(cfg: UserConfig, src: Path, work: Path) -> tuple[Path | None, str | None]:
+    """Decode a HEIC still to a full-size JPEG with ffmpeg.
+
+    ImageMagick on Linux often ships without an HEIC delegate, so HEIC
+    originals cannot go through ``_resize_jpeg`` directly. ffmpeg decodes
+    the HEIF grid to one frame (the tiles are exposed as separate streams,
+    so no filters — a plain first-frame decode composes the grid); the
+    caller then resizes the JPEG with the usual resizer. Returns
+    ``(None, None)`` when ffmpeg is missing or the decode fails, so the
+    caller can fall back to the resizer (e.g. macOS ``sips``).
+    """
+    exe = (cfg.tools or {}).get("ffmpeg") or shutil.which("ffmpeg")
+    if not exe:
+        return None, None
+    dest = work / "heic-decoded.jpg"
+    cmd = [
+        exe,
+        "-y",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-i",
+        str(src),
+        "-frames:v",
+        "1",
+        "-q:v",
+        "2",
+        str(dest),
+    ]
+    try:
+        proc = subprocess.run(
+            cmd, capture_output=True, timeout=RESIZE_TIMEOUT, check=False
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None, None
+    if (
+        proc.returncode == 0
+        and dest.is_file()
+        and dest.stat().st_size > 0
+        and dest.read_bytes()[:2] == JPEG_MAGIC
+    ):
+        return dest, "ffmpeg-heic"
+    return None, None
+
+
+def _ffmpeg_video_frame(
+    cfg: UserConfig, src: Path, work: Path
+) -> tuple[Path | None, str | None]:
+    """Extract one representative frame (about 1s in) from a video file.
+
+    Tries a 1-second seek first so poster frames are not black fades, then
+    the first frame.  Returns ``(None, None)`` when ffmpeg is missing or
+    the file cannot be decoded.
+    """
+    exe = (cfg.tools or {}).get("ffmpeg") or shutil.which("ffmpeg")
+    if not exe:
+        return None, None
+    dest = work / "video-frame.jpg"
+    for seek in (1.0, 0.0):
+        if dest.exists():
+            dest.unlink()
+        cmd = [
+            exe,
+            "-y",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-ss",
+            str(seek),
+            "-i",
+            str(src),
+            "-frames:v",
+            "1",
+            "-q:v",
+            "2",
+            str(dest),
+        ]
+        try:
+            proc = subprocess.run(
+                cmd, capture_output=True, timeout=VIDEO_FRAME_TIMEOUT, check=False
+            )
+        except (OSError, subprocess.SubprocessError):
+            return None, None
+        if (
+            proc.returncode == 0
+            and dest.is_file()
+            and dest.stat().st_size > 0
+            and dest.read_bytes()[:2] == JPEG_MAGIC
+        ):
+            return dest, "ffmpeg-video"
+    return None, None
 
 
 def placeholder_svg(filename: str, reason: str = "") -> bytes:
@@ -353,8 +565,6 @@ def _make_thumb(
     frame_class = str(row.get("frame_class") or "other")
     if int(row.get("is_stub") or 0):
         return _placeholder(source, rel, "stub", filename=filename, size_bytes=size_bytes)
-    if frame_class == "video":
-        return _placeholder(source, rel, "video", filename=filename, size_bytes=size_bytes)
     if frame_class not in _IMAGE_CLASSES:
         return _placeholder(
             source, rel, "unsupported", f"class={frame_class}", filename=filename, size_bytes=size_bytes
@@ -369,7 +579,18 @@ def _make_thumb(
     try:
         src = _local_source_file(source_root, rel)
         remote = False
-        if src is None:
+        if src is None and frame_class == "video":
+            # Never pull a whole remote video for one frame: splice the
+            # head samples and the moov tail into a sparse local stand-in.
+            spliced = _spliced_remote_video(cfg, source_root, rel, size_bytes, work)
+            if spliced is None:
+                return _placeholder(
+                    source, rel, "fetch_failed", "remote video range read failed",
+                    filename=filename, size_bytes=size_bytes,
+                )
+            src = spliced
+            remote = True
+        elif src is None:
             pulled = work / ("pull" + (Path(rel).suffix or ".bin"))
             remote_path = f"{source_root}/{rel}"
             try:
@@ -390,10 +611,26 @@ def _make_thumb(
                     source, rel, "no_preview", "no PreviewImage/JpgFromRaw", filename=filename, size_bytes=size_bytes
                 )
             method = "embedded-preview"
+        elif frame_class == "video":
+            frame, tag = _ffmpeg_video_frame(cfg, src, work)
+            if frame is None:
+                return _placeholder(
+                    source, rel, "no_preview", "ffmpeg could not extract a video frame",
+                    filename=filename, size_bytes=size_bytes,
+                )
+            preview = frame
+            method = "ffmpeg-video"
+        elif frame_class == "heic":
+            decoded, tag = _ffmpeg_decode(cfg, src, work)
+            if decoded is not None:
+                preview = decoded
+                method = "ffmpeg-heic"
+            else:
+                preview = src
         else:
             preview = src
 
-        dims = proof.jpeg_dimensions(preview) if method == "embedded-preview" or frame_class == "jpeg" else None
+        dims = proof.jpeg_dimensions(preview) if method in ("embedded-preview", "ffmpeg-heic", "ffmpeg-video") or frame_class == "jpeg" else None
         width = int(dims[0]) if dims else None
         height = int(dims[1]) if dims else None
         if dims and max(dims) < MIN_SOURCE_EDGE:
@@ -527,3 +764,56 @@ def thumb_for(
                 filename=row.get("filename"),
                 size_bytes=row.get("size_bytes"),
             )
+
+
+_VIDEO_CONTENT_TYPES = {
+    ".mov": "video/quicktime",
+    ".mp4": "video/mp4",
+    ".m4v": "video/x-m4v",
+    ".mts": "video/mp2t",
+    ".m2ts": "video/mp2t",
+    ".wmv": "video/x-ms-wmv",
+    ".3gp": "video/3gpp",
+    ".webm": "video/webm",
+    ".mkv": "video/x-matroska",
+    ".avi": "video/x-msvideo",
+}
+
+
+def video_url(source: str, relative_path: str) -> str:
+    query = urlencode({"source": source, "path": relative_path})
+    return "/api/video?" + query
+
+
+def video_playback(cfg: UserConfig, source: str, relative_path: str) -> dict[str, Any]:
+    """Resolve a catalog video row for streaming playback.
+
+    Raises ThumbRequestError for a bad path, an unknown row, or a row that
+    is not a video.  The caller serves ``local_path`` when set, otherwise
+    range-reads ``remote_path`` on ``cfg.nas_host``.
+    """
+    source = str(source or "")
+    row, source_root = _row_and_root(cfg, source, relative_path)
+    rel = str(row["relative_path"])
+    if str(row.get("frame_class") or "") != "video":
+        raise ThumbRequestError("path is not a video row")
+    if int(row.get("is_stub") or 0):
+        raise ThumbRequestError("video row is a stub")
+    local_path = _local_source_file(source_root, rel) if source_root else None
+    if local_path is not None:
+        size = local_path.stat().st_size
+    else:
+        size = int(row.get("size_bytes") or 0)
+    content_type = (
+        _VIDEO_CONTENT_TYPES.get(Path(rel).suffix.lower())
+        or mimetypes.guess_type(rel)[0]
+        or "application/octet-stream"
+    )
+    return {
+        "row": row,
+        "source_root": source_root,
+        "local_path": local_path,
+        "remote_path": f"{source_root}/{rel}" if source_root else None,
+        "size": size,
+        "content_type": content_type,
+    }

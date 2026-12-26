@@ -353,7 +353,13 @@ def _create_copied_from_catalog(
     }
     session.stages.imported = True
     save_session(session)
-    if session.list_raws():
+    # The RAF proof path is for camera raws; HEIC/JPG stills get their
+    # proofs from the catalog thumbnail fill below (list_raws now also
+    # lists phone stills, hence the explicit raw-suffix check).
+    if any(
+        p.is_file() and p.suffix.upper() in {".RAF", ".CR2", ".NEF"}
+        for p in session.raw_dir().iterdir()
+    ):
         session = proof.run_proof(cfg, session)
     if source:
         _fill_catalog_proofs(cfg, session, source, item["frames"])

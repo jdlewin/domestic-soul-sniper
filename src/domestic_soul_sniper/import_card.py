@@ -15,6 +15,9 @@ from .session import SESSION_FILENAME, Session, load_session, make_session_dir, 
 
 
 RAF_RE = re.compile(r"\.raf$", re.IGNORECASE)
+# Phone photos: iPhone HEIC/HEIF. Jacket JPG is not matched (cards carry both
+# RAF and camera JPG, and importing both would double every camera frame).
+PHONE_RE = re.compile(r"\.(heic|heif)$", re.IGNORECASE)
 #: Every still-frame file the sessionizer can list (GSD-333).
 STILL_RE = re.compile(r"\.(?:raf|cr2|nef|jpe?g)$", re.IGNORECASE)
 
@@ -204,11 +207,19 @@ def _camera_token(model: str | None) -> str:
     return token or "X-E3"
 
 
+def is_phone_photo(path: Path) -> bool:
+    return bool(PHONE_RE.search(path.name))
+
+
 def list_source_rafs(source: Path) -> list[Path]:
     source = source.expanduser().resolve()
     if not source.is_dir():
         raise NotADirectoryError(f"Import source is not a directory: {source}")
-    files = [p for p in source.rglob("*") if p.is_file() and RAF_RE.search(p.name)]
+    files = [
+        p
+        for p in source.rglob("*")
+        if p.is_file() and (RAF_RE.search(p.name) or PHONE_RE.search(p.name))
+    ]
     # Prefer top-level-ish; still include nested card DCIM
     # Skip already-odd paths under archive if user points wrong — still ok
     return sorted(files, key=lambda p: p.name.lower())
@@ -225,7 +236,8 @@ def list_source_stills(source: Path) -> list[Path]:
 
 def build_dest_name(dt: datetime, camera: str, original_name: str) -> str:
     path = Path(original_name)
-    # keep original stem only (DSCF6123) and its extension; RAF stays .RAF
+    # keep original stem only (DSCF6123) and its extension; RAF stays .RAF,
+    # phone HEIC/HEIF keep their suffix (GSD-87)
     suffix = path.suffix.upper() or ".RAF"
     return f"{dt.strftime('%Y%m%d_%H%M%S')}_{camera}_{path.stem}{suffix}"
 
@@ -303,7 +315,7 @@ def import_photos(
     # the page listed (RAF, CR2, NEF, JPG). The plain import stays RAF-only.
     rafs = list_source_stills(source) if stills else list_source_rafs(source)
     if not rafs:
-        missing = "No still frames" if stills else "No RAF files"
+        missing = "No still frames" if stills else "No RAF or HEIC files"
         raise FileNotFoundError(f"{missing} under {source}")
     if only_basenames:
         want = {n for n in only_basenames}
@@ -500,7 +512,7 @@ def scan_source(
     source = source.expanduser().resolve()
     rafs = list_source_rafs(source)
     if not rafs:
-        raise FileNotFoundError(f"No RAF files under {source}")
+        raise FileNotFoundError(f"No RAF or HEIC files under {source}")
     batch = _exiftool_batch(rafs, exiftool)
 
     files: list[dict] = []

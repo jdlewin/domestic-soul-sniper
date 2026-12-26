@@ -519,9 +519,8 @@ def test_http_sessionize_endpoints(
             return e.code, e.read()
 
     try:
-        status, body = get("/sessionize")
-        assert status == 200
-        assert b"sessionize" in body and b"/api/sessionize" in body
+        status, _body = get("/sessionize")
+        assert status == 404  # standalone page dumped; pane lives in main UI
 
         qs = urllib.parse.urlencode({"path": str(parent)})
         status, body = get("/api/sessionize?" + qs)

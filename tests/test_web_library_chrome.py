@@ -141,7 +141,6 @@ def test_library_chrome_and_palette_are_present() -> None:
         "videoUrlFor",
         "↑↓ navigate · ⏎ run · esc close",
         "Sessionize visible frames…",
-        "Sessionize folder…",
         "Hide in-session frames",
         "Delete rejected frames…",
         "/api/day-counts",

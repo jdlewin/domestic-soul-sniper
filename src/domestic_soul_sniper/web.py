@@ -1872,22 +1872,6 @@ function szSessionizeBody(ranges){
   if(SZ.source){body.source=SZ.source;body.prefix=SZ.prefix;}else{body.path=SZ.parent;}
   return body;
 }
-function commonLibraryParent(frames){
-  if(!frames||!frames.length)return null;
-  const sources=[...new Set(frames.map(f=>f.source||''))];
-  if(sources.length!==1)return {error:'visible frames span multiple sources — pick one source'};
-  const source=sources[0];
-  const root=LIB_ROOTS[source]||'';
-  if(!root)return {error:'source root unknown for '+source};
-  const dirs=frames.map(f=>{const rel=String(f.relative_path||'');const i=rel.lastIndexOf('/');return i>=0?rel.slice(0,i):'';});
-  let prefix=dirs[0];
-  for(const d of dirs.slice(1)){
-    while(prefix&&!d.startsWith(prefix)){const j=prefix.lastIndexOf('/');prefix=j>=0?prefix.slice(0,j):'';}
-  }
-  const cleanRoot=String(root).replace(/\\/+$/,'');
-  const parent=prefix?`${cleanRoot}/${prefix}`:cleanRoot;
-  return {parent,selected:new Set(frames.map(f=>f.relative_path||f.name))};
-}
 function commonLibraryScope(frames){
   if(!frames||!frames.length)return null;
   const sources=[...new Set(frames.map(f=>f.source||''))];
@@ -1910,20 +1894,6 @@ async function runSessionizeVisible(){
   const ok=await szLoadCatalog(target.source,target.prefix,target.selected);
   return ok?target:null;
 }
-function runSessionizeFolder(){
-  closePalette();
-  const frames=LIB_FRAMES.length?LIB_FRAMES:[];
-  const target=commonLibraryParent(frames);
-  const qs=target&&target.parent?('?path='+encodeURIComponent(target.parent)):'';
-  location.href='/sessionize'+qs;
-}
-function paletteSessionizeFolder(){
-  if(!LIB_FRAMES.length){
-    setMode('library').then(()=>runSessionizeFolder());
-    return;
-  }
-  runSessionizeFolder();
-}
 function toggleHideInSession(){
   const box=document.getElementById('lib-hide-session');
   if(!box)return;
@@ -1941,7 +1911,6 @@ function paletteContext(){
 function buildPaletteItems(){
   const items=[];
   items.push({group:'SESSIONIZE',id:'sessionize-visible',glyph:'✂',glyphColor:'#a8c4e4',title:'Sessionize visible frames…',keys:'⌘S',desc:'Split the frames visible in Library into named shoots. Split points are proposed from capture-time gaps over 90 minutes — rename each range in the sidebar, then confirm.',chips:['⌘','S'],meta:paletteContext(),note:'copied — new shoot (copy + verify)',run:()=>runSessionizeVisible()});
-  items.push({group:'SESSIONIZE',id:'sessionize-folder',glyph:'↗',title:'Sessionize folder…',keys:'⌘⇧S',desc:'Open the sessionizer for one parent folder and create one session per named range.',chips:['⌘','⇧','S'],meta:paletteContext(),note:'choose copied or referenced mode on the sessionizer page',run:()=>paletteSessionizeFolder()});
   items.push({group:'SESSIONIZE',id:'hide-in-session',glyph:'▦',title:'Hide in-session frames',keys:'',state:TEXT_HIDE_STATE(),desc:'Hide frames that already belong to a session in the Library view.',chips:[],meta:paletteContext(),note:`hide in-session is ${TEXT_HIDE_STATE()}`,run:()=>toggleHideInSession()});
   (SESSIONS||[]).slice(0,5).forEach((s,i)=>{
     items.push({group:'RECENT',id:'recent-'+i,glyph:'↺',title:`Go to proofs — ${s.date}-${s.name}`,keys:`⌘${i+1}`,desc:`Open the proofs view for ${s.date}-${s.name}.`,chips:['⌘',String(i+1)],meta:`${s.raw||0} raw files · ${s.path}`.replace(/^.*·\\s*/,''),note:'switches session and opens proofs',run:()=>{closePalette();setPane('cull');openSessionTab(s.path);}});
@@ -2139,6 +2108,8 @@ loadCatalogMonths();
 loadDayCounts();
 renderSz();
 loadSessions();
+const WANT_SZ_PATH=PAGE_QP.get('path')||'';
+if(WANT_SZ_PATH){setPane('sessionize');szLoad(WANT_SZ_PATH);}
 </script></body></html>
 """
 
@@ -2283,235 +2254,6 @@ loadMonths();
 </script></body></html>
 """
 
-
-SESSIONIZE_PAGE = """<!doctype html>
-<html><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sessionize</title>
-<style>
-@font-face{font-family:Oswald;src:url(/font/Oswald-Medium.ttf) format("truetype");font-weight:500;font-style:normal;font-display:swap}
-@font-face{font-family:"JetBrainsMono NF";src:url(/font/JetBrainsMonoNerdFont-Regular.ttf) format("truetype");font-weight:400;font-style:normal;font-display:swap}
-body{font-family:system-ui,sans-serif;background:#2e3440;color:#d8dee9;margin:0}
-header{padding:10px 16px;background:#2e3440;display:flex;gap:12px;align-items:center;border-bottom:1px solid #4c566a;flex-wrap:wrap}
-a{color:#88c0d0}
-select,button,input{background:#3b4252;color:#d8dee9;border:1px solid #4c566a;border-radius:6px;padding:6px 10px;font-size:14px}
-button{cursor:pointer}button:hover{background:#4c6885}
-button.primary{color:#d8dee9;border-color:#81a1c1;background:#4c6885;font-weight:700}
-button:disabled{opacity:.4;cursor:wait}
-#status{color:#7b8698;font-size:12px}
-#selinfo{color:#a8c4e4;font-size:12px}
-header.strip-actions{background:#3b4252;font-size:12px;border-bottom:1px solid #434c5e}
-h1{font-size:15px;margin:0;color:#d8dee9;font-weight:600}
-#parent{min-width:min(52ch,60vw)}
-
-/* Sessionizer strip block (GSD-309). These rules come from the Elyx CSS
-   export of design/elyx/sessionize-strip.elyx (Actions run 50915969813,
-   artifact elyx-sessionize-strip, copied to design/elyx/export/). Selectors
-   follow the layer map in design/elyx/README.md; the export's per-frame
-   (.frame01..10) and per-range (.rangeRow1..3) repeats collapse to one shared
-   class each. Page-only lines (cursor, wrapping, hover/drop states, overflow
-   ellipsis, font-family) stay as they were; the rest is the export verbatim. */
-:root{
---ds-colors-page-bg:#111111;--ds-colors-strip-bg:#080808;--ds-colors-cell-bg:#000000;--ds-colors-thumb-bg:#151515;--ds-colors-badge-bg:rgba(0,0,0,.7);--ds-colors-text-primary:#eeeeee;--ds-colors-text-muted:#aaaaaa;--ds-colors-text-dim:#888888;--ds-colors-text-faint:#666666;--ds-colors-field-bg:#222222;--ds-colors-field-border:#444444;--ds-colors-divider-strip:#252525;--ds-colors-divider-row:#1c1c1c;--ds-colors-marker-cut:#ffcc80;--ds-colors-accent-selected:#42a5f5;--ds-colors-accent-anchor:#fff1a8;--ds-colors-gap-hover-bg:#1c1c1c;--ds-colors-gap-drop-bg:#2e4b2e;--ds-lengths-cell-width:118px;--ds-lengths-cell-height:96px;--ds-lengths-thumb-height:76px;--ds-lengths-gap-width:16px;--ds-lengths-marker-inset:6px;--ds-lengths-marker-width:5px;--ds-lengths-rank-width:110px;--ds-lengths-name-box-width:200px;
-}
-#strip-wrap,#strip-wrap *,#ranges,#ranges *{box-sizing:border-box}
-.stripWrap{width:100%;display:flex;flex-direction:column;align-items:flex-start;background:var(--ds-colors-strip-bg, rgb(8 8 8 / 1));padding:12px 16px;flex-shrink:0}
-#strip-wrap{border-bottom:1px solid var(--ds-colors-divider-strip)}
-.stripRow{width:100%;display:flex;flex-direction:row;align-items:flex-start;gap:0px;flex-shrink:0}
-#strip{flex-wrap:wrap}
-.frame{width:var(--ds-lengths-cell-width, 118px);height:var(--ds-lengths-cell-height, 96px);display:flex;flex-direction:column;align-items:flex-start;background:var(--ds-colors-cell-bg, rgb(0 0 0 / 1));flex-shrink:0;cursor:pointer;position:relative}
-.frame.anchor{border:2px solid var(--ds-colors-accent-anchor, rgb(255 241 168 / 1))}
-.frame.selected{border:2px solid var(--ds-colors-accent-selected, rgb(66 165 245 / 1))}
-.frame canvas,.frame img,.frame .noimg{width:100%;height:var(--ds-lengths-thumb-height, 76px);background:var(--ds-colors-thumb-bg, rgb(21 21 21 / 1));flex-shrink:0;position:relative;display:block;object-fit:cover}
-.frame .noimg{color:var(--ds-colors-text-faint, rgb(102 102 102 / 1));white-space:pre;font-size:10px;line-height:1.2;font-family:ui-monospace,monospace;display:flex;align-items:center;justify-content:center;object-fit:initial}
-.frame .fno{background:var(--ds-colors-badge-bg, rgb(0 0 0 / 0.7019608));padding:0px 3px;position:absolute;left:4px;top:2px;color:var(--ds-colors-text-primary, rgb(238 238 238 / 1));white-space:pre;font-size:10px;line-height:1.2;font-family:ui-monospace,monospace}
-.frame .fdt{width:100%;display:flex;flex-direction:row;align-items:center;padding:2px 4px;flex-shrink:0;color:var(--ds-colors-text-muted, rgb(170 170 170 / 1));white-space:pre;font-size:10px;line-height:1.2;overflow:hidden;text-overflow:ellipsis;font-family:ui-monospace,monospace}
-.gap{width:var(--ds-lengths-gap-width, 16px);height:var(--ds-lengths-cell-height, 96px);flex-shrink:0;position:relative;cursor:copy;flex:0 0 var(--ds-lengths-gap-width, 16px)}
-.gap:hover{background:var(--ds-colors-gap-hover-bg)}
-.marker{width:var(--ds-lengths-marker-width, 5px);height:var(--ds-lengths-cell-height, 96px);background:var(--ds-colors-marker-cut, rgb(255 204 128 / 1));border-radius:2px;position:absolute;left:var(--ds-lengths-marker-inset, 6px);top:0px;cursor:grab}
-.gap.drop .marker,.gap.drop{background:var(--ds-colors-gap-drop-bg)}
-.rangeList{width:100%;display:flex;flex-direction:column;align-items:flex-start;padding:12px 16px;flex-shrink:0}
-#ranges{background:var(--ds-colors-page-bg)}
-.range-row{width:100%;display:flex;flex-direction:row;align-items:center;gap:10px;padding:6px 0px;flex-shrink:0;flex-wrap:wrap;border-bottom:1px solid var(--ds-colors-divider-row);font-family:ui-monospace,monospace;font-size:12px;line-height:1.2}
-.range-row .ranks{width:var(--ds-lengths-rank-width, 110px);color:var(--ds-colors-text-dim, rgb(136 136 136 / 1));white-space:pre-wrap;font-size:12px;line-height:1.2;flex-shrink:0;flex:0 0 var(--ds-lengths-rank-width, 110px)}
-.range-row .rmeta{color:var(--ds-colors-text-muted, rgb(170 170 170 / 1));white-space:pre;font-size:12px;line-height:1.2;flex-shrink:0}
-.range-row input{width:var(--ds-lengths-name-box-width, 200px);display:flex;flex-direction:row;align-items:center;background:var(--ds-colors-field-bg, rgb(34 34 34 / 1));border:1px solid var(--ds-colors-field-border, rgb(68 68 68 / 1));border-radius:6px;padding:6px 10px;flex-shrink:0;color:var(--ds-colors-text-primary, rgb(238 238 238 / 1));white-space:pre;font-size:13px;line-height:1.2;min-width:var(--ds-lengths-name-box-width, 200px);font-family:system-ui,sans-serif}
-#job{color:#ffcc80;font-size:12px}
-#help{font:11px ui-monospace,monospace;color:#777;padding:0 16px 12px}
-</style></head><body>
-<header>
-<strong>sessionize</strong>
-<a href="/">cull UI</a>
-<a href="/today">on this day</a>
-<a href="/strip">date strip</a>
-<label>folder <input id="parent" size="52" placeholder="parent folder with RAFs"></label>
-<button id="b-load">load</button>
-<label>mode <select id="mode">
-<option value="copied">copied (new shoot: copy + verify)</option>
-<option value="referenced">referenced (backlog: keep files in place)</option>
-</select></label>
-<button id="b-confirm" class="primary" disabled>confirm — create sessions</button>
-<span id="status"></span>
-<span id="job"></span>
-</header>
-<header style="background:#141414;font-size:12px">
-<span id="selinfo">click a photo, shift-click to select a range</span>
-<button id="b-split-before">split before selection</button>
-<button id="b-split-after">split after selection</button>
-<button id="b-remove-marker">remove marker at selection start</button>
-</header>
-<div id="strip-wrap" class="stripWrap"><div id="strip" class="stripRow"></div></div>
-<div id="ranges" class="rangeList"></div>
-<div id="help">Click a photo to anchor, shift-click to select a range. Click a gap to add a split marker; click the orange marker or drag it to another gap. Rename each range below, then confirm.</div>
-<script>
-let PARENT='', FRAMES=[], CUTS=new Set([0]), NAMES={}, ANCHOR=null, SEL_START=0, SEL_END=0;
-let MODE='copied', JOBKEY=null, POLL=null, DRAG_CUT=null;
-const DEFAULT_NAMES=['alpha','bravo','charlie','delta','echo','foxtrot','golf','hotel','india','juliet','kilo','lima','mike','november','oscar','papa'];
-function esc(v){return String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));}
-async function api(u,o){const r=await fetch(u,o);if(!r.ok)throw new Error(await r.text());return r.json();}
-function setStatus(t){document.getElementById('status').textContent=t;}
-function setJob(t){document.getElementById('job').textContent=t;}
-function defaultName(i){return i<DEFAULT_NAMES.length?DEFAULT_NAMES[i]:'range-'+(i+1);}
-function cutList(){return [...CUTS].filter(c=>c>0&&c<FRAMES.length).concat([0]).sort((a,b)=>a-b);}
-function ranges(){
-  const cuts=cutList();const out=[];
-  for(let i=0;i<cuts.length;i++){
-    const start=cuts[i], end=(i+1<cuts.length?cuts[i+1]:FRAMES.length)-1;
-    if(end<start)continue;
-    out.push({start,end});
-  }
-  return out;
-}
-function ensureNames(){
-  const starts=new Set(ranges().map(r=>r.start));
-  const next={};
-  let n=0;
-  for(const s of [...starts].sort((a,b)=>a-b)){
-    next[s]=NAMES[s]||defaultName(n);n++;
-  }
-  NAMES=next;
-}
-function thumbUrl(f){return '/api/sessionize/thumb?path='+encodeURIComponent(PARENT)+'&rel='+encodeURIComponent(f.relative_path);}
-function renderStrip(){
-  const box=document.getElementById('strip');
-  const cells=[];
-  FRAMES.forEach((f,i)=>{
-    const sel=(i>=SEL_START&&i<=SEL_END&&ANCHOR!==null)?' selected':'';
-    const anc=(ANCHOR===i)?' anchor':'';
-    cells.push(`<div class="frame${sel}${anc}" data-n="${i}" title="${esc(f.relative_path)} · ${esc(f.dt)}">
-      <span class="fno">${i+1}</span>
-      <img src="${thumbUrl(f)}" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'noimg',textContent:'no preview'}))">
-      <div class="fdt">${esc(f.dt.replace('T',' '))}</div>
-    </div>`);
-    if(i<FRAMES.length-1){
-      const cut=CUTS.has(i+1);
-      cells.push(`<div class="gap${cut?' cut':''}" data-gap="${i+1}">${cut?'<span class="marker" draggable="true" title="drag or click to remove this split"></span>':''}</div>`);
-    }
-  });
-  box.innerHTML=cells.join('');
-  box.querySelectorAll('.frame').forEach(el=>{
-    el.onclick=e=>{
-      const n=+el.dataset.n;
-      if(e.shiftKey&&ANCHOR!==null){SEL_START=Math.min(ANCHOR,n);SEL_END=Math.max(ANCHOR,n);}
-      else{ANCHOR=n;SEL_START=n;SEL_END=n;}
-      render();
-    };
-  });
-  box.querySelectorAll('.gap').forEach(el=>{
-    const gap=+el.dataset.gap;
-    el.onclick=e=>{
-      if(e.target.classList.contains('marker'))return;
-      if(CUTS.has(gap))CUTS.delete(gap);else CUTS.add(gap);
-      ensureNames();render();
-    };
-    el.ondragover=e=>{e.preventDefault();el.classList.add('drop');};
-    el.ondragleave=()=>el.classList.remove('drop');
-    el.ondrop=e=>{
-      e.preventDefault();el.classList.remove('drop');
-      if(DRAG_CUT!==null&&DRAG_CUT!==gap){CUTS.delete(DRAG_CUT);CUTS.add(gap);ensureNames();render();}
-      DRAG_CUT=null;
-    };
-    const marker=el.querySelector('.marker');
-    if(marker){
-      marker.ondragstart=e=>{DRAG_CUT=gap;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',String(gap));};
-      marker.onclick=e=>{e.stopPropagation();CUTS.delete(gap);ensureNames();render();};
-    }
-  });
-}
-function renderRanges(){
-  const box=document.getElementById('ranges');
-  const rs=ranges();
-  box.innerHTML=rs.map((r,idx)=>{
-    const first=FRAMES[r.start], last=FRAMES[r.end];
-    const span=first.dt.slice(0,10)===last.dt.slice(0,10)
-      ? first.dt.replace('T',' ')+' → '+last.dt.slice(11,16)
-      : first.dt.replace('T',' ')+' → '+last.dt.replace('T',' ');
-    return `<div class="range-row">
-      <span class="ranks">#${idx+1} frames ${r.start+1}–${r.end+1}</span>
-      <input class="range-name" data-start="${r.start}" value="${esc(NAMES[r.start]||'')}" aria-label="name for range ${idx+1}">
-      <span class="rmeta">${r.end-r.start+1} photos · ${esc(span)}</span>
-    </div>`;
-  }).join('')||'<div class="rmeta" style="color:#777">load a folder to see proposed ranges</div>';
-  box.querySelectorAll('.range-name').forEach(inp=>{
-    inp.oninput=()=>{NAMES[+inp.dataset.start]=inp.value;};
-  });
-}
-function render(){
-  ensureNames();renderStrip();renderRanges();
-  const n=FRAMES.length;
-  document.getElementById('b-confirm').disabled=!n;
-  document.getElementById('status').textContent=n?`${n} photos · ${ranges().length} ranges`:'';
-  document.getElementById('selinfo').textContent=ANCHOR===null?'click a photo, shift-click to select a range':
-    (SEL_START===SEL_END?`selected photo ${SEL_START+1}`:`selected photos ${SEL_START+1}–${SEL_END+1}`);
-}
-async function load(){
-  const path=document.getElementById('parent').value.trim();
-  if(!path){setStatus('enter a parent folder');return;}
-  setStatus('reading…');
-  try{
-    const d=await api('/api/sessionize?path='+encodeURIComponent(path));
-    PARENT=d.path;FRAMES=d.frames;ANCHOR=null;SEL_START=0;SEL_END=0;
-    CUTS=new Set([0,FRAMES.length]);NAMES={};
-    (d.proposed||[]).forEach(p=>{CUTS.add(p.start);NAMES[p.start]=p.name;});
-    render();
-  }catch(e){setStatus('load failed: '+e.message);}
-}
-document.getElementById('b-load').onclick=load;
-document.getElementById('b-split-before').onclick=()=>{if(ANCHOR===null||SEL_START===0)return;CUTS.add(SEL_START);ensureNames();render();};
-document.getElementById('b-split-after').onclick=()=>{if(ANCHOR===null||SEL_END+1>=FRAMES.length)return;CUTS.add(SEL_END+1);ensureNames();render();};
-document.getElementById('b-remove-marker').onclick=()=>{if(ANCHOR===null||SEL_START===0)return;CUTS.delete(SEL_START);ensureNames();render();};
-document.getElementById('b-confirm').onclick=async()=>{
-  const rs=ranges().map(r=>({start:r.start,end:r.end,name:(NAMES[r.start]||'').trim()}));
-  const missing=rs.filter(r=>!r.name);
-  if(missing.length){setJob('every range needs a name');return;}
-  const mode=document.getElementById('mode').value;
-  document.getElementById('b-confirm').disabled=true;
-  try{
-    const d=await api('/api/sessionize',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({path:PARENT,mode,ranges:rs})});
-    JOBKEY=d.job;setJob('creating '+rs.length+' sessions…');poll();
-  }catch(e){setJob('failed: '+e.message);document.getElementById('b-confirm').disabled=false;}
-};
-async function poll(){
-  if(POLL)clearTimeout(POLL);
-  try{
-    const j=await api('/api/job?path='+encodeURIComponent(JOBKEY));
-    if(j.state==='running'){
-      const pct=(Number.isFinite(j.total)&&j.total)?` ${j.progress||0}/${j.total}`:'';
-      setJob((j.log||'working')+pct);POLL=setTimeout(poll,500);return;
-    }
-    if(j.state==='error'){setJob('failed: '+(j.error||'unknown'));document.getElementById('b-confirm').disabled=false;return;}
-    if(j.state==='done'){
-      const made=(j.sessions||[]).map(s=>s.name+' ('+s.count+')').join(', ');
-      setJob('created: '+made);document.getElementById('b-confirm').disabled=false;return;
-    }
-    POLL=setTimeout(poll,500);
-  }catch(e){setJob('poll failed: '+e.message);document.getElementById('b-confirm').disabled=false;}
-}
-const qp=new URLSearchParams(location.search);
-if(qp.get('path')){document.getElementById('parent').value=qp.get('path');load();}
-</script></body></html>
-"""
 
 
 def _sessions(cfg: UserConfig) -> list[dict]:
@@ -3204,8 +2946,7 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
                 return
             elif u.path == "/strip":
                 self._send(STRIP_PAGE.encode(), "text/html; charset=utf-8")
-            elif u.path == "/sessionize":
-                self._send(SESSIONIZE_PAGE.encode(), "text/html; charset=utf-8")
+
             elif u.path == FONT_ROUTE:
                 # GSD-328: filmstrip edge-print font. A missing file is a 404 and
                 # the page's font stack falls back to system sans.

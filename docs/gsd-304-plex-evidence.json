@@ -1,0 +1,1631 @@
+{
+  "spike_root": "/volume1/Media/Scratch/gsd-304-plex-test",
+  "captured_at": "2026-12-19T04:50:43Z",
+  "sections": [
+    {
+      "title": "GSD-304 Test A",
+      "section": {
+        "allowSync": "1",
+        "art": "/:/resources/photo-fanart.jpg",
+        "composite": "/library/sections/11/composite/1797655830",
+        "filters": "1",
+        "refreshing": "0",
+        "thumb": "/:/resources/photo.png",
+        "key": "11",
+        "type": "photo",
+        "title": "GSD-304 Test A",
+        "agent": "tv.plex.agents.none",
+        "scanner": "Plex Photo Scanner",
+        "language": "en-US",
+        "uuid": "54ce0bf8-3042-4240-8494-87d03c8c4cf4",
+        "updatedAt": "1797655817",
+        "createdAt": "1797655817",
+        "scannedAt": "1797655830",
+        "content": "1",
+        "directory": "1",
+        "contentChangedAt": "7022344802737806675",
+        "hidden": "0",
+        "locations": [
+          "/volume1/Media/Scratch/gsd-304-plex-test/A"
+        ]
+      },
+      "endpoints": {
+        "all": {
+          "path": "/library/sections/11/all",
+          "status": 200,
+          "root_attrs": {
+            "size": "2",
+            "allowSync": "1",
+            "art": "/:/resources/photo-fanart.jpg",
+            "content": "secondary",
+            "identifier": "com.plexapp.plugins.library",
+            "librarySectionID": "11",
+            "librarySectionTitle": "GSD-304 Test A",
+            "librarySectionUUID": "54ce0bf8-3042-4240-8494-87d03c8c4cf4",
+            "mediaTagPrefix": "/system/bundle/media/flags/",
+            "mediaTagVersion": "1742290172",
+            "nocache": "1",
+            "thumb": "/:/resources/photo.png",
+            "title1": "GSD-304 Test A",
+            "title2": "All Photos",
+            "viewGroup": "photo"
+          },
+          "raw_xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<MediaContainer size=\"2\" allowSync=\"1\" art=\"/:/resources/photo-fanart.jpg\" content=\"secondary\" identifier=\"com.plexapp.plugins.library\" librarySectionID=\"11\" librarySectionTitle=\"GSD-304 Test A\" librarySectionUUID=\"54ce0bf8-3042-4240-8494-87d03c8c4cf4\" mediaTagPrefix=\"/system/bundle/media/flags/\" mediaTagVersion=\"1742290172\" nocache=\"1\" thumb=\"/:/resources/photo.png\" title1=\"GSD-304 Test A\" title2=\"All Photos\" viewGroup=\"photo\">\n<Directory ratingKey=\"10945\" key=\"/library/metadata/10945/children\" guid=\"local://10945\" type=\"photo\" title=\"2020\" summary=\"\" index=\"1\" composite=\"/library/metadata/10945/composite/1797655809\" thumb=\"/library/metadata/10945/thumb/1797655809\" art=\"/library/metadata/10945/art/1797655809\" addedAt=\"1797655818\" updatedAt=\"1797655809\">\n<Image alt=\"2020\" type=\"coverPoster\" url=\"/library/metadata/10945/thumb/1797655809\" />\n<Image alt=\"2020\" type=\"background\" url=\"/library/metadata/10945/art/1797655809\" />\n<UltraBlurColors topLeft=\"293213\" topRight=\"4e3c40\" bottomRight=\"aa173f\" bottomLeft=\"96172d\" />\n</Directory>\n<Directory ratingKey=\"10953\" key=\"/library/metadata/10953/children\" guid=\"local://10953\" type=\"photo\" title=\"2021\" summary=\"\" index=\"1\" composite=\"/library/metadata/10953/composite/1797655840\" thumb=\"/library/metadata/10953/thumb/1797655840\" art=\"/library/metadata/10953/art/1797655840\" addedAt=\"1797655820\" updatedAt=\"1797655840\">\n<Image alt=\"2021\" type=\"coverPoster\" url=\"/library/metadata/10953/thumb/1797655840\" />\n<Image alt=\"2021\" type=\"background\" url=\"/library/metadata/10953/art/1797655840\" />\n<UltraBlurColors topLeft=\"283212\" topRight=\"5d622c\" bottomRight=\"184345\" bottomLeft=\"2e6388\" />\n</Directory>\n</MediaContainer>\n"
+        },
+        "folders": {
+          "path": "/library/sections/11/folders",
+          "status": 404,
+          "error": "Plex GET /library/sections/11/folders failed: HTTP 404 <html><head><title>Not Found</title></head><body><h1>404 Not Found</h1></body></html>"
+        }
+      },
+      "tree": [
+        {
+          "tag": "Directory",
+          "attrs": {
+            "ratingKey": "10945",
+            "key": "/library/metadata/10945/children",
+            "guid": "local://10945",
+            "type": "photo",
+            "title": "2020",
+            "summary": "",
+            "index": "1",
+            "composite": "/library/metadata/10945/composite/1797655809",
+            "thumb": "/library/metadata/10945/thumb/1797655809",
+            "art": "/library/metadata/10945/art/1797655809",
+            "addedAt": "1797655818",
+            "updatedAt": "1797655809"
+          },
+          "children": [
+            {
+              "tag": "Directory",
+              "attrs": {
+                "ratingKey": "10946",
+                "key": "/library/metadata/10946/children",
+                "parentRatingKey": "10945",
+                "guid": "local://10946",
+                "type": "photo",
+                "title": "2020-03-26-downtown-walk",
+                "parentKey": "/library/metadata/10945",
+                "summary": "",
+                "index": "1",
+                "composite": "/library/metadata/10946/composite/1797655832",
+                "thumb": "/library/metadata/10946/thumb/1797655832",
+                "art": "/library/metadata/10946/art/1797655832",
+                "addedAt": "1797655818",
+                "updatedAt": "1797655832"
+              },
+              "children": [
+                {
+                  "tag": "Photo",
+                  "attrs": {
+                    "ratingKey": "10947",
+                    "key": "/library/metadata/10947",
+                    "parentRatingKey": "10946",
+                    "guid": "tv.plex.agents.none://10947",
+                    "type": "photo",
+                    "title": "20200326_133338_X-E3_DSCF4614_print",
+                    "parentKey": "/library/metadata/10946",
+                    "summary": "",
+                    "index": "1",
+                    "year": "2020",
+                    "thumb": "/library/metadata/10947/thumb/1797655826",
+                    "originallyAvailableAt": "2020-03-26",
+                    "addedAt": "1797655787",
+                    "updatedAt": "1797655826",
+                    "createdAtAccuracy": "local",
+                    "createdAtTZOffset": "-14400"
+                  },
+                  "children": [
+                    {
+                      "tag": "Media",
+                      "attrs": {
+                        "id": "17000",
+                        "width": "1920",
+                        "height": "1280",
+                        "aspectRatio": "1.66",
+                        "container": "jpeg",
+                        "hasVoiceActivity": "0"
+                      },
+                      "children": [
+                        {
+                          "tag": "Part",
+                          "attrs": {
+                            "id": "17001",
+                            "key": "/library/parts/17001/1797655787/file.jpg",
+                            "file": "/volume1/Media/Scratch/gsd-304-plex-test/A/2020/2020-03-26-downtown-walk/20200326_133338_X-E3_DSCF4614_print.jpg",
+                            "size": "853630",
+                            "container": "jpeg",
+                            "orientation": "6"
+                          },
+                          "children": []
+                        }
+                      ]
+                    },
+                    {
+                      "tag": "Image",
+                      "attrs": {
+                        "alt": "20200326_133338_X-E3_DSCF4614_print",
+                        "type": "coverPoster",
+                        "url": "/library/metadata/10947/thumb/1797655826"
+                      },
+                      "children": []
+                    },
+                    {
+                      "tag": "UltraBlurColors",
+                      "attrs": {
+                        "topLeft": "222523",
+                        "topRight": "5f431e",
+                        "bottomRight": "59612b",
+                        "bottomLeft": "6d2f2a"
+                      },
+                      "children": []
+                    }
+                  ],
+                  "source": "/library/metadata/10946/children"
+                },
+                {
+                  "tag": "Photo",
+                  "attrs": {
+                    "ratingKey": "10948",
+                    "key": "/library/metadata/10948",
+                    "parentRatingKey": "10946",
+                    "guid": "tv.plex.agents.none://10948",
+                    "type": "photo",
+                    "title": "20200326_133528_X-E3_DSCF4618_print",
+                    "parentKey": "/library/metadata/10946",
+                    "summary": "",
+                    "index": "1",
+                    "year": "2020",
+                    "thumb": "/library/metadata/10948/thumb/1797655829",
+                    "originallyAvailableAt": "2020-03-26",
+                    "addedAt": "1797655791",
+                    "updatedAt": "1797655829",
+                    "createdAtAccuracy": "local",
+                    "createdAtTZOffset": "-14400"
+                  },
+                  "children": [
+                    {
+                      "tag": "Media",
+                      "attrs": {
+                        "id": "17001",
+                        "width": "1920",
+                        "height": "1280",
+                        "aspectRatio": "1.66",
+                        "container": "jpeg",
+                        "hasVoiceActivity": "0"
+                      },
+                      "children": [
+                        {
+                          "tag": "Part",
+                          "attrs": {
+                            "id": "17002",
+                            "key": "/library/parts/17002/1797655791/file.jpg",
+                            "file": "/volume1/Media/Scratch/gsd-304-plex-test/A/2020/2020-03-26-downtown-walk/20200326_133528_X-E3_DSCF4618_print.jpg",
+                            "size": "853185",
+                            "container": "jpeg",
+                            "orientation": "6"
+                          },
+                          "children": []
+                        }
+                      ]
+                    },
+                    {
+                      "tag": "Image",
+                      "attrs": {
+                        "alt": "20200326_133528_X-E3_DSCF4618_print",
+                        "type": "coverPoster",
+                        "url": "/library/metadata/10948/thumb/1797655829"
+                      },
+                      "children": []
+                    },
+                    {
+                      "tag": "UltraBlurColors",
+                      "attrs": {
+                        "topLeft": "293213",
+                        "topRight": "4e3c40",
+                        "bottomRight": "aa173f",
+                        "bottomLeft": "96172d"
+                      },
+                      "children": []
+                    }
+                  ],
+                  "source": "/library/metadata/10946/children"
+                },
+                {
+                  "tag": "Photo",
+                  "attrs": {
+                    "ratingKey": "10949",
+                    "key": "/library/metadata/10949",
+                    "parentRatingKey": "10946",
+                    "guid": "tv.plex.agents.none://10949",
+                    "type": "photo",
+                    "title": "20200326_134409_X-E3_DSCF4619_print",
+                    "parentKey": "/library/metadata/10946",
+                    "summary": "",
+                    "index": "1",
+                    "year": "1999",
+                    "thumb": "/library/metadata/10949/thumb/1797655830",
+                    "originallyAvailableAt": "1999-01-01",
+                    "addedAt": "1797655800",
+                    "updatedAt": "1797655830",
+                    "createdAtAccuracy": "local",
+                    "createdAtTZOffset": "-18000"
+                  },
+                  "children": [
+                    {
+                      "tag": "Media",
+                      "attrs": {
+                        "id": "17002",
+                        "width": "1920",
+                        "height": "1280",
+                        "aspectRatio": "1.66",
+                        "container": "jpeg",
+                        "hasVoiceActivity": "0"
+                      },
+                      "children": [
+                        {
+                          "tag": "Part",
+                          "attrs": {
+                            "id": "17003",
+                            "key": "/library/parts/17003/1797655800/file.jpg",
+                            "file": "/volume1/Media/Scratch/gsd-304-plex-test/A/2020/2020-03-26-downtown-walk/20200326_134409_X-E3_DSCF4619_print.jpg",
+                            "size": "797778",
+                            "container": "jpeg",
+                            "orientation": "1"
+                          },
+                          "children": []
+                        }
+                      ]
+                    },
+                    {
+                      "tag": "Image",
+                      "attrs": {
+                        "alt": "20200326_134409_X-E3_DSCF4619_print",
+                        "type": "coverPoster",
+                        "url": "/library/metadata/10949/thumb/1797655830"
+                      },
+                      "children": []
+                    },
+                    {
+                      "tag": "UltraBlurColors",
+                      "attrs": {
+                        "topLeft": "293213",
+                        "topRight": "5a461f",
+                        "bottomRight": "1f270d",
+                        "bottomLeft": "6b262e"
+                      },
+                      "children": []
+                    }
+                  ],
+                  "source": "/library/metadata/10946/children"
+                },
+                {
+                  "tag": "Photo",
+                  "attrs": {
+                    "ratingKey": "10950",
+                    "key": "/library/metadata/10950",
+                    "parentRatingKey": "10946",
+                    "guid": "tv.plex.agents.none://10950",
+                    "type": "photo",
+                    "title": "20200326_134928_X-E3_DSCF4625_print",
+                    "parentKey": "/library/metadata/10946",
+                    "summary": "",
+                    "index": "1",
+                    "year": "2026",
+                    "thumb": "/library/metadata/10950/thumb/1797655832",
+                    "originallyAvailableAt": "2026-12-19",
+                    "addedAt": "1797655805",
+                    "updatedAt": "1797655832",
+                    "createdAtAccuracy": "local",
+                    "createdAtTZOffset": "-18000"
+                  },
+                  "children": [
+                    {
+                      "tag": "Media",
+                      "attrs": {
+                        "id": "17003",
+                        "width": "1920",
+                        "height": "1280",
+                        "aspectRatio": "1.66",
+                        "container": "jpeg",
+                        "hasVoiceActivity": "0"
+                      },
+                      "children": [
+                        {
+                          "tag": "Part",
+                          "attrs": {
+                            "id": "17004",
+                            "key": "/library/parts/17004/1797655805/file.jpg",
+                            "file": "/volume1/Media/Scratch/gsd-304-plex-test/A/2020/2020-03-26-downtown-walk/20200326_134928_X-E3_DSCF4625_print.jpg",
+                            "size": "710297",
+                            "container": "jpeg",
+                            "orientation": "6"
+                          },
+                          "children": []
+                        }
+                      ]
+                    },
+                    {
+                      "tag": "Image",
+                      "attrs": {
+                        "alt": "20200326_134928_X-E3_DSCF4625_print",
+                        "type": "coverPoster",
+                        "url": "/library/metadata/10950/thumb/1797655832"
+                      },
+                      "children": []
+                    },
+                    {
+                      "tag": "UltraBlurColors",
+                      "attrs": {
+                        "topLeft": "152e4d",
+                        "topRight": "276487",
+                        "bottomRight": "242e60",
+                        "bottomLeft": "98142d"
+                      },
+                      "children": []
+                    }
+                  ],
+                  "source": "/library/metadata/10946/children"
+                }
+              ],
+              "source": "/library/metadata/10945/children"
+            },
+            {
+              "tag": "Directory",
+              "attrs": {
+                "ratingKey": "10951",
+                "key": "/library/metadata/10951/children",
+                "parentRatingKey": "10945",
+                "guid": "local://10951",
+                "type": "photo",
+                "title": "2020-06-01-name-clash",
+                "parentKey": "/library/metadata/10945",
+                "summary": "",
+                "index": "1",
+                "composite": "/library/metadata/10951/composite/1797655836",
+                "thumb": "/library/metadata/10951/thumb/1797655836",
+                "art": "/library/metadata/10951/art/1797655836",
+                "addedAt": "1797655820",
+                "updatedAt": "1797655836"
+              },
+              "children": [
+                {
+                  "tag": "Photo",
+                  "attrs": {
+                    "ratingKey": "10952",
+                    "key": "/library/metadata/10952",
+                    "parentRatingKey": "10951",
+                    "guid": "tv.plex.agents.none://10952",
+                    "type": "photo",
+                    "title": "20200601_090000_X-E3_DSCF4626_print",
+                    "parentKey": "/library/metadata/10951",
+                    "summary": "",
+                    "index": "1",
+                    "year": "2020",
+                    "thumb": "/library/metadata/10952/thumb/1797655836",
+                    "originallyAvailableAt": "2020-03-26",
+                    "addedAt": "1797655809",
+                    "updatedAt": "1797655836",
+                    "createdAtAccuracy": "local",
+                    "createdAtTZOffset": "-14400"
+                  },
+                  "children": [
+                    {
+                      "tag": "Media",
+                      "attrs": {
+                        "id": "17004",
+                        "width": "1920",
+                        "height": "1280",
+                        "aspectRatio": "1.66",
+                        "container": "jpeg",
+                        "hasVoiceActivity": "0"
+                      },
+                      "children": [
+                        {
+                          "tag": "Part",
+                          "attrs": {
+                            "id": "17005",
+                            "key": "/library/parts/17005/1797655809/file.jpg",
+                            "file": "/volume1/Media/Scratch/gsd-304-plex-test/A/2020/2020-06-01-name-clash/20200601_090000_X-E3_DSCF4626_print.jpg",
+                            "size": "759099",
+                            "container": "jpeg",
+                            "orientation": "6"
+                          },
+                          "children": []
+                        }
+                      ]
+                    },
+                    {
+                      "tag": "Image",
+                      "attrs": {
+                        "alt": "20200601_090000_X-E3_DSCF4626_print",
+                        "type": "coverPoster",
+                        "url": "/library/metadata/10952/thumb/1797655836"
+                      },
+                      "children": []
+                    },
+                    {
+                      "tag": "UltraBlurColors",
+                      "attrs": {
+                        "topLeft": "110303",
+                        "topRight": "20648b",
+                        "bottomRight": "461c17",
+                        "bottomLeft": "95142b"
+                      },
+                      "children": []
+                    }
+                  ],
+                  "source": "/library/metadata/10951/children"
+                }
+              ],
+              "source": "/library/metadata/10945/children"
+            }
+          ],
+          "source": "/library/sections/11/all"
+        },
+        {
+          "tag": "Directory",
+          "attrs": {
+            "ratingKey": "10953",
+            "key": "/library/metadata/10953/children",
+            "guid": "local://10953",
+            "type": "photo",
+            "title": "2021",
+            "summary": "",
+            "index": "1",
+            "composite": "/library/metadata/10953/composite/1797655840",
+            "thumb": "/library/metadata/10953/thumb/1797655840",
+            "art": "/library/metadata/10953/art/1797655840",
+            "addedAt": "1797655820",
+            "updatedAt": "1797655840"
+          },
+          "children": [
+            {
+              "tag": "Directory",
+              "attrs": {
+                "ratingKey": "10954",
+                "key": "/library/metadata/10954/children",
+                "parentRatingKey": "10953",
+                "guid": "local://10954",
+                "type": "photo",
+                "title": "2021-04-10-river",
+                "parentKey": "/library/metadata/10953",
+                "summary": "",
+                "index": "1",
+                "composite": "/library/metadata/10954/composite/1797655840",
+                "thumb": "/library/metadata/10954/thumb/1797655840",
+                "art": "/library/metadata/10954/art/1797655840",
+                "addedAt": "1797655820",
+                "updatedAt": "1797655840"
+              },
+              "children": [
+                {
+                  "tag": "Photo",
+                  "attrs": {
+                    "ratingKey": "10955",
+                    "key": "/library/metadata/10955",
+                    "parentRatingKey": "10954",
+                    "guid": "tv.plex.agents.none://10955",
+                    "type": "photo",
+                    "title": "20210410_162601_X-E3_DSCF4025_print",
+                    "parentKey": "/library/metadata/10954",
+                    "summary": "",
+                    "index": "1",
+                    "year": "2021",
+                    "thumb": "/library/metadata/10955/thumb/1797655840",
+                    "originallyAvailableAt": "2021-04-10",
+                    "addedAt": "1797655796",
+                    "updatedAt": "1797655840",
+                    "createdAtAccuracy": "local",
+                    "createdAtTZOffset": "-14400"
+                  },
+                  "children": [
+                    {
+                      "tag": "Media",
+                      "attrs": {
+                        "id": "17005",
+                        "width": "1920",
+                        "height": "1280",
+                        "aspectRatio": "1.66",
+                        "container": "jpeg",
+                        "hasVoiceActivity": "0"
+                      },
+                      "children": [
+                        {
+                          "tag": "Part",
+                          "attrs": {
+                            "id": "17006",
+                            "key": "/library/parts/17006/1797655796/file.jpg",
+                            "file": "/volume1/Media/Scratch/gsd-304-plex-test/A/2021/2021-04-10-river/20210410_162601_X-E3_DSCF4025_print.jpg",
+                            "size": "768775",
+                            "container": "jpeg",
+                            "orientation": "6"
+                          },
+                          "children": []
+                        }
+                      ]
+                    },
+                    {
+                      "tag": "Image",
+                      "attrs": {
+                        "alt": "20210410_162601_X-E3_DSCF4025_print",
+                        "type": "coverPoster",
+                        "url": "/library/metadata/10955/thumb/1797655840"
+                      },
+                      "children": []
+                    },
+                    {
+                      "tag": "UltraBlurColors",
+                      "attrs": {
+                        "topLeft": "283212",
+                        "topRight": "5d622c",
+                        "bottomRight": "184345",
+                        "bottomLeft": "2e6388"
+                      },
+                      "children": []
+                    }
+                  ],
+                  "source": "/library/metadata/10954/children"
+                }
+              ],
+              "source": "/library/metadata/10953/children"
+            }
+          ],
+          "source": "/library/sections/11/all"
+        }
+      ]
+    },
+    {
+      "title": "GSD-304 Test B",
+      "section": {
+        "allowSync": "1",
+        "art": "/:/resources/photo-fanart.jpg",
+        "composite": "/library/sections/12/composite/1797655836",
+        "filters": "1",
+        "refreshing": "0",
+        "thumb": "/:/resources/photo.png",
+        "key": "12",
+        "type": "photo",
+        "title": "GSD-304 Test B",
+        "agent": "tv.plex.agents.none",
+        "scanner": "Plex Photo Scanner",
+        "language": "en-US",
+        "uuid": "6ace73a9-3cf8-4b34-9f95-befabb5bbabc",
+        "updatedAt": "1797655817",
+        "createdAt": "1797655817",
+        "scannedAt": "1797655836",
+        "content": "1",
+        "directory": "1",
+        "contentChangedAt": "7022344802737806709",
+        "hidden": "0",
+        "locations": [
+          "/volume1/Media/Scratch/gsd-304-plex-test/B"
+        ]
+      },
+      "endpoints": {
+        "all": {
+          "path": "/library/sections/12/all",
+          "status": 200,
+          "root_attrs": {
+            "size": "2",
+            "allowSync": "1",
+            "art": "/:/resources/photo-fanart.jpg",
+            "content": "secondary",
+            "identifier": "com.plexapp.plugins.library",
+            "librarySectionID": "12",
+            "librarySectionTitle": "GSD-304 Test B",
+            "librarySectionUUID": "6ace73a9-3cf8-4b34-9f95-befabb5bbabc",
+            "mediaTagPrefix": "/system/bundle/media/flags/",
+            "mediaTagVersion": "1742290172",
+            "nocache": "1",
+            "thumb": "/:/resources/photo.png",
+            "title1": "GSD-304 Test B",
+            "title2": "All Photos",
+            "viewGroup": "photo"
+          },
+          "raw_xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<MediaContainer size=\"2\" allowSync=\"1\" art=\"/:/resources/photo-fanart.jpg\" content=\"secondary\" identifier=\"com.plexapp.plugins.library\" librarySectionID=\"12\" librarySectionTitle=\"GSD-304 Test B\" librarySectionUUID=\"6ace73a9-3cf8-4b34-9f95-befabb5bbabc\" mediaTagPrefix=\"/system/bundle/media/flags/\" mediaTagVersion=\"1742290172\" nocache=\"1\" thumb=\"/:/resources/photo.png\" title1=\"GSD-304 Test B\" title2=\"All Photos\" viewGroup=\"photo\">\n<Directory ratingKey=\"10956\" key=\"/library/metadata/10956/children\" guid=\"local://10956\" type=\"photo\" title=\"2020\" summary=\"\" index=\"1\" composite=\"/library/metadata/10956/composite/1797655821\" addedAt=\"1797655821\">\n</Directory>\n<Directory ratingKey=\"10969\" key=\"/library/metadata/10969/children\" guid=\"local://10969\" type=\"photo\" title=\"2021\" summary=\"\" index=\"1\" composite=\"/library/metadata/10969/composite/1797655824\" addedAt=\"1797655824\">\n</Directory>\n</MediaContainer>\n"
+        },
+        "folders": {
+          "path": "/library/sections/12/folders",
+          "status": 404,
+          "error": "Plex GET /library/sections/12/folders failed: HTTP 404 <html><head><title>Not Found</title></head><body><h1>404 Not Found</h1></body></html>"
+        }
+      },
+      "tree": [
+        {
+          "tag": "Directory",
+          "attrs": {
+            "ratingKey": "10956",
+            "key": "/library/metadata/10956/children",
+            "guid": "local://10956",
+            "type": "photo",
+            "title": "2020",
+            "summary": "",
+            "index": "1",
+            "composite": "/library/metadata/10956/composite/1797655821",
+            "addedAt": "1797655821"
+          },
+          "children": [
+            {
+              "tag": "Directory",
+              "attrs": {
+                "ratingKey": "10957",
+                "key": "/library/metadata/10957/children",
+                "parentRatingKey": "10956",
+                "guid": "local://10957",
+                "type": "photo",
+                "title": "2020-03-26-downtown-walk",
+                "parentKey": "/library/metadata/10956",
+                "summary": "",
+                "index": "1",
+                "composite": "/library/metadata/10957/composite/1797655821",
+                "addedAt": "1797655821"
+              },
+              "children": [
+                {
+                  "tag": "Photo",
+                  "attrs": {
+                    "ratingKey": "10958",
+                    "key": "/library/metadata/10958",
+                    "parentRatingKey": "10957",
+                    "guid": "tv.plex.agents.none://10958",
+                    "type": "photo",
+                    "title": "20200326_133338_X-E3_DSCF4614",
+                    "parentKey": "/library/metadata/10957",
+                    "summary": "",
+                    "index": "1",
+                    "year": "2020",
+                    "originallyAvailableAt": "2020-03-26",
+                    "addedAt": "1797655789",
+                    "createdAtAccuracy": "local",
+                    "createdAtTZOffset": "-14400"
+                  },
+                  "children": [
+                    {
+                      "tag": "Media",
+                      "attrs": {
+                        "id": "17006",
+                        "width": "6032",
+                        "height": "4032",
+                        "aspectRatio": "1.33",
+                        "container": "raw",
+                        "hasVoiceActivity": "0"
+                      },
+                      "children": [
+                        {
+                          "tag": "Part",
+                          "attrs": {
+                            "id": "17007",
+                            "key": "/library/parts/17007/1797655789/file.RAF",
+                            "file": "/volume1/Media/Scratch/gsd-304-plex-test/B/2020/2020-03-26-downtown-walk/20200326_133338_X-E3_DSCF4614.RAF",
+                            "size": "50552320",
+                            "container": "raw",
+                            "orientation": "6"
+                          },
+                          "children": []
+                        }
+                      ]
+                    }
+                  ],
+                  "source": "/library/metadata/10957/children"
+                },
+                {
+                  "tag": "Photo",
+                  "attrs": {
+                    "ratingKey": "10959",
+                    "key": "/library/metadata/10959",
+                    "parentRatingKey": "10957",
+                    "guid": "tv.plex.agents.none://10959",
+                    "type": "photo",
+                    "title": "20200326_133338_X-E3_DSCF4614_print",
+                    "parentKey": "/library/metadata/10957",
+                    "summary": "",
+                    "index": "1",
+                    "year": "2020",
+                    "originallyAvailableAt": "2020-03-26",
+                    "addedAt": "1797655821",
+                    "createdAtAccuracy": "local",
+                    "createdAtTZOffset": "-14400"
+                  },
+                  "children": [
+                    {
+                      "tag": "Media",
+                      "attrs": {
+                        "id": "17007",
+                        "width": "1920",
+                        "height": "1280",
+                        "aspectRatio": "1.66",
+                        "container": "jpeg",
+                        "hasVoiceActivity": "0"
+                      },
+                      "children": [
+                        {
+                          "tag": "Part",
+                          "attrs": {
+                            "id": "17008",
+                            "key": "/library/parts/17008/1797655788/file.jpg",
+                            "file": "/volume1/Media/Scratch/gsd-304-plex-test/B/2020/2020-03-26-downtown-walk/20200326_133338_X-E3_DSCF4614_print.jpg",
+                            "size": "853630",
+                            "container": "jpeg",
+                            "orientation": "6"
+                          },
+                          "children": []
+                        }
+                      ]
+                    }
+                  ],
+                  "source": "/library/metadata/10957/children"
+                },
+                {
+                  "tag": "Photo",
+                  "attrs": {
+                    "ratingKey": "10960",
+                    "key": "/library/metadata/10960",
+                    "parentRatingKey": "10957",
+                    "guid": "tv.plex.agents.none://10960",
+                    "type": "photo",
+                    "title": "20200326_133528_X-E3_DSCF4618",
+                    "parentKey": "/library/metadata/10957",
+                    "summary": "",
+                    "index": "1",
+                    "year": "2020",
+                    "originallyAvailableAt": "2020-03-26",
+                    "addedAt": "1797655821",
+                    "createdAtAccuracy": "local",
+                    "createdAtTZOffset": "-14400"
+                  },
+                  "children": [
+                    {
+                      "tag": "Media",
+                      "attrs": {
+                        "id": "17008",
+                        "width": "6032",
+                        "height": "4032",
+                        "aspectRatio": "1.33",
+                        "container": "raw",
+                        "hasVoiceActivity": "0"
+                      },
+                      "children": [
+                        {
+                          "tag": "Part",
+                          "attrs": {
+                            "id": "17009",
+                            "key": "/library/parts/17009/1797655793/file.RAF",
+                            "file": "/volume1/Media/Scratch/gsd-304-plex-test/B/2020/2020-03-26-downtown-walk/20200326_133528_X-E3_DSCF4618.RAF",
+                            "size": "50551808",
+                            "container": "raw",
+                            "orientation": "6"
+                          },
+                          "children": []
+                        }
+                      ]
+                    }
+                  ],
+                  "source": "/library/metadata/10957/children"
+                },
+                {
+                  "tag": "Photo",
+                  "attrs": {
+                    "ratingKey": "10961",
+                    "key": "/library/metadata/10961",
+                    "parentRatingKey": "10957",
+                    "guid": "tv.plex.agents.none://10961",
+                    "type": "photo",
+                    "title": "20200326_133528_X-E3_DSCF4618_print",
+                    "parentKey": "/library/metadata/10957",
+                    "summary": "",
+                    "index": "1",
+                    "year": "2020",
+                    "originallyAvailableAt": "2020-03-26",
+                    "addedAt": "1797655821",
+                    "createdAtAccuracy": "local",
+                    "createdAtTZOffset": "-14400"
+                  },
+                  "children": [
+                    {
+                      "tag": "Media",
+                      "attrs": {
+                        "id": "17009",
+                        "width": "1920",
+                        "height": "1280",
+                        "aspectRatio": "1.66",
+                        "container": "jpeg",
+                        "hasVoiceActivity": "0"
+                      },
+                      "children": [
+                        {
+                          "tag": "Part",
+                          "attrs": {
+                            "id": "17010",
+                            "key": "/library/parts/17010/1797655792/file.jpg",
+                            "file": "/volume1/Media/Scratch/gsd-304-plex-test/B/2020/2020-03-26-downtown-walk/20200326_133528_X-E3_DSCF4618_print.jpg",
+                            "size": "853185",
+                            "container": "jpeg",
+                            "orientation": "6"
+                          },
+                          "children": []
+                        }
+                      ]
+                    }
+                  ],
+                  "source": "/library/metadata/10957/children"
+                },
+                {
+                  "tag": "Photo",
+                  "attrs": {
+                    "ratingKey": "10962",
+                    "key": "/library/metadata/10962",
+                    "parentRatingKey": "10957",
+                    "guid": "tv.plex.agents.none://10962",
+                    "type": "photo",
+                    "title": "20200326_134409_X-E3_DSCF4619",
+                    "parentKey": "/library/metadata/10957",
+                    "summary": "",
+                    "index": "1",
+                    "year": "2020",
+                    "originallyAvailableAt": "2020-03-26",
+                    "addedAt": "1797655821",
+                    "createdAtAccuracy": "local",
+                    "createdAtTZOffset": "-14400"
+                  },
+                  "children": [
+                    {
+                      "tag": "Media",
+                      "attrs": {
+                        "id": "17010",
+                        "width": "6032",
+                        "height": "4032",
+                        "aspectRatio": "1.33",
+                        "container": "raw",
+                        "hasVoiceActivity": "0"
+                      },
+                      "children": [
+                        {
+                          "tag": "Part",
+                          "attrs": {
+                            "id": "17011",
+                            "key": "/library/parts/17011/1797655802/file.RAF",
+                            "file": "/volume1/Media/Scratch/gsd-304-plex-test/B/2020/2020-03-26-downtown-walk/20200326_134409_X-E3_DSCF4619.RAF",
+                            "size": "50549248",
+                            "container": "raw",
+                            "orientation": "1"
+                          },
+                          "children": []
+                        }
+                      ]
+                    }
+                  ],
+                  "source": "/library/metadata/10957/children"
+                },
+                {
+                  "tag": "Photo",
+                  "attrs": {
+                    "ratingKey": "10963",
+                    "key": "/library/metadata/10963",
+                    "parentRatingKey": "10957",
+                    "guid": "tv.plex.agents.none://10963",
+                    "type": "photo",
+                    "title": "20200326_134409_X-E3_DSCF4619_print",
+                    "parentKey": "/library/metadata/10957",
+                    "summary": "",
+                    "index": "1",
+                    "year": "1999",
+                    "originallyAvailableAt": "1999-01-01",
+                    "addedAt": "1797655821",
+                    "createdAtAccuracy": "local",
+                    "createdAtTZOffset": "-18000"
+                  },
+                  "children": [
+                    {
+                      "tag": "Media",
+                      "attrs": {
+                        "id": "17011",
+                        "width": "1920",
+                        "height": "1280",
+                        "aspectRatio": "1.66",
+                        "container": "jpeg",
+                        "hasVoiceActivity": "0"
+                      },
+                      "children": [
+                        {
+                          "tag": "Part",
+                          "attrs": {
+                            "id": "17012",
+                            "key": "/library/parts/17012/1797655800/file.jpg",
+                            "file": "/volume1/Media/Scratch/gsd-304-plex-test/B/2020/2020-03-26-downtown-walk/20200326_134409_X-E3_DSCF4619_print.jpg",
+                            "size": "797778",
+                            "container": "jpeg",
+                            "orientation": "1"
+                          },
+                          "children": []
+                        }
+                      ]
+                    }
+                  ],
+                  "source": "/library/metadata/10957/children"
+                },
+                {
+                  "tag": "Photo",
+                  "attrs": {
+                    "ratingKey": "10964",
+                    "key": "/library/metadata/10964",
+                    "parentRatingKey": "10957",
+                    "guid": "tv.plex.agents.none://10964",
+                    "type": "photo",
+                    "title": "20200326_134928_X-E3_DSCF4625",
+                    "parentKey": "/library/metadata/10957",
+                    "summary": "",
+                    "index": "1",
+                    "year": "2020",
+                    "originallyAvailableAt": "2020-03-26",
+                    "addedAt": "1797655822",
+                    "createdAtAccuracy": "local",
+                    "createdAtTZOffset": "-14400"
+                  },
+                  "children": [
+                    {
+                      "tag": "Media",
+                      "attrs": {
+                        "id": "17012",
+                        "width": "6032",
+                        "height": "4032",
+                        "aspectRatio": "1.33",
+                        "container": "raw",
+                        "hasVoiceActivity": "0"
+                      },
+                      "children": [
+                        {
+                          "tag": "Part",
+                          "attrs": {
+                            "id": "17013",
+                            "key": "/library/parts/17013/1797655806/file.RAF",
+                            "file": "/volume1/Media/Scratch/gsd-304-plex-test/B/2020/2020-03-26-downtown-walk/20200326_134928_X-E3_DSCF4625.RAF",
+                            "size": "50461184",
+                            "container": "raw",
+                            "orientation": "6"
+                          },
+                          "children": []
+                        }
+                      ]
+                    }
+                  ],
+                  "source": "/library/metadata/10957/children"
+                },
+                {
+                  "tag": "Photo",
+                  "attrs": {
+                    "ratingKey": "10965",
+                    "key": "/library/metadata/10965",
+                    "parentRatingKey": "10957",
+                    "guid": "tv.plex.agents.none://10965",
+                    "type": "photo",
+                    "title": "20200326_134928_X-E3_DSCF4625_print",
+                    "parentKey": "/library/metadata/10957",
+                    "summary": "",
+                    "index": "1",
+                    "year": "2026",
+                    "originallyAvailableAt": "2026-12-18",
+                    "addedAt": "1797655823",
+                    "createdAtAccuracy": "local",
+                    "createdAtTZOffset": "-18000"
+                  },
+                  "children": [
+                    {
+                      "tag": "Media",
+                      "attrs": {
+                        "id": "17013",
+                        "width": "1920",
+                        "height": "1280",
+                        "aspectRatio": "1.66",
+                        "container": "jpeg",
+                        "hasVoiceActivity": "0"
+                      },
+                      "children": [
+                        {
+                          "tag": "Part",
+                          "attrs": {
+                            "id": "17014",
+                            "key": "/library/parts/17014/1797655805/file.jpg",
+                            "file": "/volume1/Media/Scratch/gsd-304-plex-test/B/2020/2020-03-26-downtown-walk/20200326_134928_X-E3_DSCF4625_print.jpg",
+                            "size": "710297",
+                            "container": "jpeg",
+                            "orientation": "6"
+                          },
+                          "children": []
+                        }
+                      ]
+                    }
+                  ],
+                  "source": "/library/metadata/10957/children"
+                }
+              ],
+              "source": "/library/metadata/10956/children"
+            },
+            {
+              "tag": "Directory",
+              "attrs": {
+                "ratingKey": "10966",
+                "key": "/library/metadata/10966/children",
+                "parentRatingKey": "10956",
+                "guid": "local://10966",
+                "type": "photo",
+                "title": "2020-06-01-name-clash",
+                "parentKey": "/library/metadata/10956",
+                "summary": "",
+                "index": "1",
+                "composite": "/library/metadata/10966/composite/1797655823",
+                "addedAt": "1797655823"
+              },
+              "children": [
+                {
+                  "tag": "Photo",
+                  "attrs": {
+                    "ratingKey": "10967",
+                    "key": "/library/metadata/10967",
+                    "parentRatingKey": "10966",
+                    "guid": "tv.plex.agents.none://10967",
+                    "type": "photo",
+                    "title": "20200601_090000_X-E3_DSCF4626",
+                    "parentKey": "/library/metadata/10966",
+                    "summary": "",
+                    "index": "1",
+                    "year": "2020",
+                    "originallyAvailableAt": "2020-03-26",
+                    "addedAt": "1797655823",
+                    "createdAtAccuracy": "local",
+                    "createdAtTZOffset": "-14400"
+                  },
+                  "children": [
+                    {
+                      "tag": "Media",
+                      "attrs": {
+                        "id": "17014",
+                        "width": "6032",
+                        "height": "4032",
+                        "aspectRatio": "1.33",
+                        "container": "raw",
+                        "hasVoiceActivity": "0"
+                      },
+                      "children": [
+                        {
+                          "tag": "Part",
+                          "attrs": {
+                            "id": "17015",
+                            "key": "/library/parts/17015/1797655810/file.RAF",
+                            "file": "/volume1/Media/Scratch/gsd-304-plex-test/B/2020/2020-06-01-name-clash/20200601_090000_X-E3_DSCF4626.RAF",
+                            "size": "50458112",
+                            "container": "raw",
+                            "orientation": "6"
+                          },
+                          "children": []
+                        }
+                      ]
+                    }
+                  ],
+                  "source": "/library/metadata/10966/children"
+                },
+                {
+                  "tag": "Photo",
+                  "attrs": {
+                    "ratingKey": "10968",
+                    "key": "/library/metadata/10968",
+                    "parentRatingKey": "10966",
+                    "guid": "tv.plex.agents.none://10968",
+                    "type": "photo",
+                    "title": "20200601_090000_X-E3_DSCF4626_print",
+                    "parentKey": "/library/metadata/10966",
+                    "summary": "",
+                    "index": "1",
+                    "year": "2020",
+                    "originallyAvailableAt": "2020-03-26",
+                    "addedAt": "1797655823",
+                    "createdAtAccuracy": "local",
+                    "createdAtTZOffset": "-14400"
+                  },
+                  "children": [
+                    {
+                      "tag": "Media",
+                      "attrs": {
+                        "id": "17015",
+                        "width": "1920",
+                        "height": "1280",
+                        "aspectRatio": "1.66",
+                        "container": "jpeg",
+                        "hasVoiceActivity": "0"
+                      },
+                      "children": [
+                        {
+                          "tag": "Part",
+                          "attrs": {
+                            "id": "17016",
+                            "key": "/library/parts/17016/1797655809/file.jpg",
+                            "file": "/volume1/Media/Scratch/gsd-304-plex-test/B/2020/2020-06-01-name-clash/20200601_090000_X-E3_DSCF4626_print.jpg",
+                            "size": "759099",
+                            "container": "jpeg",
+                            "orientation": "6"
+                          },
+                          "children": []
+                        }
+                      ]
+                    }
+                  ],
+                  "source": "/library/metadata/10966/children"
+                }
+              ],
+              "source": "/library/metadata/10956/children"
+            }
+          ],
+          "source": "/library/sections/12/all"
+        },
+        {
+          "tag": "Directory",
+          "attrs": {
+            "ratingKey": "10969",
+            "key": "/library/metadata/10969/children",
+            "guid": "local://10969",
+            "type": "photo",
+            "title": "2021",
+            "summary": "",
+            "index": "1",
+            "composite": "/library/metadata/10969/composite/1797655824",
+            "addedAt": "1797655824"
+          },
+          "children": [
+            {
+              "tag": "Directory",
+              "attrs": {
+                "ratingKey": "10970",
+                "key": "/library/metadata/10970/children",
+                "parentRatingKey": "10969",
+                "guid": "local://10970",
+                "type": "photo",
+                "title": "2021-04-10-river",
+                "parentKey": "/library/metadata/10969",
+                "summary": "",
+                "index": "1",
+                "composite": "/library/metadata/10970/composite/1797655824",
+                "addedAt": "1797655824"
+              },
+              "children": [
+                {
+                  "tag": "Photo",
+                  "attrs": {
+                    "ratingKey": "10971",
+                    "key": "/library/metadata/10971",
+                    "parentRatingKey": "10970",
+                    "guid": "tv.plex.agents.none://10971",
+                    "type": "photo",
+                    "title": "20210410_162601_X-E3_DSCF4025",
+                    "parentKey": "/library/metadata/10970",
+                    "summary": "",
+                    "index": "1",
+                    "year": "2021",
+                    "originallyAvailableAt": "2021-04-10",
+                    "addedAt": "1797655824",
+                    "createdAtAccuracy": "local",
+                    "createdAtTZOffset": "-14400"
+                  },
+                  "children": [
+                    {
+                      "tag": "Media",
+                      "attrs": {
+                        "id": "17016",
+                        "width": "6032",
+                        "height": "4032",
+                        "aspectRatio": "1.33",
+                        "container": "raw",
+                        "hasVoiceActivity": "0"
+                      },
+                      "children": [
+                        {
+                          "tag": "Part",
+                          "attrs": {
+                            "id": "17017",
+                            "key": "/library/parts/17017/1797655797/file.RAF",
+                            "file": "/volume1/Media/Scratch/gsd-304-plex-test/B/2021/2021-04-10-river/20210410_162601_X-E3_DSCF4025.RAF",
+                            "size": "50467328",
+                            "container": "raw",
+                            "orientation": "6"
+                          },
+                          "children": []
+                        }
+                      ]
+                    }
+                  ],
+                  "source": "/library/metadata/10970/children"
+                },
+                {
+                  "tag": "Photo",
+                  "attrs": {
+                    "ratingKey": "10972",
+                    "key": "/library/metadata/10972",
+                    "parentRatingKey": "10970",
+                    "guid": "tv.plex.agents.none://10972",
+                    "type": "photo",
+                    "title": "20210410_162601_X-E3_DSCF4025_print",
+                    "parentKey": "/library/metadata/10970",
+                    "summary": "",
+                    "index": "1",
+                    "year": "2021",
+                    "originallyAvailableAt": "2021-04-10",
+                    "addedAt": "1797655824",
+                    "createdAtAccuracy": "local",
+                    "createdAtTZOffset": "-14400"
+                  },
+                  "children": [
+                    {
+                      "tag": "Media",
+                      "attrs": {
+                        "id": "17017",
+                        "width": "1920",
+                        "height": "1280",
+                        "aspectRatio": "1.66",
+                        "container": "jpeg",
+                        "hasVoiceActivity": "0"
+                      },
+                      "children": [
+                        {
+                          "tag": "Part",
+                          "attrs": {
+                            "id": "17018",
+                            "key": "/library/parts/17018/1797655796/file.jpg",
+                            "file": "/volume1/Media/Scratch/gsd-304-plex-test/B/2021/2021-04-10-river/20210410_162601_X-E3_DSCF4025_print.jpg",
+                            "size": "768775",
+                            "container": "jpeg",
+                            "orientation": "6"
+                          },
+                          "children": []
+                        }
+                      ]
+                    }
+                  ],
+                  "source": "/library/metadata/10970/children"
+                }
+              ],
+              "source": "/library/metadata/10969/children"
+            }
+          ],
+          "source": "/library/sections/12/all"
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "sections": {
+      "GSD-304 Test A": {
+        "section_key": "11",
+        "location": [
+          "/volume1/Media/Scratch/gsd-304-plex-test/A"
+        ],
+        "photos": 6,
+        "albums": [
+          {
+            "title": "2020",
+            "rating_key": "10945",
+            "type": "photo",
+            "index": "1",
+            "year": null
+          },
+          {
+            "title": "2021",
+            "rating_key": "10953",
+            "type": "photo",
+            "index": "1",
+            "year": null
+          }
+        ],
+        "raw_items": [],
+        "duplicate_files": {},
+        "photo_rows": [
+          {
+            "title": "20200326_133338_X-E3_DSCF4614_print",
+            "year": "2020",
+            "originally_available_at": "2020-03-26",
+            "rating_key": "10947",
+            "file": "/volume1/Media/Scratch/gsd-304-plex-test/A/2020/2020-03-26-downtown-walk/20200326_133338_X-E3_DSCF4614_print.jpg"
+          },
+          {
+            "title": "20200326_133528_X-E3_DSCF4618_print",
+            "year": "2020",
+            "originally_available_at": "2020-03-26",
+            "rating_key": "10948",
+            "file": "/volume1/Media/Scratch/gsd-304-plex-test/A/2020/2020-03-26-downtown-walk/20200326_133528_X-E3_DSCF4618_print.jpg"
+          },
+          {
+            "title": "20200326_134409_X-E3_DSCF4619_print",
+            "year": "1999",
+            "originally_available_at": "1999-01-01",
+            "rating_key": "10949",
+            "file": "/volume1/Media/Scratch/gsd-304-plex-test/A/2020/2020-03-26-downtown-walk/20200326_134409_X-E3_DSCF4619_print.jpg"
+          },
+          {
+            "title": "20200326_134928_X-E3_DSCF4625_print",
+            "year": "2026",
+            "originally_available_at": "2026-12-19",
+            "rating_key": "10950",
+            "file": "/volume1/Media/Scratch/gsd-304-plex-test/A/2020/2020-03-26-downtown-walk/20200326_134928_X-E3_DSCF4625_print.jpg"
+          },
+          {
+            "title": "20200601_090000_X-E3_DSCF4626_print",
+            "year": "2020",
+            "originally_available_at": "2020-03-26",
+            "rating_key": "10952",
+            "file": "/volume1/Media/Scratch/gsd-304-plex-test/A/2020/2020-06-01-name-clash/20200601_090000_X-E3_DSCF4626_print.jpg"
+          },
+          {
+            "title": "20210410_162601_X-E3_DSCF4025_print",
+            "year": "2021",
+            "originally_available_at": "2021-04-10",
+            "rating_key": "10955",
+            "file": "/volume1/Media/Scratch/gsd-304-plex-test/A/2021/2021-04-10-river/20210410_162601_X-E3_DSCF4025_print.jpg"
+          }
+        ]
+      },
+      "GSD-304 Test B": {
+        "section_key": "12",
+        "location": [
+          "/volume1/Media/Scratch/gsd-304-plex-test/B"
+        ],
+        "photos": 12,
+        "albums": [
+          {
+            "title": "2020",
+            "rating_key": "10956",
+            "type": "photo",
+            "index": "1",
+            "year": null
+          },
+          {
+            "title": "2021",
+            "rating_key": "10969",
+            "type": "photo",
+            "index": "1",
+            "year": null
+          }
+        ],
+        "raw_items": [
+          "/volume1/Media/Scratch/gsd-304-plex-test/B/2020/2020-03-26-downtown-walk/20200326_133338_X-E3_DSCF4614.RAF",
+          "/volume1/Media/Scratch/gsd-304-plex-test/B/2020/2020-03-26-downtown-walk/20200326_133528_X-E3_DSCF4618.RAF",
+          "/volume1/Media/Scratch/gsd-304-plex-test/B/2020/2020-03-26-downtown-walk/20200326_134409_X-E3_DSCF4619.RAF",
+          "/volume1/Media/Scratch/gsd-304-plex-test/B/2020/2020-03-26-downtown-walk/20200326_134928_X-E3_DSCF4625.RAF",
+          "/volume1/Media/Scratch/gsd-304-plex-test/B/2020/2020-06-01-name-clash/20200601_090000_X-E3_DSCF4626.RAF",
+          "/volume1/Media/Scratch/gsd-304-plex-test/B/2021/2021-04-10-river/20210410_162601_X-E3_DSCF4025.RAF"
+        ],
+        "duplicate_files": {},
+        "photo_rows": [
+          {
+            "title": "20200326_133338_X-E3_DSCF4614",
+            "year": "2020",
+            "originally_available_at": "2020-03-26",
+            "rating_key": "10958",
+            "file": "/volume1/Media/Scratch/gsd-304-plex-test/B/2020/2020-03-26-downtown-walk/20200326_133338_X-E3_DSCF4614.RAF"
+          },
+          {
+            "title": "20200326_133338_X-E3_DSCF4614_print",
+            "year": "2020",
+            "originally_available_at": "2020-03-26",
+            "rating_key": "10959",
+            "file": "/volume1/Media/Scratch/gsd-304-plex-test/B/2020/2020-03-26-downtown-walk/20200326_133338_X-E3_DSCF4614_print.jpg"
+          },
+          {
+            "title": "20200326_133528_X-E3_DSCF4618",
+            "year": "2020",
+            "originally_available_at": "2020-03-26",
+            "rating_key": "10960",
+            "file": "/volume1/Media/Scratch/gsd-304-plex-test/B/2020/2020-03-26-downtown-walk/20200326_133528_X-E3_DSCF4618.RAF"
+          },
+          {
+            "title": "20200326_133528_X-E3_DSCF4618_print",
+            "year": "2020",
+            "originally_available_at": "2020-03-26",
+            "rating_key": "10961",
+            "file": "/volume1/Media/Scratch/gsd-304-plex-test/B/2020/2020-03-26-downtown-walk/20200326_133528_X-E3_DSCF4618_print.jpg"
+          },
+          {
+            "title": "20200326_134409_X-E3_DSCF4619",
+            "year": "2020",
+            "originally_available_at": "2020-03-26",
+            "rating_key": "10962",
+            "file": "/volume1/Media/Scratch/gsd-304-plex-test/B/2020/2020-03-26-downtown-walk/20200326_134409_X-E3_DSCF4619.RAF"
+          },
+          {
+            "title": "20200326_134409_X-E3_DSCF4619_print",
+            "year": "1999",
+            "originally_available_at": "1999-01-01",
+            "rating_key": "10963",
+            "file": "/volume1/Media/Scratch/gsd-304-plex-test/B/2020/2020-03-26-downtown-walk/20200326_134409_X-E3_DSCF4619_print.jpg"
+          },
+          {
+            "title": "20200326_134928_X-E3_DSCF4625",
+            "year": "2020",
+            "originally_available_at": "2020-03-26",
+            "rating_key": "10964",
+            "file": "/volume1/Media/Scratch/gsd-304-plex-test/B/2020/2020-03-26-downtown-walk/20200326_134928_X-E3_DSCF4625.RAF"
+          },
+          {
+            "title": "20200326_134928_X-E3_DSCF4625_print",
+            "year": "2026",
+            "originally_available_at": "2026-12-18",
+            "rating_key": "10965",
+            "file": "/volume1/Media/Scratch/gsd-304-plex-test/B/2020/2020-03-26-downtown-walk/20200326_134928_X-E3_DSCF4625_print.jpg"
+          },
+          {
+            "title": "20200601_090000_X-E3_DSCF4626",
+            "year": "2020",
+            "originally_available_at": "2020-03-26",
+            "rating_key": "10967",
+            "file": "/volume1/Media/Scratch/gsd-304-plex-test/B/2020/2020-06-01-name-clash/20200601_090000_X-E3_DSCF4626.RAF"
+          },
+          {
+            "title": "20200601_090000_X-E3_DSCF4626_print",
+            "year": "2020",
+            "originally_available_at": "2020-03-26",
+            "rating_key": "10968",
+            "file": "/volume1/Media/Scratch/gsd-304-plex-test/B/2020/2020-06-01-name-clash/20200601_090000_X-E3_DSCF4626_print.jpg"
+          },
+          {
+            "title": "20210410_162601_X-E3_DSCF4025",
+            "year": "2021",
+            "originally_available_at": "2021-04-10",
+            "rating_key": "10971",
+            "file": "/volume1/Media/Scratch/gsd-304-plex-test/B/2021/2021-04-10-river/20210410_162601_X-E3_DSCF4025.RAF"
+          },
+          {
+            "title": "20210410_162601_X-E3_DSCF4025_print",
+            "year": "2021",
+            "originally_available_at": "2021-04-10",
+            "rating_key": "10972",
+            "file": "/volume1/Media/Scratch/gsd-304-plex-test/B/2021/2021-04-10-river/20210410_162601_X-E3_DSCF4025_print.jpg"
+          }
+        ]
+      }
+    }
+  },
+  "scan_history": [
+    {
+      "at": 3149720.862,
+      "sections": [
+        {
+          "key": "11",
+          "refreshing": "0",
+          "count": 2,
+          "scanned_at": "1797655821"
+        },
+        {
+          "key": "12",
+          "refreshing": "0",
+          "count": 2,
+          "scanned_at": "1797655824"
+        }
+      ]
+    },
+    {
+      "at": 3149724.556,
+      "sections": [
+        {
+          "key": "11",
+          "refreshing": "1",
+          "count": 2,
+          "scanned_at": "1797655830"
+        },
+        {
+          "key": "12",
+          "refreshing": "0",
+          "count": 2,
+          "scanned_at": "1797655824"
+        }
+      ]
+    },
+    {
+      "at": 3149727.751,
+      "sections": [
+        {
+          "key": "11",
+          "refreshing": "0",
+          "count": 2,
+          "scanned_at": "1797655830"
+        },
+        {
+          "key": "12",
+          "refreshing": "1",
+          "count": 2,
+          "scanned_at": "1797655836"
+        }
+      ]
+    },
+    {
+      "at": 3149730.933,
+      "sections": [
+        {
+          "key": "11",
+          "refreshing": "0",
+          "count": 2,
+          "scanned_at": "1797655830"
+        },
+        {
+          "key": "12",
+          "refreshing": "0",
+          "count": 2,
+          "scanned_at": "1797655836"
+        }
+      ]
+    },
+    {
+      "at": 3149734.133,
+      "sections": [
+        {
+          "key": "11",
+          "refreshing": "0",
+          "count": 2,
+          "scanned_at": "1797655830"
+        },
+        {
+          "key": "12",
+          "refreshing": "0",
+          "count": 2,
+          "scanned_at": "1797655836"
+        }
+      ]
+    }
+  ],
+  "created_sections": [
+    {
+      "title": "GSD-304 Test A",
+      "key": "11",
+      "location": "/volume1/Media/Scratch/gsd-304-plex-test/A"
+    },
+    {
+      "title": "GSD-304 Test B",
+      "key": "12",
+      "location": "/volume1/Media/Scratch/gsd-304-plex-test/B"
+    }
+  ],
+  "host": "lewinarchives",
+  "permission_probe": {
+    "host": "lewinarchives",
+    "path": [
+      {
+        "path": "/volume1",
+        "stat": "755 root root",
+        "acl_lines": [],
+        "has_plex_media_server": false,
+        "has_plex": false
+      },
+      {
+        "path": "/volume1/Media",
+        "stat": "777 root root",
+        "acl_lines": [
+          "Owner: [root(user)] ",
+          "\t [0] user:PlexMediaServer:allow:rwxpdDaARWc--:fd-- (level:0)",
+          "\t [4] user:plex:allow:rwxpdDaARWc--:fd-- (level:0)"
+        ],
+        "has_plex_media_server": true,
+        "has_plex": true
+      },
+      {
+        "path": "/volume1/Media/Scratch",
+        "stat": "777 admin users",
+        "acl_lines": [
+          "Owner: [admin(user)] ",
+          "\t [1] user:PlexMediaServer:allow:rwxpdDaARWc--:fd-- (level:1)",
+          "\t [5] user:plex:allow:rwxpdDaARWc--:fd-- (level:1)"
+        ],
+        "has_plex_media_server": true,
+        "has_plex": true
+      },
+      {
+        "path": "/volume1/Media/Scratch/gsd-304-plex-test",
+        "stat": "777 larry users",
+        "acl_lines": [
+          "Owner: [larry(user)] ",
+          "\t [0] user:PlexMediaServer:allow:r-x---a-R-c--:fd-- (level:0)",
+          "\t [1] user:plex:allow:r-x---a-R-c--:fd-- (level:0)",
+          "\t [3] user:PlexMediaServer:allow:rwxpdDaARWc--:fd-- (level:2)",
+          "\t [7] user:plex:allow:rwxpdDaARWc--:fd-- (level:2)"
+        ],
+        "has_plex_media_server": true,
+        "has_plex": true
+      }
+    ]
+  }
+}

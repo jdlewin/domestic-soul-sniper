@@ -1,0 +1,11 @@
+export lengths = tokens {
+  sidebar-width: 250,
+  card-thumb-height: 150,
+  cell-width: 118,
+  cell-height: 108,
+  strip-thumb-height: 76,
+  gap-width: 16,
+  page-pad: 16,
+  card-gap: 12,
+  radius: 8
+}

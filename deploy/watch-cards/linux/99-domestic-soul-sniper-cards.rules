@@ -1,0 +1,4 @@
+# GSD-310: on a new filesystem block device, call the card watcher script.
+# The script resolves the mount point and runs `photo watch-cards <mount>` as
+# the desktop user; non-card volumes are a quiet no-op inside that command.
+ACTION=="add", SUBSYSTEM=="block", ENV{ID_FS_USAGE}=="filesystem", ENV{ID_FS_TYPE}!="swap", RUN+="/usr/local/lib/domestic-soul-sniper/watch-cards-udev %k"

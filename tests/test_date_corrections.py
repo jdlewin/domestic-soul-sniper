@@ -369,7 +369,8 @@ def test_migration_v2_to_v3_widens_corrected_source(tmp_path: Path) -> None:
     conn.close()
 
     result = init_catalog(db)
-    assert result["schema_version"] == SCHEMA_VERSION == 3
+    assert result["schema_version"] == SCHEMA_VERSION
+    assert SCHEMA_VERSION >= 3
     assert result["previous_version"] == 2
     assert result["created"] is False
 

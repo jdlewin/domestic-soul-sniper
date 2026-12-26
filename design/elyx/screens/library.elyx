@@ -1,0 +1,554 @@
+use "fonts/Oswald-Medium.ttf"
+use "fonts/JetBrainsMonoNerdFont-Regular.ttf"
+
+import "tokens/colors.elyx" as tok
+import "components/controls.elyx" as ctl
+
+// Cull UI library mode: catalog-backed cullable library (scanned files, marks on catalog rows, paged filmstrip).
+libraryView = frame {
+  doc: "Cull UI library mode: catalog-backed cullable library (scanned files, marks on catalog rows, paged filmstrip).",
+  meta: {code: "src/domestic_soul_sniper/web.py#PAGE"},
+  width: 1723px,
+  layout: {stack: {align-items: .stretch}},
+  fill: tok.colors.page-bg,
+  children: [ribbonRail, vDiv1, sidebar, vDiv2, mainCol, vDiv3, rightSidebar],
+
+  sidebar = frame {
+    width: 250px,
+    layout: {stack: {direction: .column, item-gap: 4px}},
+    fill: tok.colors.sidebar-bg,
+    padding: [6px, 12px, 12px],
+    children: [sideSearch, sideRule, treeGroup],
+
+    sideSearch = frame : ctl.textField {
+      width: 100%,
+      height: 29px,
+
+      fieldText {
+        contents: "search catalog"
+      }
+    }
+  }
+
+  mainCol = frame {
+    width: 1110px,
+    layout: {stack: {direction: .column}},
+    children: [topbar, panel, content],
+
+    topbar = frame {
+      width: 100%,
+      layout: {
+        stack: {
+          justify-content: .space-between,
+          align-items: .center,
+          item-gap: 12px
+        }
+      },
+      fill: tok.colors.header-bg,
+      padding: [4px, 16px],
+      children: [btnToggleLeft, tabBar, btnToggleRight]
+    }
+
+    panel = frame {
+      width: 100%,
+      layout: {stack: {align-items: .center, item-gap: 10px}},
+      fill: tok.colors.panel-bg,
+      padding: [12px, 16px],
+      children: [
+        libTitle,
+        libCounts,
+        libSearch,
+        libMonth,
+        libToggleLabel,
+        libToggle,
+        libPageState
+      ],
+
+      libTitle = text {
+        fill: tok.colors.text,
+        contents: "Library — whole scanned catalog",
+        font-size: 14
+      }
+
+      libCounts = text {
+        fill: tok.colors.text-dim,
+        contents: "358,268 scanned · 0 picks · 0 rejects",
+        font-size: 12
+      }
+
+      libSearch = frame : ctl.textField {
+        width: 160px,
+
+        fieldText {
+          contents: "search filename"
+        }
+      }
+
+      libMonth = frame : ctl.textField {
+        width: 100px,
+
+        fieldText {
+          contents: "2020-03"
+        }
+      }
+
+      libPageState = text {
+        fill: tok.colors.text-dim,
+        contents: "page 1 · 60 per page",
+        font-size: 11
+      }
+    }
+
+    content = frame {
+      width: 100%,
+      layout: {stack: {direction: .column, item-gap: 16px}},
+      padding: [12px, 16px],
+      children: [strip1, strip2]
+    }
+  }
+
+  strip1 = frame {
+    doc: "Filmstrip row, contact-sheet pattern: top edge spans the row (datestamp + film stock), frames row, bottom edge cells align per frame (arrow + number + timestamp).",
+    width: 1076px,
+    layout: {stack: {direction: .column, item-gap: 8px}},
+    fill: tok.colors.strip-bg,
+    corner-radius: 4px,
+    padding: [10px, 12px],
+    children: [topEdge1, framesRow1, bottomEdge1],
+
+    topEdge1 = frame : ctl.filmTopEdge {
+      width: 1052px,
+
+      edgePrint {
+        contents: "2016-10-24 ⟶ 2021-09-19 · TRI-X PAN · SAFETY FILM · TRI-X PAN · SAFETY FILM"
+      }
+    }
+
+    framesRow1 = frame {
+      width: 100%,
+      layout: {stack: {item-gap: 12px}},
+      children: [card31, card32, card33, card34]
+    }
+
+    bottomEdge1 = frame {
+      width: 100%,
+      layout: {stack: {item-gap: 12px}},
+      children: [cell31, cell32, cell33, cell34],
+
+      cell31 = frame : ctl.filmBottomCell {
+        width: 254px,
+
+        edgeTime {
+          contents: "13:01:50-04:00"
+        }
+      }
+
+      cell32 = frame : ctl.filmBottomCell {
+        width: 254px,
+
+        edgeTime {
+          contents: "—:—:—"
+        }
+
+        edgeNo {
+          contents: "002"
+        }
+      }
+
+      cell33 = frame : ctl.filmBottomCell {
+        width: 254px,
+
+        edgeTime {
+          contents: "—:—:—"
+        }
+
+        edgeNo {
+          contents: "003"
+        }
+      }
+
+      cell34 = frame : ctl.filmBottomCell {
+        width: 254px,
+
+        edgeTime {
+          contents: "12:26:34-04:00"
+        }
+
+        edgeNo {
+          contents: "004"
+        }
+      }
+    }
+  }
+
+  strip2 = frame {
+    width: 1076px,
+    layout: {stack: {direction: .column, item-gap: 8px}},
+    fill: tok.colors.strip-bg,
+    corner-radius: 4px,
+    padding: [10px, 12px],
+    children: [topEdge2, framesRow2, bottomEdge2],
+
+    topEdge2 = frame : ctl.filmTopEdge {
+      width: 1052px,
+
+      edgeRoll {
+        contents: "R02"
+      }
+
+      edgePrint {
+        contents: "1969 ⟶ 2021-09 · TRI-X PAN · SAFETY FILM · TRI-X PAN · SAFETY FILM"
+      }
+    }
+
+    framesRow2 = frame {
+      width: 100%,
+      layout: {stack: {item-gap: 12px}},
+      children: [card35, card36, card37, card38]
+    }
+
+    bottomEdge2 = frame {
+      width: 100%,
+      layout: {stack: {item-gap: 12px}},
+      children: [cell35, cell36, cell37, cell38],
+
+      cell35 = frame : ctl.filmBottomCell {
+        width: 254px,
+
+        edgeTime {
+          contents: "15:48:09-05:00"
+        }
+
+        edgeNo {
+          contents: "005"
+        }
+      }
+
+      cell36 = frame : ctl.filmBottomCell {
+        width: 254px,
+
+        edgeTime {
+          contents: "—:—:—"
+        }
+
+        edgeNo {
+          contents: "006"
+        }
+      }
+
+      cell37 = frame : ctl.filmBottomCell {
+        width: 254px,
+
+        edgeTime {
+          contents: "—:—:—"
+        }
+
+        edgeNo {
+          contents: "007"
+        }
+      }
+
+      cell38 = frame : ctl.filmBottomCell {
+        width: 254px,
+
+        edgeTime {
+          contents: "—:—:—"
+        }
+
+        edgeNo {
+          contents: "008"
+        }
+      }
+    }
+  }
+
+  card31 = frame {
+    width: 254px,
+    layout: {stack: {direction: .column}},
+    fill: tok.colors.card-bg,
+    border: tok.colors.border,
+    corner-radius: 3px,
+    overflow: .clip,
+    children: thumb31,
+
+    thumb31 = frame {
+      width: 100%,
+      height: 150px,
+      fill: tok.colors.thumb-bg,
+      children: state31,
+
+      state31 = frame : ctl.badge {
+        left: 8px,
+        top: 8px
+      }
+    }
+  }
+
+  card32 = frame {
+    width: 254px,
+    layout: {stack: {direction: .column}},
+    fill: tok.colors.card-bg,
+    border: tok.colors.border,
+    corner-radius: 3px,
+    overflow: .clip,
+    children: thumb32,
+
+    thumb32 = frame {
+      width: 100%,
+      height: 150px,
+      fill: tok.colors.thumb-bg,
+      children: state32,
+
+      state32 = frame : ctl.badge {
+        left: 8px,
+        top: 8px,
+        fill[0].color: tok.colors.state-session-bg,
+
+        badgeText {
+          fill[0].color: tok.colors.state-session-text,
+          contents: "in_session"
+        }
+      }
+    }
+  }
+
+  card33 = frame {
+    width: 254px,
+    layout: {stack: {direction: .column}},
+    fill: tok.colors.card-bg,
+    border: tok.colors.border,
+    corner-radius: 3px,
+    overflow: .clip,
+    children: thumb33,
+
+    thumb33 = frame {
+      width: 100%,
+      height: 150px,
+      fill: tok.colors.thumb-bg,
+      children: state33,
+
+      state33 = frame : ctl.badge {
+        left: 8px,
+        top: 8px
+      }
+    }
+  }
+
+  card34 = frame {
+    width: 254px,
+    layout: {stack: {direction: .column}},
+    fill: tok.colors.card-bg,
+    border: tok.colors.keep-border,
+    corner-radius: 3px,
+    overflow: .clip,
+    children: thumb34,
+
+    thumb34 = frame {
+      width: 100%,
+      height: 150px,
+      fill: tok.colors.thumb-bg,
+      children: state34,
+
+      state34 = frame : ctl.badge {
+        left: 8px,
+        top: 8px,
+        fill[0].color: tok.colors.keep-bg,
+
+        badgeText {
+          fill[0].color: tok.colors.keep-text,
+          contents: "keep"
+        }
+      }
+    }
+  }
+
+  card35 = frame {
+    width: 254px,
+    layout: {stack: {direction: .column}},
+    fill: tok.colors.card-bg,
+    border: tok.colors.border,
+    corner-radius: 3px,
+    overflow: .clip,
+    children: thumb35,
+
+    thumb35 = frame {
+      width: 100%,
+      height: 150px,
+      fill: tok.colors.thumb-bg,
+      children: state35,
+
+      state35 = frame : ctl.badge {
+        left: 8px,
+        top: 8px
+      }
+    }
+  }
+
+  card36 = frame {
+    width: 254px,
+    layout: {stack: {direction: .column}},
+    fill: tok.colors.card-bg,
+    border: tok.colors.border,
+    corner-radius: 3px,
+    overflow: .clip,
+    children: thumb36,
+
+    thumb36 = frame {
+      width: 100%,
+      height: 150px,
+      fill: tok.colors.thumb-bg,
+      children: state36,
+
+      state36 = frame : ctl.badge {
+        left: 8px,
+        top: 8px
+      }
+    }
+  }
+
+  card37 = frame {
+    width: 254px,
+    layout: {stack: {direction: .column}},
+    fill: tok.colors.card-bg,
+    border: tok.colors.border,
+    corner-radius: 3px,
+    overflow: .clip,
+    children: thumb37,
+
+    thumb37 = frame {
+      width: 100%,
+      height: 150px,
+      fill: tok.colors.thumb-bg,
+      children: state37,
+
+      state37 = frame : ctl.badge {
+        left: 8px,
+        top: 8px,
+        fill[0].color: tok.colors.state-needs-bg,
+
+        badgeText {
+          fill[0].color: tok.colors.state-needs-text,
+          contents: "needs_date_fix"
+        }
+      }
+    }
+  }
+
+  card38 = frame {
+    width: 254px,
+    layout: {stack: {direction: .column}},
+    fill: tok.colors.card-bg,
+    border: tok.colors.border,
+    corner-radius: 3px,
+    overflow: .clip,
+    children: thumb38,
+
+    thumb38 = frame {
+      width: 100%,
+      height: 150px,
+      fill: tok.colors.thumb-empty,
+      children: [thumbText38, state38],
+
+      thumbText38 = text {
+        fill: tok.colors.text-dim,
+        contents: "no preview",
+        font-size: 11
+      }
+
+      state38 = frame : ctl.badge {
+        left: 8px,
+        top: 8px
+      }
+    }
+  }
+
+  rightSidebar = frame {
+    width: 300px,
+    layout: {stack: {direction: .column, item-gap: 8px}},
+    fill: tok.colors.sidebar-bg,
+    padding: 12px,
+    children: [paneIcons, calCard, otdCaption, divider0, sessPanel]
+  }
+
+  libToggleLabel = text {
+    fill: tok.colors.text-secondary,
+    contents: "hide in-session",
+    font-size: 12
+  }
+
+  libToggle = frame : ctl.toggleSwitch {}
+
+  otdCaption = text {
+    width: 100%,
+    fill: tok.colors.text-dim,
+    contents: "On this day — Dec 22 across all years · 8 frames (2003–2025)",
+    font-size: 11
+  }
+
+  divider0 = shape {
+    width: 100%,
+    height: 1px,
+    fill: tok.colors.divider-color,
+    type: .rect
+  }
+
+  vDiv1 = frame {
+    width: 1px,
+    fill: tok.colors.border-strong
+  }
+
+  vDiv2 = frame {
+    width: 1px,
+    fill: tok.colors.border-strong
+  }
+
+  vDiv3 = frame {
+    width: 1px,
+    fill: tok.colors.border-strong
+  }
+
+  sideRule = shape {
+    width: 100%,
+    height: 1px,
+    fill: tok.colors.border-strong,
+    type: .rect
+  }
+
+  ribbonRail = frame : ctl.ribbonRail {
+    railLibrary {
+      fill[0].color: tok.colors.field-bg,
+
+      railLibraryIcon {
+        fill[0].color: tok.colors.active-text
+      }
+    }
+  }
+
+  btnToggleLeft = frame : ctl.panelToggleLeft {}
+
+  btnToggleRight = frame : ctl.panelToggleRight {}
+
+  treeGroup = frame : ctl.decadeTree {
+    width: 100%
+  }
+
+  tabBar = frame : ctl.shootTabBar {
+    width: 986px
+  }
+
+  calCard = frame : ctl.calendarCard {}
+
+  sessPanel = frame : ctl.sessionizePanel {
+    width: 100%
+  }
+
+  paneIcons = frame : ctl.paneIconBar {
+    paneSessionize {
+      fill[0].color: tok.colors.field-bg,
+
+      paneSessionizeIcon {
+        fill[0].color: tok.colors.active-text
+      }
+    }
+  }
+}

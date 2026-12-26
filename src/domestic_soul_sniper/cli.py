@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import json
+import os
 import sys
 from datetime import date, datetime
 from pathlib import Path
@@ -33,6 +35,7 @@ from .catalog import to_json as catalog_to_json
 from .config import UserConfig, load_config, require_config, run_setup
 from .dupes import (
     HASH_BATCH_SIZE,
+    HASH_SSH_TIMEOUT,
     duplicate_report,
     find_candidates,
     format_candidates_human,
@@ -47,9 +50,17 @@ from .home import build_on_this_day_home, format_home_human
 from .import_card import import_photos
 from .meta import run_meta
 from .proof import run_proof
+from .purge import (
+    PURGE_CONFIRM,
+    format_hygiene_human,
+    format_purge_human,
+    hygiene,
+    purge_rejected_masters,
+)
 from .remote_scan import format_scan_remote_human, scan_remote
 from .scanner import format_scan_human, scan_local
-from .session import load_session
+from .scoreboard import ScoreboardError, resolve_history_path, write_report
+from .session import load_session, save_session
 from .shards import (
     format_shards_human,
     pull_shards_local,
@@ -59,6 +70,11 @@ from .shards import (
     rebuild_from_store_local,
     shard_status_local,
     shard_status_remote,
+)
+from .sharpness import (
+    SharpnessError,
+    format_score_summary,
+    score_catalog,
 )
 from .snapshot import (
     create_snapshot,
@@ -123,6 +139,15 @@ def build_parser() -> argparse.ArgumentParser:
         help="Shoot location LAT,LON or Google Maps link (stored on session for meta)",
     )
     imp.add_argument(
+        "--color-stock",
+        dest="color_stock",
+        default=None,
+        help=(
+            "Color variant stock: pro-neg-hi|astia|velvia, or none for a "
+            "single-stock session (default: config color_stock, pro-neg-hi)"
+        ),
+    )
+    imp.add_argument(
         "--yes",
         action="store_true",
         help="Skip interactive date/time confirmation prompt",
@@ -147,6 +172,15 @@ def build_parser() -> argparse.ArgumentParser:
         "--stock",
         default=None,
         help="Stock id (default: acros)",
+    )
+    grade.add_argument(
+        "--color-stock",
+        dest="color_stock",
+        default=None,
+        help=(
+            "Color variant stock: pro-neg-hi|astia|velvia, or none for a "
+            "single-stock legacy layout (default: session color_stock)"
+        ),
     )
 
     meta = sub.add_parser("meta", help="Apply metadata to graded files (or raws)")
@@ -186,6 +220,35 @@ def build_parser() -> argparse.ArgumentParser:
     status = sub.add_parser("status", help="Show session status")
     status.add_argument("session", type=Path, help="Session directory")
     status.add_argument("--json", action="store_true", dest="as_json")
+
+    acceptance = sub.add_parser(
+        "acceptance",
+        help="GSD-332: count the files at each stage and print pass or fail",
+    )
+    acceptance.add_argument(
+        "session",
+        nargs="+",
+        type=Path,
+        help="Session directory (give every shoot of the run)",
+    )
+    acceptance.add_argument(
+        "--stage",
+        default="all",
+        help="Stage 1-7, a comma list, or 'all' (default: all)",
+    )
+    acceptance.add_argument(
+        "--card",
+        type=Path,
+        default=None,
+        help="Card folder to count RAFs against (stage 1)",
+    )
+    acceptance.add_argument(
+        "--now",
+        type=float,
+        default=None,
+        help="Treat this unix time as now (cooling-off checks)",
+    )
+    acceptance.add_argument("--json", action="store_true", dest="as_json")
 
     sync = sub.add_parser(
         "sync", help="Sync one session with the NAS over rsync/SSH (no SMB)"
@@ -259,8 +322,139 @@ def build_parser() -> argparse.ArgumentParser:
     )
     evict.add_argument("--json", action="store_true", dest="as_json")
 
+    hygiene = sub.add_parser(
+        "hygiene",
+        help="Per-session hygiene: undecided, purge-eligible, kept RAWs (GSD-306)",
+    )
+    hygiene.add_argument("session", type=Path, help="Session directory")
+    hygiene.add_argument("--json", action="store_true", dest="as_json")
+    hygiene.add_argument(
+        "--cooling-off-days",
+        type=int,
+        default=None,
+        help="Set this shoot's cooling-off override in days (saved in session.yaml)",
+    )
+    hygiene.add_argument(
+        "--clear-cooling-off-days",
+        action="store_true",
+        help="Drop this shoot's cooling-off override and use the config value",
+    )
+
+    purge = sub.add_parser(
+        "purge",
+        help="Purge rejected masters after the cooling-off period (GSD-306)",
+    )
+    purge.add_argument("session", type=Path, help="Session directory")
+    purge.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="List every file that would be deleted; delete nothing (default review step)",
+    )
+    purge.add_argument(
+        "--confirm",
+        default=None,
+        help=f"Confirmation word ({PURGE_CONFIRM}) required for a real run",
+    )
+    purge.add_argument(
+        "--expected-files",
+        type=int,
+        default=None,
+        help="Refuse the run if the reviewed file count changed",
+    )
+    purge.add_argument("--json", action="store_true", dest="as_json")
+
     web = sub.add_parser("web", help="Local visual cull UI (proof grid)")
     web.add_argument("--port", type=int, default=8000, help="Port (default: 8000)")
+
+    sframes = sub.add_parser(
+        "sessionize-frames",
+        help="Ordered frame list and ranked time-gap split proposals (GSD-299)",
+    )
+    sframes.add_argument(
+        "path", type=Path, help="Parent folder (card copy or backlog folder)"
+    )
+    sframes.add_argument(
+        "--gap-minutes",
+        dest="gap_minutes",
+        type=float,
+        default=None,
+        help="Split proposal threshold in minutes (default: config, 90)",
+    )
+    sframes.add_argument(
+        "--work-dir",
+        dest="work_dir",
+        type=Path,
+        default=None,
+        help=(
+            "Cache folder for extracted previews "
+            "(default: ~/.local/share/domestic-soul-sniper/sessionize-previews/<hash>)"
+        ),
+    )
+    sframes.add_argument(
+        "--no-previews",
+        action="store_true",
+        help="Skip preview extraction (frames and gaps only)",
+    )
+    sframes.add_argument(
+        "--no-rt-fallback",
+        action="store_true",
+        help="Skip RawTherapee fallback for raws without an embedded preview",
+    )
+    sframes.add_argument("--json", action="store_true", dest="as_json")
+
+    watch = sub.add_parser(
+        "watch-cards",
+        help="Open the sessionizer when a card is inserted (GSD-310)",
+    )
+    watch.add_argument(
+        "path",
+        nargs="?",
+        type=Path,
+        default=None,
+        help="Mounted card folder to check (omit with --watch)",
+    )
+    watch.add_argument(
+        "--watch",
+        action="store_true",
+        help="Poll mount roots (/Volumes, /run/media/<user>) for new cards",
+    )
+    watch.add_argument(
+        "--port",
+        type=int,
+        default=8000,
+        help="photo web port (default: 8000)",
+    )
+    watch.add_argument(
+        "--state-dir",
+        type=Path,
+        default=None,
+        help="Watcher state folder (default: ~/.local/share/domestic-soul-sniper/cards)",
+    )
+    watch.add_argument(
+        "--no-open",
+        action="store_true",
+        help="Do not open a browser; print the URL or one-line command",
+    )
+    watch.add_argument(
+        "--poll-seconds",
+        type=float,
+        default=2.0,
+        help="Poll interval for --watch (default: 2)",
+    )
+    watch.add_argument(
+        "--root",
+        action="append",
+        type=Path,
+        default=None,
+        help="Mount root to watch with --watch (repeatable)",
+    )
+    watch.add_argument(
+        "--max-polls",
+        type=int,
+        default=None,
+        help="Stop --watch after N polls (testing)",
+    )
+    watch.add_argument("--json", action="store_true", dest="as_json")
 
     catalog = sub.add_parser("catalog", help="Cross-library photo catalog (SQLite)")
     catalog_sub = catalog.add_subparsers(dest="catalog_command", required=True)
@@ -338,6 +532,31 @@ def build_parser() -> argparse.ArgumentParser:
     cat_report.add_argument("--source", default=None, help="Source share name")
     cat_report.add_argument(
         "--chunk", default=None, help="Root-relative chunk, e.g. 2021/2021-07 or ."
+    )
+    cat_report.add_argument(
+        "--out",
+        type=Path,
+        default=None,
+        help="Write the Markdown scoreboard snapshot to this path (e.g. report.md)",
+    )
+    cat_report.add_argument(
+        "--history",
+        type=Path,
+        default=None,
+        help=(
+            "Snapshot history file (JSONL); default is docs/scoreboard-history.jsonl "
+            "in this repo"
+        ),
+    )
+    cat_report.add_argument(
+        "--append-history",
+        action="store_true",
+        help="Append a history row for the current catalog state (use with --out)",
+    )
+    cat_report.add_argument(
+        "--history-date",
+        default=None,
+        help="Date for the appended history row, YYYY-MM-DD (default: today)",
     )
     cat_report.add_argument("--json", action="store_true", dest="as_json")
 
@@ -421,6 +640,28 @@ def build_parser() -> argparse.ArgumentParser:
     cat_strip.add_argument("--day", default=None, help="Selected day YYYY-MM-DD")
     cat_strip.add_argument("--limit", type=int, default=48, help="Max frames per day")
     cat_strip.add_argument("--json", action="store_true", dest="as_json")
+
+    cat_sharpness = catalog_sub.add_parser(
+        "sharpness",
+        help="Score proof sharpness for catalog rows and store the hint (GSD-88)",
+    )
+    cat_sharpness.add_argument("--db", type=Path, default=None, help="Catalog DB path")
+    cat_sharpness.add_argument("--source", default=None, help="Filter by source share")
+    cat_sharpness.add_argument("--month", default=None, help="Folder month YYYY-MM")
+    cat_sharpness.add_argument("--month-day", dest="month_day", default=None, help="Capture day MM-DD")
+    cat_sharpness.add_argument("--filename", default=None, help="Part of the file name")
+    cat_sharpness.add_argument("--format", dest="format", default=None, help="Frame class, e.g. jpeg")
+    cat_sharpness.add_argument(
+        "--state", default="all", choices=("all", "unmarked", "keep", "reject"),
+        help="Filter by cull state (default: all)",
+    )
+    cat_sharpness.add_argument(
+        "--limit", type=int, default=60, help="Max rows to score this run (default: 60)"
+    )
+    cat_sharpness.add_argument(
+        "--rescore", action="store_true", help="Score rows that already have a score"
+    )
+    cat_sharpness.add_argument("--json", action="store_true", dest="as_json")
 
     cat_correct = catalog_sub.add_parser(
         "correct",
@@ -654,7 +895,28 @@ def build_parser() -> argparse.ArgumentParser:
         "--limit",
         type=int,
         default=None,
-        help="Hash at most N files this run (smoke tests)",
+        help=(
+            "Hash at most N files this run; with --order potential the cutoff "
+            "lands between whole size-groups, so a run may pass N slightly"
+        ),
+    )
+    dupes_hash.add_argument(
+        "--order",
+        choices=("potential", "path"),
+        default="potential",
+        help=(
+            "File order: potential = whole same-size groups, biggest possible "
+            "saving first (default); path = old alphabetical folder walk"
+        ),
+    )
+    dupes_hash.add_argument(
+        "--hash-timeout",
+        type=float,
+        default=None,
+        help=(
+            "Seconds one hash request may take over SSH (default: 1800; raise "
+            "it for folders holding several multi-GB files)"
+        ),
     )
     dupes_hash.add_argument("--json", action="store_true", dest="as_json")
 
@@ -689,6 +951,53 @@ def build_parser() -> argparse.ArgumentParser:
     )
     dupes_rep.add_argument("--json", action="store_true", dest="as_json")
 
+    plexspike = sub.add_parser(
+        "plex-spike", help="GSD-304 Plex layout test helpers (test tree only)"
+    )
+    plex_sub = plexspike.add_subparsers(dest="plex_command", required=True)
+
+    ps_setup = plex_sub.add_parser(
+        "setup", help="Build the two throwaway test trees on the NAS"
+    )
+    ps_setup.add_argument("--host", default=None, help="SSH host alias (default: config nas_host)")
+    ps_setup.add_argument(
+        "--root",
+        default="/volume1/Media/Scratch/gsd-304-plex-test",
+        help="Throwaway test tree root (Media Scratch or the control folder plex-test)",
+    )
+    ps_setup.add_argument("--stage-dir", type=Path, default=None)
+    ps_setup.add_argument("--manifest", type=Path, default=None)
+    ps_setup.add_argument("--json", action="store_true", dest="as_json")
+
+    ps_obs = plex_sub.add_parser(
+        "observe", help="Create/scan two test Plex libraries and save evidence"
+    )
+    ps_obs.add_argument("--host", default=None, help="SSH host alias (default: config nas_host)")
+    ps_obs.add_argument("--plex-url", default=None)
+    ps_obs.add_argument(
+        "--root",
+        default="/volume1/Media/Scratch/gsd-304-plex-test",
+        help="Throwaway test tree root (Media Scratch or the control folder plex-test)",
+    )
+    ps_obs.add_argument("--timeout", type=float, default=120.0)
+    ps_obs.add_argument("--interval", type=float, default=3.0)
+    ps_obs.add_argument("--out", type=Path, default=None)
+    ps_obs.add_argument("--reuse", action="store_true")
+    ps_obs.add_argument("--json", action="store_true", dest="as_json")
+
+    ps_clean = plex_sub.add_parser(
+        "cleanup", help="Delete both test Plex libraries and the test tree"
+    )
+    ps_clean.add_argument("--host", default=None, help="SSH host alias (default: config nas_host)")
+    ps_clean.add_argument("--plex-url", default=None)
+    ps_clean.add_argument(
+        "--root",
+        default="/volume1/Media/Scratch/gsd-304-plex-test",
+        help="Throwaway test tree root (Media Scratch or the control folder plex-test)",
+    )
+    ps_clean.add_argument("--report", type=Path, default=None)
+    ps_clean.add_argument("--json", action="store_true", dest="as_json")
+
     return p
 
 
@@ -720,6 +1029,12 @@ def _run_catalog_dupes(args: argparse.Namespace, db_path: Path) -> int:
                 args.batch_size if args.batch_size is not None else HASH_BATCH_SIZE
             ),
             limit=args.limit,
+            order=args.order,
+            hash_timeout=(
+                args.hash_timeout
+                if args.hash_timeout is not None
+                else HASH_SSH_TIMEOUT
+            ),
         )
         if args.as_json:
             print(catalog_to_json(result))
@@ -803,6 +1118,59 @@ def main(argv: list[str] | None = None) -> int:
                     print(format_scan_remote_human(remote))
                 return 0
             if args.catalog_command == "report":
+                if args.out is not None or args.append_history:
+                    if args.chunk is not None:
+                        print(
+                            "error: the scoreboard snapshot covers the whole catalog; "
+                            "--chunk is not supported with --out/--append-history",
+                            file=sys.stderr,
+                        )
+                        return 2
+                    if args.append_history and args.out is None:
+                        print(
+                            "error: --append-history needs --out PATH to rewrite the report",
+                            file=sys.stderr,
+                        )
+                        return 2
+                    history_path = resolve_history_path(args.history)
+                    if args.append_history and history_path is None:
+                        print(
+                            "error: --append-history needs --history PATH on this machine",
+                            file=sys.stderr,
+                        )
+                        return 2
+                    day = (
+                        args.history_date
+                        if args.history_date is not None
+                        else date.today().isoformat()
+                    )
+                    try:
+                        result = write_report(
+                            db_path,
+                            args.out,
+                            source=args.source,
+                            history_path=history_path,
+                            append_history_day=day if args.append_history else None,
+                        )
+                    except ScoreboardError as exc:
+                        print(f"error: {exc}", file=sys.stderr)
+                        return 1
+                    if args.as_json:
+                        print(
+                            catalog_to_json(
+                                {
+                                    "out": result["out"],
+                                    "bytes": result["bytes"],
+                                    "history": result["history"],
+                                    "history_rows": result["history_rows"],
+                                    "appended": result["appended"],
+                                    "totals": result["snapshot"]["totals"],
+                                }
+                            )
+                        )
+                    else:
+                        print(result["markdown"], end="")
+                    return 0
                 rep = folder_report(db_path, source=args.source, chunk=args.chunk)
                 if args.as_json:
                     print(catalog_to_json(rep))
@@ -913,6 +1281,31 @@ def main(argv: list[str] | None = None) -> int:
                     print(catalog_to_json(result))
                 else:
                     print(format_correction_human(result))
+                return 0
+            if args.catalog_command == "sharpness":
+                cfg = load_config() or UserConfig(catalog_path=str(db_path))
+                if not args.db:
+                    db_path = Path(cfg.catalog_path).expanduser()
+                try:
+                    payload = score_catalog(
+                        cfg,
+                        db_path=db_path,
+                        source=args.source,
+                        month=args.month,
+                        month_day=args.month_day,
+                        filename=args.filename,
+                        frame_class=getattr(args, "format", None),
+                        state=args.state,
+                        limit=args.limit,
+                        rescore=bool(args.rescore),
+                    )
+                except (SharpnessError, ValueError) as exc:
+                    print(f"error: {exc}", file=sys.stderr)
+                    return 2
+                if args.as_json:
+                    print(catalog_to_json(payload))
+                else:
+                    print(format_score_summary(payload))
                 return 0
             if args.catalog_command == "snapshot":
                 cfg = load_config() or UserConfig()
@@ -1066,6 +1459,66 @@ def main(argv: list[str] | None = None) -> int:
 
         cfg = require_config()
 
+        if args.command == "plex-spike":
+            from . import plex_spike
+
+            host = args.host or cfg.nas_host
+            plex_url = (
+                getattr(args, "plex_url", None)
+                or os.environ.get("PLEX_URL")
+                or plex_spike.DEFAULT_PLEX_URL
+            )
+            if args.plex_command == "setup":
+                manifest = plex_spike.setup_tree(
+                    host=host, spike_root=args.root, stage_dir=args.stage_dir
+                )
+                if args.manifest:
+                    args.manifest.parent.mkdir(parents=True, exist_ok=True)
+                    args.manifest.write_text(
+                        json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
+                    )
+                    manifest["manifest_path"] = str(args.manifest)
+                if args.as_json:
+                    print(catalog_to_json(manifest))
+                else:
+                    print(plex_spike.format_setup_human(manifest))
+                    if args.manifest:
+                        print(f"manifest: {args.manifest}")
+                return 0
+            if args.plex_command == "observe":
+                evidence = plex_spike.observe(
+                    host=host,
+                    plex_url=plex_url,
+                    spike_root=args.root,
+                    timeout=args.timeout,
+                    interval=args.interval,
+                    out_path=args.out,
+                    reuse=bool(args.reuse),
+                )
+                if args.as_json:
+                    print(catalog_to_json(evidence))
+                else:
+                    print(plex_spike.format_evidence_human(evidence))
+                    if args.out:
+                        print(f"evidence: {args.out}")
+                return 0
+            if args.plex_command == "cleanup":
+                report = plex_spike.cleanup(
+                    host=host,
+                    plex_url=plex_url,
+                    spike_root=args.root,
+                    report_path=args.report,
+                )
+                if args.as_json:
+                    print(catalog_to_json(report))
+                else:
+                    print(plex_spike.format_cleanup_human(report))
+                    if args.report:
+                        print(f"report: {args.report}")
+                return 0
+            parser.error(f"unknown plex-spike command {args.plex_command}")
+            return 2
+
         if args.command == "import":
             session = import_photos(
                 cfg,
@@ -1076,6 +1529,7 @@ def main(argv: list[str] | None = None) -> int:
                 correct_dt=args.correct_dt,
                 prompt=not bool(args.yes),
                 gps=args.gps,
+                color_stock=args.color_stock,
             )
             print(f"Imported session: {session.path}")
             print(
@@ -1108,6 +1562,74 @@ def main(argv: list[str] | None = None) -> int:
             run_web(cfg, port=int(args.port))
             return 0
 
+        if args.command == "sessionize-frames":
+            from . import sessionize
+
+            payload = sessionize.sessionize_frames(
+                cfg,
+                args.path,
+                gap_minutes=args.gap_minutes,
+                work_dir=args.work_dir,
+                previews=not bool(args.no_previews),
+                use_rt_fallback=not bool(args.no_rt_fallback),
+            )
+            if args.as_json:
+                print(sessionize.to_json(payload))
+            else:
+                print(sessionize.format_frames_human(payload))
+            return 0
+
+        if args.command == "watch-cards":
+            from . import watch_cards as watch_mod
+
+            if args.watch:
+                def _emit(res: dict) -> None:
+                    if args.as_json:
+                        print(json.dumps(res, indent=2))
+                    elif res.get("message"):
+                        print(res["message"], flush=True)
+
+                watch_mod.watch_roots(
+                    roots=args.root,
+                    port=int(args.port),
+                    state_dir=args.state_dir,
+                    poll_seconds=args.poll_seconds,
+                    open_browser=not bool(args.no_open),
+                    max_polls=args.max_polls,
+                    on_event=_emit,
+                )
+                return 0
+            if args.path is None:
+                parser.error("watch-cards needs a mount path or --watch")
+            result = watch_mod.watch_cards(
+                args.path,
+                port=int(args.port),
+                state_dir=args.state_dir,
+                open_browser=not bool(args.no_open),
+            )
+            if args.as_json:
+                print(json.dumps(result, indent=2))
+            elif result.get("message"):
+                print(result["message"])
+            return 0
+
+        if args.command == "acceptance":
+            from . import acceptance
+
+            sessions = [load_session(path) for path in args.session]
+            report = acceptance.check_sessions(
+                sessions,
+                stage=args.stage,
+                cfg=cfg,
+                now=args.now,
+                card=args.card,
+            )
+            if args.as_json:
+                print(acceptance.to_json(report))
+            else:
+                print(acceptance.format_human(report))
+            return 0 if report["ok"] else 1
+
         try:
             session = load_session(args.session)
         except FileNotFoundError:
@@ -1128,12 +1650,24 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         if args.command == "grade":
-            session = run_grade(cfg, session, stock=args.stock)
-            print(
-                f"Graded stock={session.stock} "
-                f"targets={session.counts.get('grade_targets')} "
-                f"out={session.counts.get('graded')} -> {session.graded_dir()}"
+            session = run_grade(
+                cfg, session, stock=args.stock, color_stock=args.color_stock
             )
+            if session.dual_variant():
+                print(
+                    f"Graded stock={session.stock} color={session.color_stock} "
+                    f"targets={session.counts.get('grade_targets')} "
+                    f"out mono={session.counts.get('graded_mono')} "
+                    f"color={session.counts.get('graded_color')} -> "
+                    f"{session.graded_variant_dir('mono')} + "
+                    f"{session.graded_variant_dir('color')}"
+                )
+            else:
+                print(
+                    f"Graded stock={session.stock} "
+                    f"targets={session.counts.get('grade_targets')} "
+                    f"out={session.counts.get('graded')} -> {session.graded_dir()}"
+                )
             return 0
 
         if args.command == "meta":
@@ -1154,16 +1688,60 @@ def main(argv: list[str] | None = None) -> int:
                 f"Export print={session.counts.get('export_print')} "
                 f"web={session.counts.get('export_web')}"
             )
-            print(f"  {session.export_print_dir()}")
-            print(f"  {session.export_web_dir()}")
+            if session.dual_variant():
+                print(
+                    f"  mono:  print={session.counts.get('export_print_mono')} "
+                    f"web={session.counts.get('export_web_mono')}"
+                )
+                print(
+                    f"  color: print={session.counts.get('export_print_color')} "
+                    f"web={session.counts.get('export_web_color')}"
+                )
+            for kind in ("print", "web"):
+                for directory in session.variant_dirs(kind).values():
+                    print(f"  {directory}")
             return 0
 
         if args.command == "status":
-            st = build_status(session)
+            st = build_status(session, cfg=cfg)
             if args.as_json:
                 print(to_json(st))
             else:
                 print(format_human(st))
+            return 0
+
+        if args.command == "hygiene":
+            changed = False
+            if args.clear_cooling_off_days:
+                session.cooling_off_days = None
+                changed = True
+            if args.cooling_off_days is not None:
+                if args.cooling_off_days < 0:
+                    print("error: --cooling-off-days cannot be negative", file=sys.stderr)
+                    return 2
+                session.cooling_off_days = int(args.cooling_off_days)
+                changed = True
+            if changed:
+                save_session(session)
+            report = hygiene(session, cfg=cfg)
+            if args.as_json:
+                print(catalog_to_json(report))
+            else:
+                print(format_hygiene_human(report))
+            return 0
+
+        if args.command == "purge":
+            result = purge_rejected_masters(
+                session,
+                cfg=cfg,
+                confirm=args.confirm,
+                expected_files=args.expected_files,
+                dry_run=bool(args.dry_run),
+            )
+            if args.as_json:
+                print(catalog_to_json(result))
+            else:
+                print(format_purge_human(result))
             return 0
 
         if args.command == "sync":

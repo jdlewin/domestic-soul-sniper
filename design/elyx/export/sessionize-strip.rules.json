@@ -1,0 +1,3204 @@
+{
+  "css": ".sessionizeStrip,\n.sessionizeStrip * {\n  box-sizing: border-box;\n}\n\n.sessionizeStrip {\n  width: 1360px;\n  display: flex;\n  flex-direction: column;\n  align-items: flex-start;\n  background: var(--ds-colors-page-bg, rgb(17 17 17 / 1));\n}\n\n.stripWrap {\n  width: 100%;\n  display: flex;\n  flex-direction: column;\n  align-items: flex-start;\n  background: var(--ds-colors-strip-bg, rgb(8 8 8 / 1));\n  padding: 12px 16px;\n  flex-shrink: 0;\n}\n\n.stripRow {\n  width: 100%;\n  display: flex;\n  flex-direction: row;\n  align-items: flex-start;\n  gap: 0px;\n  flex-shrink: 0;\n}\n\n.frame01 {\n  width: var(--ds-lengths-cell-width, 118px);\n  height: var(--ds-lengths-cell-height, 96px);\n  display: flex;\n  flex-direction: column;\n  align-items: flex-start;\n  background: var(--ds-colors-cell-bg, rgb(0 0 0 / 1));\n  flex-shrink: 0;\n}\n\n.thumb01 {\n  width: 100%;\n  height: var(--ds-lengths-thumb-height, 76px);\n  background: var(--ds-colors-thumb-bg, rgb(21 21 21 / 1));\n  flex-shrink: 0;\n  position: relative;\n}\n\n.badge01 {\n  background: var(--ds-colors-badge-bg, rgb(0 0 0 / 0.7019608));\n  padding: 0px 3px;\n  position: absolute;\n  left: 4px;\n  top: 2px;\n}\n\n.badgeText01 {\n  color: var(--ds-colors-text-primary, rgb(238 238 238 / 1));\n  white-space: pre;\n  font-size: 10px;\n  line-height: 1.2;\n  position: absolute;\n  left: 0px;\n  top: 0px;\n}\n\n.caption01 {\n  width: 100%;\n  display: flex;\n  flex-direction: row;\n  align-items: center;\n  padding: 2px 4px;\n  flex-shrink: 0;\n}\n\n.captionText01 {\n  color: var(--ds-colors-text-muted, rgb(170 170 170 / 1));\n  white-space: pre;\n  font-size: 10px;\n  line-height: 1.2;\n  flex-shrink: 0;\n}\n\n.gapAfter01 {\n  width: var(--ds-lengths-gap-width, 16px);\n  height: var(--ds-lengths-cell-height, 96px);\n  flex-shrink: 0;\n}\n\n.frame02 {\n  width: var(--ds-lengths-cell-width, 118px);\n  height: var(--ds-lengths-cell-height, 96px);\n  display: flex;\n  flex-direction: column;\n  align-items: flex-start;\n  background: var(--ds-colors-cell-bg, rgb(0 0 0 / 1));\n  flex-shrink: 0;\n}\n\n.thumb02 {\n  width: 100%;\n  height: var(--ds-lengths-thumb-height, 76px);\n  background: var(--ds-colors-thumb-bg, rgb(21 21 21 / 1));\n  flex-shrink: 0;\n  position: relative;\n}\n\n.badge02 {\n  background: var(--ds-colors-badge-bg, rgb(0 0 0 / 0.7019608));\n  padding: 0px 3px;\n  position: absolute;\n  left: 4px;\n  top: 2px;\n}\n\n.badgeText02 {\n  color: var(--ds-colors-text-primary, rgb(238 238 238 / 1));\n  white-space: pre;\n  font-size: 10px;\n  line-height: 1.2;\n  position: absolute;\n  left: 0px;\n  top: 0px;\n}\n\n.caption02 {\n  width: 100%;\n  display: flex;\n  flex-direction: row;\n  align-items: center;\n  padding: 2px 4px;\n  flex-shrink: 0;\n}\n\n.captionText02 {\n  color: var(--ds-colors-text-muted, rgb(170 170 170 / 1));\n  white-space: pre;\n  font-size: 10px;\n  line-height: 1.2;\n  flex-shrink: 0;\n}\n\n.gapAfter02 {\n  width: var(--ds-lengths-gap-width, 16px);\n  height: var(--ds-lengths-cell-height, 96px);\n  flex-shrink: 0;\n}\n\n.frame03 {\n  width: var(--ds-lengths-cell-width, 118px);\n  height: var(--ds-lengths-cell-height, 96px);\n  display: flex;\n  flex-direction: column;\n  align-items: flex-start;\n  background: var(--ds-colors-cell-bg, rgb(0 0 0 / 1));\n  border: 2px solid var(--ds-colors-accent-anchor, rgb(255 241 168 / 1));\n  flex-shrink: 0;\n}\n\n.thumb03 {\n  width: 100%;\n  height: var(--ds-lengths-thumb-height, 76px);\n  background: var(--ds-colors-thumb-bg, rgb(21 21 21 / 1));\n  flex-shrink: 0;\n  position: relative;\n}\n\n.badge03 {\n  background: var(--ds-colors-badge-bg, rgb(0 0 0 / 0.7019608));\n  padding: 0px 3px;\n  position: absolute;\n  left: 4px;\n  top: 2px;\n}\n\n.badgeText03 {\n  color: var(--ds-colors-text-primary, rgb(238 238 238 / 1));\n  white-space: pre;\n  font-size: 10px;\n  line-height: 1.2;\n  position: absolute;\n  left: 0px;\n  top: 0px;\n}\n\n.caption03 {\n  width: 100%;\n  display: flex;\n  flex-direction: row;\n  align-items: center;\n  padding: 2px 4px;\n  flex-shrink: 0;\n}\n\n.captionText03 {\n  color: var(--ds-colors-text-muted, rgb(170 170 170 / 1));\n  white-space: pre;\n  font-size: 10px;\n  line-height: 1.2;\n  flex-shrink: 0;\n}\n\n.gapAfter03 {\n  width: var(--ds-lengths-gap-width, 16px);\n  height: var(--ds-lengths-cell-height, 96px);\n  flex-shrink: 0;\n}\n\n.frame04 {\n  width: var(--ds-lengths-cell-width, 118px);\n  height: var(--ds-lengths-cell-height, 96px);\n  display: flex;\n  flex-direction: column;\n  align-items: flex-start;\n  background: var(--ds-colors-cell-bg, rgb(0 0 0 / 1));\n  border: 2px solid var(--ds-colors-accent-selected, rgb(66 165 245 / 1));\n  flex-shrink: 0;\n}\n\n.thumb04 {\n  width: 100%;\n  height: var(--ds-lengths-thumb-height, 76px);\n  background: var(--ds-colors-thumb-bg, rgb(21 21 21 / 1));\n  flex-shrink: 0;\n  position: relative;\n}\n\n.badge04 {\n  background: var(--ds-colors-badge-bg, rgb(0 0 0 / 0.7019608));\n  padding: 0px 3px;\n  position: absolute;\n  left: 4px;\n  top: 2px;\n}\n\n.badgeText04 {\n  color: var(--ds-colors-text-primary, rgb(238 238 238 / 1));\n  white-space: pre;\n  font-size: 10px;\n  line-height: 1.2;\n  position: absolute;\n  left: 0px;\n  top: 0px;\n}\n\n.caption04 {\n  width: 100%;\n  display: flex;\n  flex-direction: row;\n  align-items: center;\n  padding: 2px 4px;\n  flex-shrink: 0;\n}\n\n.captionText04 {\n  color: var(--ds-colors-text-muted, rgb(170 170 170 / 1));\n  white-space: pre;\n  font-size: 10px;\n  line-height: 1.2;\n  flex-shrink: 0;\n}\n\n.gapAfter04 {\n  width: var(--ds-lengths-gap-width, 16px);\n  height: var(--ds-lengths-cell-height, 96px);\n  flex-shrink: 0;\n  position: relative;\n}\n\n.splitMarker04 {\n  width: var(--ds-lengths-marker-width, 5px);\n  height: var(--ds-lengths-cell-height, 96px);\n  background: var(--ds-colors-marker-cut, rgb(255 204 128 / 1));\n  border-radius: 2px;\n  position: absolute;\n  left: 6px;\n  top: 0px;\n}\n\n.frame05 {\n  width: var(--ds-lengths-cell-width, 118px);\n  height: var(--ds-lengths-cell-height, 96px);\n  display: flex;\n  flex-direction: column;\n  align-items: flex-start;\n  background: var(--ds-colors-cell-bg, rgb(0 0 0 / 1));\n  flex-shrink: 0;\n}\n\n.thumb05 {\n  width: 100%;\n  height: var(--ds-lengths-thumb-height, 76px);\n  background: var(--ds-colors-thumb-bg, rgb(21 21 21 / 1));\n  flex-shrink: 0;\n  position: relative;\n}\n\n.badge05 {\n  background: var(--ds-colors-badge-bg, rgb(0 0 0 / 0.7019608));\n  padding: 0px 3px;\n  position: absolute;\n  left: 4px;\n  top: 2px;\n}\n\n.badgeText05 {\n  color: var(--ds-colors-text-primary, rgb(238 238 238 / 1));\n  white-space: pre;\n  font-size: 10px;\n  line-height: 1.2;\n  position: absolute;\n  left: 0px;\n  top: 0px;\n}\n\n.caption05 {\n  width: 100%;\n  display: flex;\n  flex-direction: row;\n  align-items: center;\n  padding: 2px 4px;\n  flex-shrink: 0;\n}\n\n.captionText05 {\n  color: var(--ds-colors-text-muted, rgb(170 170 170 / 1));\n  white-space: pre;\n  font-size: 10px;\n  line-height: 1.2;\n  flex-shrink: 0;\n}\n\n.gapAfter05 {\n  width: var(--ds-lengths-gap-width, 16px);\n  height: var(--ds-lengths-cell-height, 96px);\n  flex-shrink: 0;\n}\n\n.frame06 {\n  width: var(--ds-lengths-cell-width, 118px);\n  height: var(--ds-lengths-cell-height, 96px);\n  display: flex;\n  flex-direction: column;\n  align-items: flex-start;\n  background: var(--ds-colors-cell-bg, rgb(0 0 0 / 1));\n  flex-shrink: 0;\n}\n\n.thumb06 {\n  width: 100%;\n  height: var(--ds-lengths-thumb-height, 76px);\n  background: var(--ds-colors-thumb-bg, rgb(21 21 21 / 1));\n  flex-shrink: 0;\n  position: relative;\n}\n\n.noPreview06 {\n  color: var(--ds-colors-text-faint, rgb(102 102 102 / 1));\n  white-space: pre;\n  font-size: 10px;\n  line-height: 1.2;\n  position: absolute;\n  left: 31px;\n  top: 32px;\n}\n\n.badge06 {\n  background: var(--ds-colors-badge-bg, rgb(0 0 0 / 0.7019608));\n  padding: 0px 3px;\n  position: absolute;\n  left: 4px;\n  top: 2px;\n}\n\n.badgeText06 {\n  color: var(--ds-colors-text-primary, rgb(238 238 238 / 1));\n  white-space: pre;\n  font-size: 10px;\n  line-height: 1.2;\n  position: absolute;\n  left: 0px;\n  top: 0px;\n}\n\n.caption06 {\n  width: 100%;\n  display: flex;\n  flex-direction: row;\n  align-items: center;\n  padding: 2px 4px;\n  flex-shrink: 0;\n}\n\n.captionText06 {\n  color: var(--ds-colors-text-muted, rgb(170 170 170 / 1));\n  white-space: pre;\n  font-size: 10px;\n  line-height: 1.2;\n  flex-shrink: 0;\n}\n\n.gapAfter06 {\n  width: var(--ds-lengths-gap-width, 16px);\n  height: var(--ds-lengths-cell-height, 96px);\n  flex-shrink: 0;\n}\n\n.frame07 {\n  width: var(--ds-lengths-cell-width, 118px);\n  height: var(--ds-lengths-cell-height, 96px);\n  display: flex;\n  flex-direction: column;\n  align-items: flex-start;\n  background: var(--ds-colors-cell-bg, rgb(0 0 0 / 1));\n  flex-shrink: 0;\n}\n\n.thumb07 {\n  width: 100%;\n  height: var(--ds-lengths-thumb-height, 76px);\n  background: var(--ds-colors-thumb-bg, rgb(21 21 21 / 1));\n  flex-shrink: 0;\n  position: relative;\n}\n\n.badge07 {\n  background: var(--ds-colors-badge-bg, rgb(0 0 0 / 0.7019608));\n  padding: 0px 3px;\n  position: absolute;\n  left: 4px;\n  top: 2px;\n}\n\n.badgeText07 {\n  color: var(--ds-colors-text-primary, rgb(238 238 238 / 1));\n  white-space: pre;\n  font-size: 10px;\n  line-height: 1.2;\n  position: absolute;\n  left: 0px;\n  top: 0px;\n}\n\n.caption07 {\n  width: 100%;\n  display: flex;\n  flex-direction: row;\n  align-items: center;\n  padding: 2px 4px;\n  flex-shrink: 0;\n}\n\n.captionText07 {\n  color: var(--ds-colors-text-muted, rgb(170 170 170 / 1));\n  white-space: pre;\n  font-size: 10px;\n  line-height: 1.2;\n  flex-shrink: 0;\n}\n\n.gapAfter07 {\n  width: var(--ds-lengths-gap-width, 16px);\n  height: var(--ds-lengths-cell-height, 96px);\n  flex-shrink: 0;\n}\n\n.frame08 {\n  width: var(--ds-lengths-cell-width, 118px);\n  height: var(--ds-lengths-cell-height, 96px);\n  display: flex;\n  flex-direction: column;\n  align-items: flex-start;\n  background: var(--ds-colors-cell-bg, rgb(0 0 0 / 1));\n  flex-shrink: 0;\n}\n\n.thumb08 {\n  width: 100%;\n  height: var(--ds-lengths-thumb-height, 76px);\n  background: var(--ds-colors-thumb-bg, rgb(21 21 21 / 1));\n  flex-shrink: 0;\n  position: relative;\n}\n\n.badge08 {\n  background: var(--ds-colors-badge-bg, rgb(0 0 0 / 0.7019608));\n  padding: 0px 3px;\n  position: absolute;\n  left: 4px;\n  top: 2px;\n}\n\n.badgeText08 {\n  color: var(--ds-colors-text-primary, rgb(238 238 238 / 1));\n  white-space: pre;\n  font-size: 10px;\n  line-height: 1.2;\n  position: absolute;\n  left: 0px;\n  top: 0px;\n}\n\n.caption08 {\n  width: 100%;\n  display: flex;\n  flex-direction: row;\n  align-items: center;\n  padding: 2px 4px;\n  flex-shrink: 0;\n}\n\n.captionText08 {\n  color: var(--ds-colors-text-muted, rgb(170 170 170 / 1));\n  white-space: pre;\n  font-size: 10px;\n  line-height: 1.2;\n  flex-shrink: 0;\n}\n\n.gapAfter08 {\n  width: var(--ds-lengths-gap-width, 16px);\n  height: var(--ds-lengths-cell-height, 96px);\n  flex-shrink: 0;\n  position: relative;\n}\n\n.splitMarker08 {\n  width: var(--ds-lengths-marker-width, 5px);\n  height: var(--ds-lengths-cell-height, 96px);\n  background: var(--ds-colors-marker-cut, rgb(255 204 128 / 1));\n  border-radius: 2px;\n  position: absolute;\n  left: 6px;\n  top: 0px;\n}\n\n.frame09 {\n  width: var(--ds-lengths-cell-width, 118px);\n  height: var(--ds-lengths-cell-height, 96px);\n  display: flex;\n  flex-direction: column;\n  align-items: flex-start;\n  background: var(--ds-colors-cell-bg, rgb(0 0 0 / 1));\n  flex-shrink: 0;\n}\n\n.thumb09 {\n  width: 100%;\n  height: var(--ds-lengths-thumb-height, 76px);\n  background: var(--ds-colors-thumb-bg, rgb(21 21 21 / 1));\n  flex-shrink: 0;\n  position: relative;\n}\n\n.badge09 {\n  background: var(--ds-colors-badge-bg, rgb(0 0 0 / 0.7019608));\n  padding: 0px 3px;\n  position: absolute;\n  left: 4px;\n  top: 2px;\n}\n\n.badgeText09 {\n  color: var(--ds-colors-text-primary, rgb(238 238 238 / 1));\n  white-space: pre;\n  font-size: 10px;\n  line-height: 1.2;\n  position: absolute;\n  left: 0px;\n  top: 0px;\n}\n\n.caption09 {\n  width: 100%;\n  display: flex;\n  flex-direction: row;\n  align-items: center;\n  padding: 2px 4px;\n  flex-shrink: 0;\n}\n\n.captionText09 {\n  color: var(--ds-colors-text-muted, rgb(170 170 170 / 1));\n  white-space: pre;\n  font-size: 10px;\n  line-height: 1.2;\n  flex-shrink: 0;\n}\n\n.gapAfter09 {\n  width: var(--ds-lengths-gap-width, 16px);\n  height: var(--ds-lengths-cell-height, 96px);\n  flex-shrink: 0;\n}\n\n.frame10 {\n  width: var(--ds-lengths-cell-width, 118px);\n  height: var(--ds-lengths-cell-height, 96px);\n  display: flex;\n  flex-direction: column;\n  align-items: flex-start;\n  background: var(--ds-colors-cell-bg, rgb(0 0 0 / 1));\n  flex-shrink: 0;\n}\n\n.thumb10 {\n  width: 100%;\n  height: var(--ds-lengths-thumb-height, 76px);\n  background: var(--ds-colors-thumb-bg, rgb(21 21 21 / 1));\n  flex-shrink: 0;\n  position: relative;\n}\n\n.badge10 {\n  background: var(--ds-colors-badge-bg, rgb(0 0 0 / 0.7019608));\n  padding: 0px 3px;\n  position: absolute;\n  left: 4px;\n  top: 2px;\n}\n\n.badgeText10 {\n  color: var(--ds-colors-text-primary, rgb(238 238 238 / 1));\n  white-space: pre;\n  font-size: 10px;\n  line-height: 1.2;\n  position: absolute;\n  left: 0px;\n  top: 0px;\n}\n\n.caption10 {\n  width: 100%;\n  display: flex;\n  flex-direction: row;\n  align-items: center;\n  padding: 2px 4px;\n  flex-shrink: 0;\n}\n\n.captionText10 {\n  color: var(--ds-colors-text-muted, rgb(170 170 170 / 1));\n  white-space: pre;\n  font-size: 10px;\n  line-height: 1.2;\n  flex-shrink: 0;\n}\n\n.stripRule {\n  width: 100%;\n  height: 1px;\n  background: var(--ds-colors-divider-strip, rgb(37 37 37 / 1));\n  flex-shrink: 0;\n}\n\n.rangeList {\n  width: 100%;\n  display: flex;\n  flex-direction: column;\n  align-items: flex-start;\n  padding: 12px 16px;\n  flex-shrink: 0;\n}\n\n.rangeRow1 {\n  width: 100%;\n  display: flex;\n  flex-direction: row;\n  align-items: center;\n  gap: 10px;\n  padding: 6px 0px;\n  flex-shrink: 0;\n}\n\n.rank1 {\n  width: var(--ds-lengths-rank-width, 110px);\n  color: var(--ds-colors-text-dim, rgb(136 136 136 / 1));\n  white-space: pre-wrap;\n  font-size: 12px;\n  line-height: 1.2;\n  flex-shrink: 0;\n}\n\n.nameBox1 {\n  width: var(--ds-lengths-name-box-width, 200px);\n  display: flex;\n  flex-direction: row;\n  align-items: center;\n  background: var(--ds-colors-field-bg, rgb(34 34 34 / 1));\n  border: 1px solid var(--ds-colors-field-border, rgb(68 68 68 / 1));\n  border-radius: 6px;\n  padding: 6px 10px;\n  flex-shrink: 0;\n}\n\n.nameText1 {\n  color: var(--ds-colors-text-primary, rgb(238 238 238 / 1));\n  white-space: pre;\n  font-size: 13px;\n  line-height: 1.2;\n  flex-shrink: 0;\n}\n\n.metaText1 {\n  color: var(--ds-colors-text-muted, rgb(170 170 170 / 1));\n  white-space: pre;\n  font-size: 12px;\n  line-height: 1.2;\n  flex-shrink: 0;\n}\n\n.rowRule1 {\n  width: 100%;\n  height: 1px;\n  background: var(--ds-colors-divider-row, rgb(28 28 28 / 1));\n  flex-shrink: 0;\n}\n\n.rangeRow2 {\n  width: 100%;\n  display: flex;\n  flex-direction: row;\n  align-items: center;\n  gap: 10px;\n  padding: 6px 0px;\n  flex-shrink: 0;\n}\n\n.rank2 {\n  width: var(--ds-lengths-rank-width, 110px);\n  color: var(--ds-colors-text-dim, rgb(136 136 136 / 1));\n  white-space: pre-wrap;\n  font-size: 12px;\n  line-height: 1.2;\n  flex-shrink: 0;\n}\n\n.nameBox2 {\n  width: var(--ds-lengths-name-box-width, 200px);\n  display: flex;\n  flex-direction: row;\n  align-items: center;\n  background: var(--ds-colors-field-bg, rgb(34 34 34 / 1));\n  border: 1px solid var(--ds-colors-field-border, rgb(68 68 68 / 1));\n  border-radius: 6px;\n  padding: 6px 10px;\n  flex-shrink: 0;\n}\n\n.nameText2 {\n  color: var(--ds-colors-text-primary, rgb(238 238 238 / 1));\n  white-space: pre;\n  font-size: 13px;\n  line-height: 1.2;\n  flex-shrink: 0;\n}\n\n.metaText2 {\n  color: var(--ds-colors-text-muted, rgb(170 170 170 / 1));\n  white-space: pre;\n  font-size: 12px;\n  line-height: 1.2;\n  flex-shrink: 0;\n}\n\n.rowRule2 {\n  width: 100%;\n  height: 1px;\n  background: var(--ds-colors-divider-row, rgb(28 28 28 / 1));\n  flex-shrink: 0;\n}\n\n.rangeRow3 {\n  width: 100%;\n  display: flex;\n  flex-direction: row;\n  align-items: center;\n  gap: 10px;\n  padding: 6px 0px;\n  flex-shrink: 0;\n}\n\n.rank3 {\n  width: var(--ds-lengths-rank-width, 110px);\n  color: var(--ds-colors-text-dim, rgb(136 136 136 / 1));\n  white-space: pre-wrap;\n  font-size: 12px;\n  line-height: 1.2;\n  flex-shrink: 0;\n}\n\n.nameBox3 {\n  width: var(--ds-lengths-name-box-width, 200px);\n  display: flex;\n  flex-direction: row;\n  align-items: center;\n  background: var(--ds-colors-field-bg, rgb(34 34 34 / 1));\n  border: 1px solid var(--ds-colors-field-border, rgb(68 68 68 / 1));\n  border-radius: 6px;\n  padding: 6px 10px;\n  flex-shrink: 0;\n}\n\n.nameText3 {\n  color: var(--ds-colors-text-primary, rgb(238 238 238 / 1));\n  white-space: pre;\n  font-size: 13px;\n  line-height: 1.2;\n  flex-shrink: 0;\n}\n\n.metaText3 {\n  color: var(--ds-colors-text-muted, rgb(170 170 170 / 1));\n  white-space: pre;\n  font-size: 12px;\n  line-height: 1.2;\n  flex-shrink: 0;\n}\n\n.rowRule3 {\n  width: 100%;\n  height: 1px;\n  background: var(--ds-colors-divider-row, rgb(28 28 28 / 1));\n  flex-shrink: 0;\n}\n",
+  "file": "design/elyx/sessionize-strip.elyx",
+  "ref": "sessionizeStrip",
+  "rules": [
+    {
+      "className": "sessionizeStrip",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "1360px"
+        },
+        {
+          "property": "display",
+          "value": "flex"
+        },
+        {
+          "property": "flex-direction",
+          "value": "column"
+        },
+        {
+          "property": "align-items",
+          "value": "flex-start"
+        },
+        {
+          "property": "background",
+          "value": "var(--ds-colors-page-bg, rgb(17 17 17 / 1))"
+        }
+      ],
+      "name": "sessionizeStrip",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip"
+      }
+    },
+    {
+      "className": "stripWrap",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "100%"
+        },
+        {
+          "property": "display",
+          "value": "flex"
+        },
+        {
+          "property": "flex-direction",
+          "value": "column"
+        },
+        {
+          "property": "align-items",
+          "value": "flex-start"
+        },
+        {
+          "property": "background",
+          "value": "var(--ds-colors-strip-bg, rgb(8 8 8 / 1))"
+        },
+        {
+          "property": "padding",
+          "value": "12px 16px"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "stripWrap",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap"
+      }
+    },
+    {
+      "className": "stripRow",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "100%"
+        },
+        {
+          "property": "display",
+          "value": "flex"
+        },
+        {
+          "property": "flex-direction",
+          "value": "row"
+        },
+        {
+          "property": "align-items",
+          "value": "flex-start"
+        },
+        {
+          "property": "gap",
+          "value": "0px"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "stripRow",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow"
+      }
+    },
+    {
+      "className": "frame01",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "var(--ds-lengths-cell-width, 118px)"
+        },
+        {
+          "property": "height",
+          "value": "var(--ds-lengths-cell-height, 96px)"
+        },
+        {
+          "property": "display",
+          "value": "flex"
+        },
+        {
+          "property": "flex-direction",
+          "value": "column"
+        },
+        {
+          "property": "align-items",
+          "value": "flex-start"
+        },
+        {
+          "property": "background",
+          "value": "var(--ds-colors-cell-bg, rgb(0 0 0 / 1))"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "frame01",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame01"
+      }
+    },
+    {
+      "className": "thumb01",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "100%"
+        },
+        {
+          "property": "height",
+          "value": "var(--ds-lengths-thumb-height, 76px)"
+        },
+        {
+          "property": "background",
+          "value": "var(--ds-colors-thumb-bg, rgb(21 21 21 / 1))"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        },
+        {
+          "property": "position",
+          "value": "relative"
+        }
+      ],
+      "name": "thumb01",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame01.thumb01"
+      }
+    },
+    {
+      "className": "badge01",
+      "declarations": [
+        {
+          "property": "background",
+          "value": "var(--ds-colors-badge-bg, rgb(0 0 0 / 0.7019608))"
+        },
+        {
+          "property": "padding",
+          "value": "0px 3px"
+        },
+        {
+          "property": "position",
+          "value": "absolute"
+        },
+        {
+          "property": "left",
+          "value": "4px"
+        },
+        {
+          "property": "top",
+          "value": "2px"
+        }
+      ],
+      "name": "badge01",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame01.thumb01.badge01"
+      }
+    },
+    {
+      "className": "badgeText01",
+      "declarations": [
+        {
+          "property": "color",
+          "value": "var(--ds-colors-text-primary, rgb(238 238 238 / 1))"
+        },
+        {
+          "property": "white-space",
+          "value": "pre"
+        },
+        {
+          "property": "font-size",
+          "value": "10px"
+        },
+        {
+          "property": "line-height",
+          "value": "1.2"
+        },
+        {
+          "property": "position",
+          "value": "absolute"
+        },
+        {
+          "property": "left",
+          "value": "0px"
+        },
+        {
+          "property": "top",
+          "value": "0px"
+        }
+      ],
+      "name": "badgeText01",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame01.thumb01.badge01.badgeText01"
+      }
+    },
+    {
+      "className": "caption01",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "100%"
+        },
+        {
+          "property": "display",
+          "value": "flex"
+        },
+        {
+          "property": "flex-direction",
+          "value": "row"
+        },
+        {
+          "property": "align-items",
+          "value": "center"
+        },
+        {
+          "property": "padding",
+          "value": "2px 4px"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "caption01",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame01.caption01"
+      }
+    },
+    {
+      "className": "captionText01",
+      "declarations": [
+        {
+          "property": "color",
+          "value": "var(--ds-colors-text-muted, rgb(170 170 170 / 1))"
+        },
+        {
+          "property": "white-space",
+          "value": "pre"
+        },
+        {
+          "property": "font-size",
+          "value": "10px"
+        },
+        {
+          "property": "line-height",
+          "value": "1.2"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "captionText01",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame01.caption01.captionText01"
+      }
+    },
+    {
+      "className": "gapAfter01",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "var(--ds-lengths-gap-width, 16px)"
+        },
+        {
+          "property": "height",
+          "value": "var(--ds-lengths-cell-height, 96px)"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "gapAfter01",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.gapAfter01"
+      }
+    },
+    {
+      "className": "frame02",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "var(--ds-lengths-cell-width, 118px)"
+        },
+        {
+          "property": "height",
+          "value": "var(--ds-lengths-cell-height, 96px)"
+        },
+        {
+          "property": "display",
+          "value": "flex"
+        },
+        {
+          "property": "flex-direction",
+          "value": "column"
+        },
+        {
+          "property": "align-items",
+          "value": "flex-start"
+        },
+        {
+          "property": "background",
+          "value": "var(--ds-colors-cell-bg, rgb(0 0 0 / 1))"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "frame02",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame02"
+      }
+    },
+    {
+      "className": "thumb02",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "100%"
+        },
+        {
+          "property": "height",
+          "value": "var(--ds-lengths-thumb-height, 76px)"
+        },
+        {
+          "property": "background",
+          "value": "var(--ds-colors-thumb-bg, rgb(21 21 21 / 1))"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        },
+        {
+          "property": "position",
+          "value": "relative"
+        }
+      ],
+      "name": "thumb02",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame02.thumb02"
+      }
+    },
+    {
+      "className": "badge02",
+      "declarations": [
+        {
+          "property": "background",
+          "value": "var(--ds-colors-badge-bg, rgb(0 0 0 / 0.7019608))"
+        },
+        {
+          "property": "padding",
+          "value": "0px 3px"
+        },
+        {
+          "property": "position",
+          "value": "absolute"
+        },
+        {
+          "property": "left",
+          "value": "4px"
+        },
+        {
+          "property": "top",
+          "value": "2px"
+        }
+      ],
+      "name": "badge02",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame02.thumb02.badge02"
+      }
+    },
+    {
+      "className": "badgeText02",
+      "declarations": [
+        {
+          "property": "color",
+          "value": "var(--ds-colors-text-primary, rgb(238 238 238 / 1))"
+        },
+        {
+          "property": "white-space",
+          "value": "pre"
+        },
+        {
+          "property": "font-size",
+          "value": "10px"
+        },
+        {
+          "property": "line-height",
+          "value": "1.2"
+        },
+        {
+          "property": "position",
+          "value": "absolute"
+        },
+        {
+          "property": "left",
+          "value": "0px"
+        },
+        {
+          "property": "top",
+          "value": "0px"
+        }
+      ],
+      "name": "badgeText02",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame02.thumb02.badge02.badgeText02"
+      }
+    },
+    {
+      "className": "caption02",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "100%"
+        },
+        {
+          "property": "display",
+          "value": "flex"
+        },
+        {
+          "property": "flex-direction",
+          "value": "row"
+        },
+        {
+          "property": "align-items",
+          "value": "center"
+        },
+        {
+          "property": "padding",
+          "value": "2px 4px"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "caption02",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame02.caption02"
+      }
+    },
+    {
+      "className": "captionText02",
+      "declarations": [
+        {
+          "property": "color",
+          "value": "var(--ds-colors-text-muted, rgb(170 170 170 / 1))"
+        },
+        {
+          "property": "white-space",
+          "value": "pre"
+        },
+        {
+          "property": "font-size",
+          "value": "10px"
+        },
+        {
+          "property": "line-height",
+          "value": "1.2"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "captionText02",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame02.caption02.captionText02"
+      }
+    },
+    {
+      "className": "gapAfter02",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "var(--ds-lengths-gap-width, 16px)"
+        },
+        {
+          "property": "height",
+          "value": "var(--ds-lengths-cell-height, 96px)"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "gapAfter02",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.gapAfter02"
+      }
+    },
+    {
+      "className": "frame03",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "var(--ds-lengths-cell-width, 118px)"
+        },
+        {
+          "property": "height",
+          "value": "var(--ds-lengths-cell-height, 96px)"
+        },
+        {
+          "property": "display",
+          "value": "flex"
+        },
+        {
+          "property": "flex-direction",
+          "value": "column"
+        },
+        {
+          "property": "align-items",
+          "value": "flex-start"
+        },
+        {
+          "property": "background",
+          "value": "var(--ds-colors-cell-bg, rgb(0 0 0 / 1))"
+        },
+        {
+          "property": "border",
+          "value": "2px solid var(--ds-colors-accent-anchor, rgb(255 241 168 / 1))"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "frame03",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame03"
+      }
+    },
+    {
+      "className": "thumb03",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "100%"
+        },
+        {
+          "property": "height",
+          "value": "var(--ds-lengths-thumb-height, 76px)"
+        },
+        {
+          "property": "background",
+          "value": "var(--ds-colors-thumb-bg, rgb(21 21 21 / 1))"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        },
+        {
+          "property": "position",
+          "value": "relative"
+        }
+      ],
+      "name": "thumb03",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame03.thumb03"
+      }
+    },
+    {
+      "className": "badge03",
+      "declarations": [
+        {
+          "property": "background",
+          "value": "var(--ds-colors-badge-bg, rgb(0 0 0 / 0.7019608))"
+        },
+        {
+          "property": "padding",
+          "value": "0px 3px"
+        },
+        {
+          "property": "position",
+          "value": "absolute"
+        },
+        {
+          "property": "left",
+          "value": "4px"
+        },
+        {
+          "property": "top",
+          "value": "2px"
+        }
+      ],
+      "name": "badge03",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame03.thumb03.badge03"
+      }
+    },
+    {
+      "className": "badgeText03",
+      "declarations": [
+        {
+          "property": "color",
+          "value": "var(--ds-colors-text-primary, rgb(238 238 238 / 1))"
+        },
+        {
+          "property": "white-space",
+          "value": "pre"
+        },
+        {
+          "property": "font-size",
+          "value": "10px"
+        },
+        {
+          "property": "line-height",
+          "value": "1.2"
+        },
+        {
+          "property": "position",
+          "value": "absolute"
+        },
+        {
+          "property": "left",
+          "value": "0px"
+        },
+        {
+          "property": "top",
+          "value": "0px"
+        }
+      ],
+      "name": "badgeText03",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame03.thumb03.badge03.badgeText03"
+      }
+    },
+    {
+      "className": "caption03",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "100%"
+        },
+        {
+          "property": "display",
+          "value": "flex"
+        },
+        {
+          "property": "flex-direction",
+          "value": "row"
+        },
+        {
+          "property": "align-items",
+          "value": "center"
+        },
+        {
+          "property": "padding",
+          "value": "2px 4px"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "caption03",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame03.caption03"
+      }
+    },
+    {
+      "className": "captionText03",
+      "declarations": [
+        {
+          "property": "color",
+          "value": "var(--ds-colors-text-muted, rgb(170 170 170 / 1))"
+        },
+        {
+          "property": "white-space",
+          "value": "pre"
+        },
+        {
+          "property": "font-size",
+          "value": "10px"
+        },
+        {
+          "property": "line-height",
+          "value": "1.2"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "captionText03",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame03.caption03.captionText03"
+      }
+    },
+    {
+      "className": "gapAfter03",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "var(--ds-lengths-gap-width, 16px)"
+        },
+        {
+          "property": "height",
+          "value": "var(--ds-lengths-cell-height, 96px)"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "gapAfter03",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.gapAfter03"
+      }
+    },
+    {
+      "className": "frame04",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "var(--ds-lengths-cell-width, 118px)"
+        },
+        {
+          "property": "height",
+          "value": "var(--ds-lengths-cell-height, 96px)"
+        },
+        {
+          "property": "display",
+          "value": "flex"
+        },
+        {
+          "property": "flex-direction",
+          "value": "column"
+        },
+        {
+          "property": "align-items",
+          "value": "flex-start"
+        },
+        {
+          "property": "background",
+          "value": "var(--ds-colors-cell-bg, rgb(0 0 0 / 1))"
+        },
+        {
+          "property": "border",
+          "value": "2px solid var(--ds-colors-accent-selected, rgb(66 165 245 / 1))"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "frame04",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame04"
+      }
+    },
+    {
+      "className": "thumb04",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "100%"
+        },
+        {
+          "property": "height",
+          "value": "var(--ds-lengths-thumb-height, 76px)"
+        },
+        {
+          "property": "background",
+          "value": "var(--ds-colors-thumb-bg, rgb(21 21 21 / 1))"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        },
+        {
+          "property": "position",
+          "value": "relative"
+        }
+      ],
+      "name": "thumb04",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame04.thumb04"
+      }
+    },
+    {
+      "className": "badge04",
+      "declarations": [
+        {
+          "property": "background",
+          "value": "var(--ds-colors-badge-bg, rgb(0 0 0 / 0.7019608))"
+        },
+        {
+          "property": "padding",
+          "value": "0px 3px"
+        },
+        {
+          "property": "position",
+          "value": "absolute"
+        },
+        {
+          "property": "left",
+          "value": "4px"
+        },
+        {
+          "property": "top",
+          "value": "2px"
+        }
+      ],
+      "name": "badge04",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame04.thumb04.badge04"
+      }
+    },
+    {
+      "className": "badgeText04",
+      "declarations": [
+        {
+          "property": "color",
+          "value": "var(--ds-colors-text-primary, rgb(238 238 238 / 1))"
+        },
+        {
+          "property": "white-space",
+          "value": "pre"
+        },
+        {
+          "property": "font-size",
+          "value": "10px"
+        },
+        {
+          "property": "line-height",
+          "value": "1.2"
+        },
+        {
+          "property": "position",
+          "value": "absolute"
+        },
+        {
+          "property": "left",
+          "value": "0px"
+        },
+        {
+          "property": "top",
+          "value": "0px"
+        }
+      ],
+      "name": "badgeText04",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame04.thumb04.badge04.badgeText04"
+      }
+    },
+    {
+      "className": "caption04",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "100%"
+        },
+        {
+          "property": "display",
+          "value": "flex"
+        },
+        {
+          "property": "flex-direction",
+          "value": "row"
+        },
+        {
+          "property": "align-items",
+          "value": "center"
+        },
+        {
+          "property": "padding",
+          "value": "2px 4px"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "caption04",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame04.caption04"
+      }
+    },
+    {
+      "className": "captionText04",
+      "declarations": [
+        {
+          "property": "color",
+          "value": "var(--ds-colors-text-muted, rgb(170 170 170 / 1))"
+        },
+        {
+          "property": "white-space",
+          "value": "pre"
+        },
+        {
+          "property": "font-size",
+          "value": "10px"
+        },
+        {
+          "property": "line-height",
+          "value": "1.2"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "captionText04",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame04.caption04.captionText04"
+      }
+    },
+    {
+      "className": "gapAfter04",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "var(--ds-lengths-gap-width, 16px)"
+        },
+        {
+          "property": "height",
+          "value": "var(--ds-lengths-cell-height, 96px)"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        },
+        {
+          "property": "position",
+          "value": "relative"
+        }
+      ],
+      "name": "gapAfter04",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.gapAfter04"
+      }
+    },
+    {
+      "className": "splitMarker04",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "var(--ds-lengths-marker-width, 5px)"
+        },
+        {
+          "property": "height",
+          "value": "var(--ds-lengths-cell-height, 96px)"
+        },
+        {
+          "property": "background",
+          "value": "var(--ds-colors-marker-cut, rgb(255 204 128 / 1))"
+        },
+        {
+          "property": "border-radius",
+          "value": "2px"
+        },
+        {
+          "property": "position",
+          "value": "absolute"
+        },
+        {
+          "property": "left",
+          "value": "6px"
+        },
+        {
+          "property": "top",
+          "value": "0px"
+        }
+      ],
+      "name": "splitMarker04",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.gapAfter04.splitMarker04"
+      }
+    },
+    {
+      "className": "frame05",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "var(--ds-lengths-cell-width, 118px)"
+        },
+        {
+          "property": "height",
+          "value": "var(--ds-lengths-cell-height, 96px)"
+        },
+        {
+          "property": "display",
+          "value": "flex"
+        },
+        {
+          "property": "flex-direction",
+          "value": "column"
+        },
+        {
+          "property": "align-items",
+          "value": "flex-start"
+        },
+        {
+          "property": "background",
+          "value": "var(--ds-colors-cell-bg, rgb(0 0 0 / 1))"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "frame05",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame05"
+      }
+    },
+    {
+      "className": "thumb05",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "100%"
+        },
+        {
+          "property": "height",
+          "value": "var(--ds-lengths-thumb-height, 76px)"
+        },
+        {
+          "property": "background",
+          "value": "var(--ds-colors-thumb-bg, rgb(21 21 21 / 1))"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        },
+        {
+          "property": "position",
+          "value": "relative"
+        }
+      ],
+      "name": "thumb05",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame05.thumb05"
+      }
+    },
+    {
+      "className": "badge05",
+      "declarations": [
+        {
+          "property": "background",
+          "value": "var(--ds-colors-badge-bg, rgb(0 0 0 / 0.7019608))"
+        },
+        {
+          "property": "padding",
+          "value": "0px 3px"
+        },
+        {
+          "property": "position",
+          "value": "absolute"
+        },
+        {
+          "property": "left",
+          "value": "4px"
+        },
+        {
+          "property": "top",
+          "value": "2px"
+        }
+      ],
+      "name": "badge05",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame05.thumb05.badge05"
+      }
+    },
+    {
+      "className": "badgeText05",
+      "declarations": [
+        {
+          "property": "color",
+          "value": "var(--ds-colors-text-primary, rgb(238 238 238 / 1))"
+        },
+        {
+          "property": "white-space",
+          "value": "pre"
+        },
+        {
+          "property": "font-size",
+          "value": "10px"
+        },
+        {
+          "property": "line-height",
+          "value": "1.2"
+        },
+        {
+          "property": "position",
+          "value": "absolute"
+        },
+        {
+          "property": "left",
+          "value": "0px"
+        },
+        {
+          "property": "top",
+          "value": "0px"
+        }
+      ],
+      "name": "badgeText05",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame05.thumb05.badge05.badgeText05"
+      }
+    },
+    {
+      "className": "caption05",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "100%"
+        },
+        {
+          "property": "display",
+          "value": "flex"
+        },
+        {
+          "property": "flex-direction",
+          "value": "row"
+        },
+        {
+          "property": "align-items",
+          "value": "center"
+        },
+        {
+          "property": "padding",
+          "value": "2px 4px"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "caption05",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame05.caption05"
+      }
+    },
+    {
+      "className": "captionText05",
+      "declarations": [
+        {
+          "property": "color",
+          "value": "var(--ds-colors-text-muted, rgb(170 170 170 / 1))"
+        },
+        {
+          "property": "white-space",
+          "value": "pre"
+        },
+        {
+          "property": "font-size",
+          "value": "10px"
+        },
+        {
+          "property": "line-height",
+          "value": "1.2"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "captionText05",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame05.caption05.captionText05"
+      }
+    },
+    {
+      "className": "gapAfter05",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "var(--ds-lengths-gap-width, 16px)"
+        },
+        {
+          "property": "height",
+          "value": "var(--ds-lengths-cell-height, 96px)"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "gapAfter05",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.gapAfter05"
+      }
+    },
+    {
+      "className": "frame06",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "var(--ds-lengths-cell-width, 118px)"
+        },
+        {
+          "property": "height",
+          "value": "var(--ds-lengths-cell-height, 96px)"
+        },
+        {
+          "property": "display",
+          "value": "flex"
+        },
+        {
+          "property": "flex-direction",
+          "value": "column"
+        },
+        {
+          "property": "align-items",
+          "value": "flex-start"
+        },
+        {
+          "property": "background",
+          "value": "var(--ds-colors-cell-bg, rgb(0 0 0 / 1))"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "frame06",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame06"
+      }
+    },
+    {
+      "className": "thumb06",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "100%"
+        },
+        {
+          "property": "height",
+          "value": "var(--ds-lengths-thumb-height, 76px)"
+        },
+        {
+          "property": "background",
+          "value": "var(--ds-colors-thumb-bg, rgb(21 21 21 / 1))"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        },
+        {
+          "property": "position",
+          "value": "relative"
+        }
+      ],
+      "name": "thumb06",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame06.thumb06"
+      }
+    },
+    {
+      "className": "noPreview06",
+      "declarations": [
+        {
+          "property": "color",
+          "value": "var(--ds-colors-text-faint, rgb(102 102 102 / 1))"
+        },
+        {
+          "property": "white-space",
+          "value": "pre"
+        },
+        {
+          "property": "font-size",
+          "value": "10px"
+        },
+        {
+          "property": "line-height",
+          "value": "1.2"
+        },
+        {
+          "property": "position",
+          "value": "absolute"
+        },
+        {
+          "property": "left",
+          "value": "31px"
+        },
+        {
+          "property": "top",
+          "value": "32px"
+        }
+      ],
+      "name": "noPreview06",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame06.thumb06.noPreview06"
+      }
+    },
+    {
+      "className": "badge06",
+      "declarations": [
+        {
+          "property": "background",
+          "value": "var(--ds-colors-badge-bg, rgb(0 0 0 / 0.7019608))"
+        },
+        {
+          "property": "padding",
+          "value": "0px 3px"
+        },
+        {
+          "property": "position",
+          "value": "absolute"
+        },
+        {
+          "property": "left",
+          "value": "4px"
+        },
+        {
+          "property": "top",
+          "value": "2px"
+        }
+      ],
+      "name": "badge06",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame06.thumb06.badge06"
+      }
+    },
+    {
+      "className": "badgeText06",
+      "declarations": [
+        {
+          "property": "color",
+          "value": "var(--ds-colors-text-primary, rgb(238 238 238 / 1))"
+        },
+        {
+          "property": "white-space",
+          "value": "pre"
+        },
+        {
+          "property": "font-size",
+          "value": "10px"
+        },
+        {
+          "property": "line-height",
+          "value": "1.2"
+        },
+        {
+          "property": "position",
+          "value": "absolute"
+        },
+        {
+          "property": "left",
+          "value": "0px"
+        },
+        {
+          "property": "top",
+          "value": "0px"
+        }
+      ],
+      "name": "badgeText06",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame06.thumb06.badge06.badgeText06"
+      }
+    },
+    {
+      "className": "caption06",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "100%"
+        },
+        {
+          "property": "display",
+          "value": "flex"
+        },
+        {
+          "property": "flex-direction",
+          "value": "row"
+        },
+        {
+          "property": "align-items",
+          "value": "center"
+        },
+        {
+          "property": "padding",
+          "value": "2px 4px"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "caption06",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame06.caption06"
+      }
+    },
+    {
+      "className": "captionText06",
+      "declarations": [
+        {
+          "property": "color",
+          "value": "var(--ds-colors-text-muted, rgb(170 170 170 / 1))"
+        },
+        {
+          "property": "white-space",
+          "value": "pre"
+        },
+        {
+          "property": "font-size",
+          "value": "10px"
+        },
+        {
+          "property": "line-height",
+          "value": "1.2"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "captionText06",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame06.caption06.captionText06"
+      }
+    },
+    {
+      "className": "gapAfter06",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "var(--ds-lengths-gap-width, 16px)"
+        },
+        {
+          "property": "height",
+          "value": "var(--ds-lengths-cell-height, 96px)"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "gapAfter06",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.gapAfter06"
+      }
+    },
+    {
+      "className": "frame07",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "var(--ds-lengths-cell-width, 118px)"
+        },
+        {
+          "property": "height",
+          "value": "var(--ds-lengths-cell-height, 96px)"
+        },
+        {
+          "property": "display",
+          "value": "flex"
+        },
+        {
+          "property": "flex-direction",
+          "value": "column"
+        },
+        {
+          "property": "align-items",
+          "value": "flex-start"
+        },
+        {
+          "property": "background",
+          "value": "var(--ds-colors-cell-bg, rgb(0 0 0 / 1))"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "frame07",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame07"
+      }
+    },
+    {
+      "className": "thumb07",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "100%"
+        },
+        {
+          "property": "height",
+          "value": "var(--ds-lengths-thumb-height, 76px)"
+        },
+        {
+          "property": "background",
+          "value": "var(--ds-colors-thumb-bg, rgb(21 21 21 / 1))"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        },
+        {
+          "property": "position",
+          "value": "relative"
+        }
+      ],
+      "name": "thumb07",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame07.thumb07"
+      }
+    },
+    {
+      "className": "badge07",
+      "declarations": [
+        {
+          "property": "background",
+          "value": "var(--ds-colors-badge-bg, rgb(0 0 0 / 0.7019608))"
+        },
+        {
+          "property": "padding",
+          "value": "0px 3px"
+        },
+        {
+          "property": "position",
+          "value": "absolute"
+        },
+        {
+          "property": "left",
+          "value": "4px"
+        },
+        {
+          "property": "top",
+          "value": "2px"
+        }
+      ],
+      "name": "badge07",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame07.thumb07.badge07"
+      }
+    },
+    {
+      "className": "badgeText07",
+      "declarations": [
+        {
+          "property": "color",
+          "value": "var(--ds-colors-text-primary, rgb(238 238 238 / 1))"
+        },
+        {
+          "property": "white-space",
+          "value": "pre"
+        },
+        {
+          "property": "font-size",
+          "value": "10px"
+        },
+        {
+          "property": "line-height",
+          "value": "1.2"
+        },
+        {
+          "property": "position",
+          "value": "absolute"
+        },
+        {
+          "property": "left",
+          "value": "0px"
+        },
+        {
+          "property": "top",
+          "value": "0px"
+        }
+      ],
+      "name": "badgeText07",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame07.thumb07.badge07.badgeText07"
+      }
+    },
+    {
+      "className": "caption07",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "100%"
+        },
+        {
+          "property": "display",
+          "value": "flex"
+        },
+        {
+          "property": "flex-direction",
+          "value": "row"
+        },
+        {
+          "property": "align-items",
+          "value": "center"
+        },
+        {
+          "property": "padding",
+          "value": "2px 4px"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "caption07",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame07.caption07"
+      }
+    },
+    {
+      "className": "captionText07",
+      "declarations": [
+        {
+          "property": "color",
+          "value": "var(--ds-colors-text-muted, rgb(170 170 170 / 1))"
+        },
+        {
+          "property": "white-space",
+          "value": "pre"
+        },
+        {
+          "property": "font-size",
+          "value": "10px"
+        },
+        {
+          "property": "line-height",
+          "value": "1.2"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "captionText07",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame07.caption07.captionText07"
+      }
+    },
+    {
+      "className": "gapAfter07",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "var(--ds-lengths-gap-width, 16px)"
+        },
+        {
+          "property": "height",
+          "value": "var(--ds-lengths-cell-height, 96px)"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "gapAfter07",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.gapAfter07"
+      }
+    },
+    {
+      "className": "frame08",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "var(--ds-lengths-cell-width, 118px)"
+        },
+        {
+          "property": "height",
+          "value": "var(--ds-lengths-cell-height, 96px)"
+        },
+        {
+          "property": "display",
+          "value": "flex"
+        },
+        {
+          "property": "flex-direction",
+          "value": "column"
+        },
+        {
+          "property": "align-items",
+          "value": "flex-start"
+        },
+        {
+          "property": "background",
+          "value": "var(--ds-colors-cell-bg, rgb(0 0 0 / 1))"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "frame08",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame08"
+      }
+    },
+    {
+      "className": "thumb08",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "100%"
+        },
+        {
+          "property": "height",
+          "value": "var(--ds-lengths-thumb-height, 76px)"
+        },
+        {
+          "property": "background",
+          "value": "var(--ds-colors-thumb-bg, rgb(21 21 21 / 1))"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        },
+        {
+          "property": "position",
+          "value": "relative"
+        }
+      ],
+      "name": "thumb08",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame08.thumb08"
+      }
+    },
+    {
+      "className": "badge08",
+      "declarations": [
+        {
+          "property": "background",
+          "value": "var(--ds-colors-badge-bg, rgb(0 0 0 / 0.7019608))"
+        },
+        {
+          "property": "padding",
+          "value": "0px 3px"
+        },
+        {
+          "property": "position",
+          "value": "absolute"
+        },
+        {
+          "property": "left",
+          "value": "4px"
+        },
+        {
+          "property": "top",
+          "value": "2px"
+        }
+      ],
+      "name": "badge08",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame08.thumb08.badge08"
+      }
+    },
+    {
+      "className": "badgeText08",
+      "declarations": [
+        {
+          "property": "color",
+          "value": "var(--ds-colors-text-primary, rgb(238 238 238 / 1))"
+        },
+        {
+          "property": "white-space",
+          "value": "pre"
+        },
+        {
+          "property": "font-size",
+          "value": "10px"
+        },
+        {
+          "property": "line-height",
+          "value": "1.2"
+        },
+        {
+          "property": "position",
+          "value": "absolute"
+        },
+        {
+          "property": "left",
+          "value": "0px"
+        },
+        {
+          "property": "top",
+          "value": "0px"
+        }
+      ],
+      "name": "badgeText08",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame08.thumb08.badge08.badgeText08"
+      }
+    },
+    {
+      "className": "caption08",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "100%"
+        },
+        {
+          "property": "display",
+          "value": "flex"
+        },
+        {
+          "property": "flex-direction",
+          "value": "row"
+        },
+        {
+          "property": "align-items",
+          "value": "center"
+        },
+        {
+          "property": "padding",
+          "value": "2px 4px"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "caption08",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame08.caption08"
+      }
+    },
+    {
+      "className": "captionText08",
+      "declarations": [
+        {
+          "property": "color",
+          "value": "var(--ds-colors-text-muted, rgb(170 170 170 / 1))"
+        },
+        {
+          "property": "white-space",
+          "value": "pre"
+        },
+        {
+          "property": "font-size",
+          "value": "10px"
+        },
+        {
+          "property": "line-height",
+          "value": "1.2"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "captionText08",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame08.caption08.captionText08"
+      }
+    },
+    {
+      "className": "gapAfter08",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "var(--ds-lengths-gap-width, 16px)"
+        },
+        {
+          "property": "height",
+          "value": "var(--ds-lengths-cell-height, 96px)"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        },
+        {
+          "property": "position",
+          "value": "relative"
+        }
+      ],
+      "name": "gapAfter08",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.gapAfter08"
+      }
+    },
+    {
+      "className": "splitMarker08",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "var(--ds-lengths-marker-width, 5px)"
+        },
+        {
+          "property": "height",
+          "value": "var(--ds-lengths-cell-height, 96px)"
+        },
+        {
+          "property": "background",
+          "value": "var(--ds-colors-marker-cut, rgb(255 204 128 / 1))"
+        },
+        {
+          "property": "border-radius",
+          "value": "2px"
+        },
+        {
+          "property": "position",
+          "value": "absolute"
+        },
+        {
+          "property": "left",
+          "value": "6px"
+        },
+        {
+          "property": "top",
+          "value": "0px"
+        }
+      ],
+      "name": "splitMarker08",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.gapAfter08.splitMarker08"
+      }
+    },
+    {
+      "className": "frame09",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "var(--ds-lengths-cell-width, 118px)"
+        },
+        {
+          "property": "height",
+          "value": "var(--ds-lengths-cell-height, 96px)"
+        },
+        {
+          "property": "display",
+          "value": "flex"
+        },
+        {
+          "property": "flex-direction",
+          "value": "column"
+        },
+        {
+          "property": "align-items",
+          "value": "flex-start"
+        },
+        {
+          "property": "background",
+          "value": "var(--ds-colors-cell-bg, rgb(0 0 0 / 1))"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "frame09",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame09"
+      }
+    },
+    {
+      "className": "thumb09",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "100%"
+        },
+        {
+          "property": "height",
+          "value": "var(--ds-lengths-thumb-height, 76px)"
+        },
+        {
+          "property": "background",
+          "value": "var(--ds-colors-thumb-bg, rgb(21 21 21 / 1))"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        },
+        {
+          "property": "position",
+          "value": "relative"
+        }
+      ],
+      "name": "thumb09",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame09.thumb09"
+      }
+    },
+    {
+      "className": "badge09",
+      "declarations": [
+        {
+          "property": "background",
+          "value": "var(--ds-colors-badge-bg, rgb(0 0 0 / 0.7019608))"
+        },
+        {
+          "property": "padding",
+          "value": "0px 3px"
+        },
+        {
+          "property": "position",
+          "value": "absolute"
+        },
+        {
+          "property": "left",
+          "value": "4px"
+        },
+        {
+          "property": "top",
+          "value": "2px"
+        }
+      ],
+      "name": "badge09",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame09.thumb09.badge09"
+      }
+    },
+    {
+      "className": "badgeText09",
+      "declarations": [
+        {
+          "property": "color",
+          "value": "var(--ds-colors-text-primary, rgb(238 238 238 / 1))"
+        },
+        {
+          "property": "white-space",
+          "value": "pre"
+        },
+        {
+          "property": "font-size",
+          "value": "10px"
+        },
+        {
+          "property": "line-height",
+          "value": "1.2"
+        },
+        {
+          "property": "position",
+          "value": "absolute"
+        },
+        {
+          "property": "left",
+          "value": "0px"
+        },
+        {
+          "property": "top",
+          "value": "0px"
+        }
+      ],
+      "name": "badgeText09",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame09.thumb09.badge09.badgeText09"
+      }
+    },
+    {
+      "className": "caption09",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "100%"
+        },
+        {
+          "property": "display",
+          "value": "flex"
+        },
+        {
+          "property": "flex-direction",
+          "value": "row"
+        },
+        {
+          "property": "align-items",
+          "value": "center"
+        },
+        {
+          "property": "padding",
+          "value": "2px 4px"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "caption09",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame09.caption09"
+      }
+    },
+    {
+      "className": "captionText09",
+      "declarations": [
+        {
+          "property": "color",
+          "value": "var(--ds-colors-text-muted, rgb(170 170 170 / 1))"
+        },
+        {
+          "property": "white-space",
+          "value": "pre"
+        },
+        {
+          "property": "font-size",
+          "value": "10px"
+        },
+        {
+          "property": "line-height",
+          "value": "1.2"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "captionText09",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame09.caption09.captionText09"
+      }
+    },
+    {
+      "className": "gapAfter09",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "var(--ds-lengths-gap-width, 16px)"
+        },
+        {
+          "property": "height",
+          "value": "var(--ds-lengths-cell-height, 96px)"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "gapAfter09",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.gapAfter09"
+      }
+    },
+    {
+      "className": "frame10",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "var(--ds-lengths-cell-width, 118px)"
+        },
+        {
+          "property": "height",
+          "value": "var(--ds-lengths-cell-height, 96px)"
+        },
+        {
+          "property": "display",
+          "value": "flex"
+        },
+        {
+          "property": "flex-direction",
+          "value": "column"
+        },
+        {
+          "property": "align-items",
+          "value": "flex-start"
+        },
+        {
+          "property": "background",
+          "value": "var(--ds-colors-cell-bg, rgb(0 0 0 / 1))"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "frame10",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame10"
+      }
+    },
+    {
+      "className": "thumb10",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "100%"
+        },
+        {
+          "property": "height",
+          "value": "var(--ds-lengths-thumb-height, 76px)"
+        },
+        {
+          "property": "background",
+          "value": "var(--ds-colors-thumb-bg, rgb(21 21 21 / 1))"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        },
+        {
+          "property": "position",
+          "value": "relative"
+        }
+      ],
+      "name": "thumb10",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame10.thumb10"
+      }
+    },
+    {
+      "className": "badge10",
+      "declarations": [
+        {
+          "property": "background",
+          "value": "var(--ds-colors-badge-bg, rgb(0 0 0 / 0.7019608))"
+        },
+        {
+          "property": "padding",
+          "value": "0px 3px"
+        },
+        {
+          "property": "position",
+          "value": "absolute"
+        },
+        {
+          "property": "left",
+          "value": "4px"
+        },
+        {
+          "property": "top",
+          "value": "2px"
+        }
+      ],
+      "name": "badge10",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame10.thumb10.badge10"
+      }
+    },
+    {
+      "className": "badgeText10",
+      "declarations": [
+        {
+          "property": "color",
+          "value": "var(--ds-colors-text-primary, rgb(238 238 238 / 1))"
+        },
+        {
+          "property": "white-space",
+          "value": "pre"
+        },
+        {
+          "property": "font-size",
+          "value": "10px"
+        },
+        {
+          "property": "line-height",
+          "value": "1.2"
+        },
+        {
+          "property": "position",
+          "value": "absolute"
+        },
+        {
+          "property": "left",
+          "value": "0px"
+        },
+        {
+          "property": "top",
+          "value": "0px"
+        }
+      ],
+      "name": "badgeText10",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame10.thumb10.badge10.badgeText10"
+      }
+    },
+    {
+      "className": "caption10",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "100%"
+        },
+        {
+          "property": "display",
+          "value": "flex"
+        },
+        {
+          "property": "flex-direction",
+          "value": "row"
+        },
+        {
+          "property": "align-items",
+          "value": "center"
+        },
+        {
+          "property": "padding",
+          "value": "2px 4px"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "caption10",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame10.caption10"
+      }
+    },
+    {
+      "className": "captionText10",
+      "declarations": [
+        {
+          "property": "color",
+          "value": "var(--ds-colors-text-muted, rgb(170 170 170 / 1))"
+        },
+        {
+          "property": "white-space",
+          "value": "pre"
+        },
+        {
+          "property": "font-size",
+          "value": "10px"
+        },
+        {
+          "property": "line-height",
+          "value": "1.2"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "captionText10",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripWrap.stripRow.frame10.caption10.captionText10"
+      }
+    },
+    {
+      "className": "stripRule",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "100%"
+        },
+        {
+          "property": "height",
+          "value": "1px"
+        },
+        {
+          "property": "background",
+          "value": "var(--ds-colors-divider-strip, rgb(37 37 37 / 1))"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "stripRule",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.stripRule"
+      }
+    },
+    {
+      "className": "rangeList",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "100%"
+        },
+        {
+          "property": "display",
+          "value": "flex"
+        },
+        {
+          "property": "flex-direction",
+          "value": "column"
+        },
+        {
+          "property": "align-items",
+          "value": "flex-start"
+        },
+        {
+          "property": "padding",
+          "value": "12px 16px"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "rangeList",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.rangeList"
+      }
+    },
+    {
+      "className": "rangeRow1",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "100%"
+        },
+        {
+          "property": "display",
+          "value": "flex"
+        },
+        {
+          "property": "flex-direction",
+          "value": "row"
+        },
+        {
+          "property": "align-items",
+          "value": "center"
+        },
+        {
+          "property": "gap",
+          "value": "10px"
+        },
+        {
+          "property": "padding",
+          "value": "6px 0px"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "rangeRow1",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.rangeList.rangeRow1"
+      }
+    },
+    {
+      "className": "rank1",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "var(--ds-lengths-rank-width, 110px)"
+        },
+        {
+          "property": "color",
+          "value": "var(--ds-colors-text-dim, rgb(136 136 136 / 1))"
+        },
+        {
+          "property": "white-space",
+          "value": "pre-wrap"
+        },
+        {
+          "property": "font-size",
+          "value": "12px"
+        },
+        {
+          "property": "line-height",
+          "value": "1.2"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "rank1",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.rangeList.rangeRow1.rank1"
+      }
+    },
+    {
+      "className": "nameBox1",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "var(--ds-lengths-name-box-width, 200px)"
+        },
+        {
+          "property": "display",
+          "value": "flex"
+        },
+        {
+          "property": "flex-direction",
+          "value": "row"
+        },
+        {
+          "property": "align-items",
+          "value": "center"
+        },
+        {
+          "property": "background",
+          "value": "var(--ds-colors-field-bg, rgb(34 34 34 / 1))"
+        },
+        {
+          "property": "border",
+          "value": "1px solid var(--ds-colors-field-border, rgb(68 68 68 / 1))"
+        },
+        {
+          "property": "border-radius",
+          "value": "6px"
+        },
+        {
+          "property": "padding",
+          "value": "6px 10px"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "nameBox1",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.rangeList.rangeRow1.nameBox1"
+      }
+    },
+    {
+      "className": "nameText1",
+      "declarations": [
+        {
+          "property": "color",
+          "value": "var(--ds-colors-text-primary, rgb(238 238 238 / 1))"
+        },
+        {
+          "property": "white-space",
+          "value": "pre"
+        },
+        {
+          "property": "font-size",
+          "value": "13px"
+        },
+        {
+          "property": "line-height",
+          "value": "1.2"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "nameText1",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.rangeList.rangeRow1.nameBox1.nameText1"
+      }
+    },
+    {
+      "className": "metaText1",
+      "declarations": [
+        {
+          "property": "color",
+          "value": "var(--ds-colors-text-muted, rgb(170 170 170 / 1))"
+        },
+        {
+          "property": "white-space",
+          "value": "pre"
+        },
+        {
+          "property": "font-size",
+          "value": "12px"
+        },
+        {
+          "property": "line-height",
+          "value": "1.2"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "metaText1",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.rangeList.rangeRow1.metaText1"
+      }
+    },
+    {
+      "className": "rowRule1",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "100%"
+        },
+        {
+          "property": "height",
+          "value": "1px"
+        },
+        {
+          "property": "background",
+          "value": "var(--ds-colors-divider-row, rgb(28 28 28 / 1))"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "rowRule1",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.rangeList.rowRule1"
+      }
+    },
+    {
+      "className": "rangeRow2",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "100%"
+        },
+        {
+          "property": "display",
+          "value": "flex"
+        },
+        {
+          "property": "flex-direction",
+          "value": "row"
+        },
+        {
+          "property": "align-items",
+          "value": "center"
+        },
+        {
+          "property": "gap",
+          "value": "10px"
+        },
+        {
+          "property": "padding",
+          "value": "6px 0px"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "rangeRow2",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.rangeList.rangeRow2"
+      }
+    },
+    {
+      "className": "rank2",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "var(--ds-lengths-rank-width, 110px)"
+        },
+        {
+          "property": "color",
+          "value": "var(--ds-colors-text-dim, rgb(136 136 136 / 1))"
+        },
+        {
+          "property": "white-space",
+          "value": "pre-wrap"
+        },
+        {
+          "property": "font-size",
+          "value": "12px"
+        },
+        {
+          "property": "line-height",
+          "value": "1.2"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "rank2",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.rangeList.rangeRow2.rank2"
+      }
+    },
+    {
+      "className": "nameBox2",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "var(--ds-lengths-name-box-width, 200px)"
+        },
+        {
+          "property": "display",
+          "value": "flex"
+        },
+        {
+          "property": "flex-direction",
+          "value": "row"
+        },
+        {
+          "property": "align-items",
+          "value": "center"
+        },
+        {
+          "property": "background",
+          "value": "var(--ds-colors-field-bg, rgb(34 34 34 / 1))"
+        },
+        {
+          "property": "border",
+          "value": "1px solid var(--ds-colors-field-border, rgb(68 68 68 / 1))"
+        },
+        {
+          "property": "border-radius",
+          "value": "6px"
+        },
+        {
+          "property": "padding",
+          "value": "6px 10px"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "nameBox2",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.rangeList.rangeRow2.nameBox2"
+      }
+    },
+    {
+      "className": "nameText2",
+      "declarations": [
+        {
+          "property": "color",
+          "value": "var(--ds-colors-text-primary, rgb(238 238 238 / 1))"
+        },
+        {
+          "property": "white-space",
+          "value": "pre"
+        },
+        {
+          "property": "font-size",
+          "value": "13px"
+        },
+        {
+          "property": "line-height",
+          "value": "1.2"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "nameText2",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.rangeList.rangeRow2.nameBox2.nameText2"
+      }
+    },
+    {
+      "className": "metaText2",
+      "declarations": [
+        {
+          "property": "color",
+          "value": "var(--ds-colors-text-muted, rgb(170 170 170 / 1))"
+        },
+        {
+          "property": "white-space",
+          "value": "pre"
+        },
+        {
+          "property": "font-size",
+          "value": "12px"
+        },
+        {
+          "property": "line-height",
+          "value": "1.2"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "metaText2",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.rangeList.rangeRow2.metaText2"
+      }
+    },
+    {
+      "className": "rowRule2",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "100%"
+        },
+        {
+          "property": "height",
+          "value": "1px"
+        },
+        {
+          "property": "background",
+          "value": "var(--ds-colors-divider-row, rgb(28 28 28 / 1))"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "rowRule2",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.rangeList.rowRule2"
+      }
+    },
+    {
+      "className": "rangeRow3",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "100%"
+        },
+        {
+          "property": "display",
+          "value": "flex"
+        },
+        {
+          "property": "flex-direction",
+          "value": "row"
+        },
+        {
+          "property": "align-items",
+          "value": "center"
+        },
+        {
+          "property": "gap",
+          "value": "10px"
+        },
+        {
+          "property": "padding",
+          "value": "6px 0px"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "rangeRow3",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.rangeList.rangeRow3"
+      }
+    },
+    {
+      "className": "rank3",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "var(--ds-lengths-rank-width, 110px)"
+        },
+        {
+          "property": "color",
+          "value": "var(--ds-colors-text-dim, rgb(136 136 136 / 1))"
+        },
+        {
+          "property": "white-space",
+          "value": "pre-wrap"
+        },
+        {
+          "property": "font-size",
+          "value": "12px"
+        },
+        {
+          "property": "line-height",
+          "value": "1.2"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "rank3",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.rangeList.rangeRow3.rank3"
+      }
+    },
+    {
+      "className": "nameBox3",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "var(--ds-lengths-name-box-width, 200px)"
+        },
+        {
+          "property": "display",
+          "value": "flex"
+        },
+        {
+          "property": "flex-direction",
+          "value": "row"
+        },
+        {
+          "property": "align-items",
+          "value": "center"
+        },
+        {
+          "property": "background",
+          "value": "var(--ds-colors-field-bg, rgb(34 34 34 / 1))"
+        },
+        {
+          "property": "border",
+          "value": "1px solid var(--ds-colors-field-border, rgb(68 68 68 / 1))"
+        },
+        {
+          "property": "border-radius",
+          "value": "6px"
+        },
+        {
+          "property": "padding",
+          "value": "6px 10px"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "nameBox3",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.rangeList.rangeRow3.nameBox3"
+      }
+    },
+    {
+      "className": "nameText3",
+      "declarations": [
+        {
+          "property": "color",
+          "value": "var(--ds-colors-text-primary, rgb(238 238 238 / 1))"
+        },
+        {
+          "property": "white-space",
+          "value": "pre"
+        },
+        {
+          "property": "font-size",
+          "value": "13px"
+        },
+        {
+          "property": "line-height",
+          "value": "1.2"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "nameText3",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.rangeList.rangeRow3.nameBox3.nameText3"
+      }
+    },
+    {
+      "className": "metaText3",
+      "declarations": [
+        {
+          "property": "color",
+          "value": "var(--ds-colors-text-muted, rgb(170 170 170 / 1))"
+        },
+        {
+          "property": "white-space",
+          "value": "pre"
+        },
+        {
+          "property": "font-size",
+          "value": "12px"
+        },
+        {
+          "property": "line-height",
+          "value": "1.2"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "metaText3",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.rangeList.rangeRow3.metaText3"
+      }
+    },
+    {
+      "className": "rowRule3",
+      "declarations": [
+        {
+          "property": "width",
+          "value": "100%"
+        },
+        {
+          "property": "height",
+          "value": "1px"
+        },
+        {
+          "property": "background",
+          "value": "var(--ds-colors-divider-row, rgb(28 28 28 / 1))"
+        },
+        {
+          "property": "flex-shrink",
+          "value": "0"
+        }
+      ],
+      "name": "rowRule3",
+      "target": {
+        "filePath": "/home/runner/work/domestic-soul-sniper/domestic-soul-sniper/design/elyx/sessionize-strip.elyx",
+        "overridePath": "",
+        "sourceRef": "sessionizeStrip.rangeList.rowRule3"
+      }
+    }
+  ]
+}

@@ -24,9 +24,9 @@ Config is stored at `~/.config/domestic-soul-sniper/config.yaml` (creator, copyr
 
 ```text
 photo setup
-photo import <path> [--name SLUG] [--date YYYY-MM-DD] [--limit N]
+photo import <path> [--name SLUG] [--date YYYY-MM-DD] [--limit N] [--color-stock pro-neg-hi|astia|velvia|none]
 photo proof  <session>
-photo grade  <session> [--stock acros]
+photo grade  <session> [--stock acros] [--color-stock pro-neg-hi|astia|velvia|none]
 photo meta   <session> [--keyword K]... [--gps LAT,LON | --strip-gps]
 photo export <session>
 photo status <session> [--json]
@@ -36,6 +36,7 @@ photo catalog stats  [--db PATH] [--source SHARE] [--year YYYY] [--json]
 photo catalog scan   <local-parent-dir> [--source-id NAME] [--db PATH] [--json]
 photo catalog scan-remote <nas-root> [--source-id NAME] [--chunk PATH]... [--host HOST] [--db PATH] [--json]
 photo catalog report [--source SHARE] [--chunk PATH] [--db PATH] [--json]
+photo catalog report --out report.md [--source SHARE] [--history PATH] [--append-history --history-date YYYY-MM-DD] [--db PATH] [--json]
 photo catalog months      [--db PATH] [--source SHARE] [--sort bytes|count|files] [--json] [--csv]
 photo catalog files       [--db PATH] [--source SHARE] [--month YYYY-MM] [--capture-month YYYY-MM] [--sort size|date] [--limit N] [--json]
 photo catalog months-by-date [--db PATH] [--source SHARE] [--json]
@@ -43,12 +44,17 @@ photo catalog on-this-day [MM-DD] [--day MM-DD] [--db PATH] [--source SHARE] [--
 photo catalog strip       [--db PATH] [--source SHARE] [--month YYYY-MM] [--day YYYY-MM-DD] [--json]
 photo catalog correct     [--db PATH] --offset SECONDS (--month YYYY-MM | --path PREFIX... | --session DIR) [--source SHARE] [--json]
 photo catalog correct     [--db PATH] --frame PATH --corrected-dt ISO [--confidence 0..1] [--session DIR] [--json]
+photo catalog sharpness   [--db PATH] [--source SHARE] [--month YYYY-MM] [--month-day MM-DD] [--filename TEXT] [--format CLASS] [--state STATE] [--limit N] [--rescore] [--json]
 photo catalog snapshot    [--db PATH] [--push | --pull] [--out PATH] [--snapshot ID] [--root PATH] [--host HOST] [--remote-root PATH] [--json]
 photo catalog restore <snapshot> [--db PATH] [--snapshots-dir PATH] [--force] [--json]
 photo catalog shards push    [--db PATH] [--source SHARE] [--chunk PATH]... [--run ID] [--root PATH] [--host HOST] [--remote-root PATH] [--json]
 photo catalog shards pull    [--db PATH] [--root PATH] [--host HOST] [--remote-root PATH] [--cache PATH] [--rebuild] [--force] [--json]
 photo catalog shards rebuild [--db PATH] [--root PATH] [--host HOST] [--remote-root PATH] [--cache PATH] [--force] [--json]
 photo catalog shards status  [--root PATH] [--host HOST] [--remote-root PATH] [--verify] [--json]
+photo hygiene <session> [--json] [--cooling-off-days N | --clear-cooling-off-days]
+photo purge   <session> [--dry-run] [--confirm PURGE] [--expected-files N] [--json]
+photo watch-cards <mount> [--port N] [--state-dir DIR] [--no-open] [--json]
+photo watch-cards --watch [--root DIR]... [--port N] [--poll-seconds S] [--no-open] [--json]
 ```
 
 `<session>` is the session directory path (the folder that contains `session.yaml`).
@@ -57,7 +63,20 @@ photo catalog shards status  [--root PATH] [--host HOST] [--remote-root PATH] [-
 
 ### Web cull, grade, and export
 
-Run `photo web` and use the shoot list in the collapsible sidebar to choose a session. The top navigation separates **proofs**, **grading**, and **export**. Proofs contains culling plus location, keyword, and time metadata. Grading shows picked and undecided frames together; rejected frames stay out. Select frames with their `[ ]` toggles or Shift-click a range. With a selection, tune previews and full-quality grading apply only to those frames; with no selection, they apply to every non-rejected frame. Tune previews are fast RawTherapee renders. Export controls write print and web outputs for picked, non-rejected frames.
+Run `photo web` and use the shoot list in the collapsible sidebar to choose a session. The top navigation separates **proofs**, **grading**, and **export**. Proofs contains culling plus location, keyword, and time metadata. Grading shows picked and undecided frames together; rejected frames stay out. Select frames with their `[ ]` toggles or Shift-click a range. With a selection, tune previews and full-quality grading apply only to those frames; with no selection, they apply to every non-rejected frame. Tune previews are fast RawTherapee renders. Export controls write print and web outputs for picked, non-rejected frames. Dual-variant sessions get a **variant** switch (mono / color) next to the frame counts so the graded, print, and web views can show either version; the switch stays hidden on legacy single-stock sessions.
+
+### Dual-variant grade and export (mono + color)
+
+Every kept frame can ship as two pictures: the monochrome **Acros** look and one **color** look. The session field `color_stock` turns this on; new sessions take it from config `color_stock` (default `pro-neg-hi`), and `photo grade --color-stock velvia|astia|pro-neg-hi` changes it for a session. `--color-stock none` turns it off.
+
+- Modes: monochrome = base recipe + `--stock` (default `acros`) + the session `tune.pp3` overlay. Color = base recipe + `color_stock` only. **The tune overlay is mono-only**: `tune.yaml` was tuned against the Acros proofs, so letting it touch the color render would skew the color look. Same rule in previews.
+- Outputs: `graded/mono/<stem>.jpg`, `graded/color/<stem>.jpg` and `export/print/{mono,color}/<stem>_print.jpg`, `export/web/{mono,color}/<stem>_web.jpg`. The `_print` / `_web` suffixes stay, so stem matching in purge, meta, and export works unchanged.
+- Meta: identity, keywords, and GPS run on both variants; `strip_sensitive` and the identity re-stamp in export cover all four output sets. Rejecting a frame removes both variants everywhere.
+- Status: `photo status --json` adds `color_stock`, `variants`, `graded_mono`, `graded_color`, `export_print_mono`, `export_print_color`, `export_web_mono`, `export_web_color`. The legacy `graded` / `export_print` / `export_web` keys keep their meaning: the number of frames with an output.
+- Folder names live in one function (`Session.variant_rel_dir`), so the Plex layout decision (GSD-304) changes that function only.
+
+**Legacy sessions are untouched.** A session whose `session.yaml` has no `color_stock` keeps the flat `graded/`, `export/print/`, `export/web/` folders and the single-stock behavior. Nothing needs a re-grade.
+
 
 ### Typical shoot (CLI)
 
@@ -81,19 +100,22 @@ photo proof "$SESS"
 touch "$SESS/selects/DSCF5807"
 touch "$SESS/selects/DSCF5808"
 
-# 4. Grade (default stock: acros)
+# 4. Grade (default stock: acros; new sessions also grade the color variant)
 photo grade "$SESS"
-# photo grade "$SESS" --stock acros
+# photo grade "$SESS" --stock acros --color-stock pro-neg-hi
+# photo grade "$SESS" --color-stock velvia   # or astia | none
+# -> $SESS/graded/mono/ and $SESS/graded/color/
 
 # 5. Metadata
 photo meta "$SESS" --keyword street --keyword xe3
 # photo meta "$SESS" --gps 37.7749,-122.4194
 # photo meta "$SESS" --strip-gps
 
-# 6. Export print + web packs
+# 6. Export print + web packs (one per variant)
 photo export "$SESS"
-# print: $SESS/export/print/   (full-res)
-# web:   $SESS/export/web/     (long edge 2048)
+# mono print:  $SESS/export/print/mono/   web: $SESS/export/web/mono/
+# color print: $SESS/export/print/color/  web: $SESS/export/web/color/
+# (legacy sessions without color_stock stay flat: export/print/, export/web/)
 
 # 7. Status (human or JSON for agents)
 photo status "$SESS"
@@ -212,13 +234,133 @@ and EXIF is never rewritten. `photo web` serves the three-panel neighbor strip
 at `/strip` (with month buckets and an On This Day panel), backed by
 `/api/strip`, `/api/months` and `/api/on-this-day`.
 
+### Thumbnails, catalog cull marks and the library view (GSD-320)
+
+The date strip (`/strip`) and the On This Day mode of the cull page show real
+thumbnails, not text rows. Every frame in those views comes from one endpoint,
+`GET /api/thumb?source=<source>&path=<relative_path>[&edge=320|1024]`, which
+looks the row up in the catalog by `(source, relative_path)`. A path that is
+not a catalog row, or that tries `..`, is a `400` — no filesystem path is ever
+accepted.
+
+Thumbnail cache (never inside a photo tree, so the NAS stays read-only):
+
+- Location: `$DOMESTIC_SOUL_SNIPER_THUMB_CACHE`, else
+  `$XDG_CACHE_HOME/domestic-soul-sniper/thumbs`, else
+  `~/.cache/domestic-soul-sniper/thumbs` (same path on Mac and Linux).
+- Name: `sha256("<source>|<relative_path>|<size_bytes>").jpg` for 320 px,
+  with `-<edge>.jpg` for larger edges; a `.json` sidecar records the source
+  dimensions, method (`resized` or `embedded-preview`), tag, and whether the
+  original came over SSH.
+- Size: long edge ~320 px (or the requested `edge`, max 1024), JPEG quality
+  stepped down (80/70/60/45) until the file is under 200 KB.
+- On a miss: read the original if the scan root is on this machine; otherwise
+  pull it read-only over SSH from `nas_host` (`cat` via `BatchMode=yes` ssh,
+  the jeanine/larry read-only account — never jd's admin login) into the
+  cache's work dir, make the thumb, delete the temp copy. RAW files use the
+  camera's embedded preview (`PreviewImage`, then `JpgFromRaw`); JPG/PNG/TIFF
+  are resized directly with ImageMagick `magick` (macOS falls back to `sips`).
+- Missing or unusable preview: a grey SVG tile with the filename and reason is
+  served (status 200, `Cache-Control: no-store`); the reason is appended to
+  `<cache>/placeholder-log.jsonl`. Never a broken image, never a 500.
+- Eviction: placeholders are not cached, real thumbs are persistent and small
+  (~20-60 KB each). Delete the cache directory to reclaim space; it rebuilds
+  on demand. If it grows too large, delete the oldest files by mtime.
+
+Cull marks live on the catalog row (schema v4): `cull_state` (`keep`,
+`reject`, or NULL), `cull_marked_at` (ISO time of the last change), and
+`cull_mark_source` (`library`, `onthisday`, or a session name). `POST
+/api/cull-mark` with `{source, path, state}` writes one row — `state` is
+`keep`, `reject`, or `clear`. Clearing sets `cull_state` NULL but still
+stamps `cull_marked_at`, so an older mark from another machine cannot come
+back on merge. Rescans, hashing and date fixes never touch these columns.
+Marks ride through snapshots (`FILES_COLUMNS`), and on merge the row with the
+newer `cull_marked_at` wins, even when the newer row is a clear.
+
+The cull page (`/`) gains two modes next to proofs/grading/export:
+
+- **library** — browse the whole scanned catalog 60 rows at a time from
+  `GET /api/library?month=YYYY-MM&month_day=MM-DD&filename=&frame_class=&state=&page=&page_size=`.
+  The header line shows the total and the counts by state (`12,345 scanned ·
+  unmarked 12,000 · keep 200 · reject 145`); counts ignore the state selector.
+  A 12k-file month never renders at once: the next page loads as you reach the
+  bottom. Cards carry keep/reject/clear buttons that post `/api/cull-mark`.
+- **on this day** — MM-DD picker (default today), same card grid, same
+  keep/reject/clear marks, from `/api/on-this-day?month_day=MM-DD`. `/today`
+  now redirects to `/?mode=onthisday` (with `month_day` if given), so there is
+  one On This Day implementation and one style.
+
+Click any card to open a larger preview (1024 px thumb) with filename, capture
+time, source, size and folder. Non-goal: video thumbs are a placeholder tile.
+
+### Machine sharpness hints (GSD-88)
+
+A suggestion, never an auto-reject: a person still marks keep or reject.
+`photo catalog sharpness` scores proof images in bites (same filters as the
+library plus `--limit`, default 60; rows already scored are skipped unless
+`--rescore`). `sharpness.py` tries ImageMagick (`magick`/`convert`) first and
+falls back to `ffmpeg` on machines without it (this Mac). The score is the
+variance of a 3x3 Laplacian edge filter on a grayscale copy scaled to 512 px
+(ImageMagick fx `standard_deviation`, squared to 8-bit pixel units). Higher is
+sharper. The session `proof/neutral` JPEG is used when local; otherwise the
+same 1024 px preview the library shows is materialised through `thumbs.py`.
+
+Scores live on the catalog row (schema v5): `sharpness`, `sharpness_at`,
+`sharpness_backend`; rescans keep them and snapshots carry them (newest
+`sharpness_at` wins on merge). The library accepts `sort=date|softest|sharpest`
+(unscored rows last) and shows a **looks soft** badge when the score is under
+`sharpness_soft_threshold` in config (default 100.0 — a starting guess for JD
+to tune, not a verdict). A badge never changes a cull mark.
+
+### Library chrome, calendar/sessionize rail and command palette (GSD-329)
+
+The cull page (`/`) now carries the refined Elyx app chrome:
+
+- **Icon rail + library sidebar** — the left rail switches proofs, grading,
+  export, library and On This Day; On This Day is one mode tab, not a separate
+  top bar link (GSD-330). The sidebar has a catalog search box and a
+  collapsible decade → year → month tree with file counts from
+  `GET /api/months`; clicking a month filters the library
+  (`/api/library?month=YYYY-MM`). The full-year tree is built in the browser,
+  no extra scan. The tree opens on the active month's branch (the month filter,
+  else this calendar month, else the newest catalog month) with that month
+  highlighted, so it never loads fully collapsed (GSD-330).
+- **Open-shoot tabs** — the top bar lists open sessions (active shoot
+  highlighted) with a `+` button that opens card import.
+- **Calendar + On This Day rail** — the right rail shows a month calendar
+  with previous/next/TODAY arrows and a blue dot (5 px) on days that have
+  frames. Dots and
+  the summary line come from one call: `GET /api/day-counts` returns
+  `{"days": {"12-22": {"files": 8, "first": 2003, "last": 2025}}, ...}` used
+  as resolved dates (`/api/months` logic), no new scan. Clicking a date opens
+  On This Day for that MM-DD; the summary line reads
+  `On this day — Dec 22 across all years · 8 frames (2003–2025)`.
+- **Sessionize panel** — the rail has a copied/referenced mode switch, split
+  before/after selection and remove-marker buttons, editable range names with
+  per-range counts and time spans, and `confirm — create sessions`. It calls
+  the existing `/api/sessionize` and `/api/job` endpoints. Visible frames
+  spanning one source resolve to their common folder (roots come from
+  `/api/library`); if frames span multiple sources the panel asks you to pick
+  one folder and `/sessionize?path=…` handles that case.
+- **Command palette (`⌘K` / `Ctrl-K`)** — searchable overlay with Sessionize,
+  Recent and Danger Zone groups. Arrow keys navigate, Enter runs, Esc closes;
+  mouse hover/click works too. Actions call the same code as the buttons
+  (Sessionize visible frames, Sessionize folder, Hide in-session toggle,
+  recent shoot jump, Delete rejected with its usual confirmations). The
+  library toolbar has the **hide in-session** checkbox that the palette
+  toggles.
+- **Fonts** — Oswald remains the edge-print font; JetBrainsMono NF is served
+  from `/font/JetBrainsMonoNerdFont-Regular.ttf` for timecode/mono text so the
+  design renders match the web views. All screens share the refined color
+  tokens (`design/elyx/tokens/colors.elyx`).
+
 ### On This Day home view (GSD-302)
 
-`photo web` serves the On This Day landing view at `/today` (also linked from
-the cull UI header). It asks the catalog what was captured on one calendar
-day (MM-DD, default today) across every year, and reads only the catalog,
-the archive root and the local proxy cache — so it works from any machine
-with a checkout and SSH to the NAS.
+`photo web` still serves the On This Day view; since GSD-320 it is a mode of
+the cull page at `/?mode=onthisday` and `/today` redirects there. It asks the
+catalog what was captured on one calendar day (MM-DD, default today) across
+every year, and reads only the catalog, the archive root and the local proxy
+cache — so it works from any machine with a checkout and SSH to the NAS.
 
 ```bash
 photo catalog on-this-day            # today's month-day, human summary
@@ -268,7 +410,7 @@ per timestamp under the NAS control folder:
   shards/<source>/<folder>.jsonl.gz  # one shard per (source, folder path)
 ```
 
-`manifest.json` records `schema_version` (currently 3), `app_version`,
+`manifest.json` records `schema_version` (currently 4), `app_version`,
 `created_at`, `counts` (files, images, videos, stubs, bytes, ...),
 `per_extension` totals, month-aggregate digests, the `shards` list with row
 counts, and the sha256 of every blob. Snapshots are immutable: pushing never
@@ -282,7 +424,9 @@ explicit: scan fields come from the most recently updated scan row; user date
 fixes (`user-uniform` / `user-frame`) always win over scan-derived dates (the
 most recent user fix wins a collision); enrichment fields (`sha256`,
 `hashed_at`, `session_ref`, `last_scan_run_id`) keep the latest non-null
-value. Restoring rebuilds `files` strictly from the shards, then copies the
+value; cull marks (`cull_state`, `cull_marked_at`, `cull_mark_source`) come
+from the row with the newer `cull_marked_at`, even when that row is a clear.
+Restoring rebuilds `files` strictly from the shards, then copies the
 `scan_runs` / `scan_chunks` bookkeeping from the verified SQLite backup.
 
 ```bash
@@ -314,7 +458,7 @@ photo catalog restore ~/.local/share/domestic-soul-sniper/snapshots/<snapshot-id
 both month-aggregate digests against the manifest before replacing the target
 path. It refuses to overwrite an existing non-empty catalog unless `--force`
 is passed. It also refuses a snapshot whose `schema_version` differs from the
-running code — a version 2 snapshot on version 3 code fails loudly with a
+running code — an older snapshot on newer code fails loudly with a
 non-zero exit and no database written — instead of loading it quietly.
 
 The control folder `/volume1/Photo Archive/domestic-soul-sniper/` does not
@@ -486,7 +630,9 @@ photo catalog dupes hash --source "Unprocessed Photos" --month 2016-12 --json
 photo catalog dupes hash --root ./nas-share --json
 
 # 3. report: exact-duplicate groups (same sha256), copies per group,
-#    reclaimable bytes = size x (copies - 1), rolled up per folder-month.
+#    reclaimable bytes = size x (copies - 1), rolled up per folder-month
+#    keyed by (source, folder, month label) — a bare month label such as
+#    2014-03 can exist in several folders.
 photo catalog dupes report --source "Unprocessed Photos" --json
 # also write dupes-report.json / .md to the NAS control folder dupes/
 photo catalog dupes report --push
@@ -513,6 +659,66 @@ group (`role: keeper` / `copy`). Reclaimable bytes are attributed to the
 folder-month of each non-keeper copy. While candidates are still unhashed the
 report also carries `totals.potential_reclaim_*` as a ceiling; only
 `totals.reclaimable_*` is confirmed by sha256.
+
+### Scoreboard snapshot report (GSD-297)
+
+`photo catalog report --out report.md` writes one Markdown snapshot of the whole
+library, for the Linear document of the same name:
+
+- totals: files, GB, and a by-format table (top 20 formats by size, the rest summed);
+- an append-only snapshot-history table: date, inventoried %, hashed candidates,
+  duplicate GB, GB freed;
+- the top 20 folder-months by size and by image count, each with
+  duplicate-reclaimable GB;
+- a progress checklist: inventoried, hashed, sessionized, culled, exported,
+  purged.
+
+It reads only the local catalog file. No network, no Linear credentials and no
+clock reads in the render path, so the same catalog plus the same history file
+always gives the same bytes. Duplicate-reclaimable GB is matched to a row by
+`(source, folder, folder-month)`, not by the month label alone — 104 month
+labels exist in more than one folder. With `--source`, the totals, folder-month
+tables, duplicate figures, scan-chunk progress and the hashed / sessionized
+counts are all narrowed to that source.
+
+```bash
+# regenerate the committed snapshot from the pilot catalog
+photo catalog report --out report.md
+
+# scope one source only
+photo catalog report --source "Unprocessed Photos" --out report.md
+
+# record a history row and rewrite the report in one step
+photo catalog report --out report.md --append-history --history-date 2026-12-18
+```
+
+The history lives in `docs/scoreboard-history.jsonl`: one JSON object per line,
+oldest first. Rows are append-only — a date earlier than the last row is refused.
+`--history PATH` points at a different file.
+
+What the catalog cannot prove yet: culled, exported and purged have no catalog
+source, so the checklist says "not tracked in the catalog yet". Duplicate figures
+count confirmed sha256 matches only and read "GB so far" while the hashing pass
+is unfinished. Nothing in the report moves, renames, tags or deletes an original.
+
+#### Publishing to Linear (3 steps)
+
+The Linear document is **Library master list — NAS inventory and cleanup** in the
+domestic-soul-sniper project:
+https://linear.app/lewin/document/library-master-list-nas-inventory-and-cleanup-9d32e6ec6eba
+
+The CLI never talks to Linear. A human or agent publishes:
+
+1. Regenerate the snapshot: `photo catalog report --out report.md`.
+2. Paste the tables from `report.md` into the Linear document, replacing the
+   previous body and keeping the same heading order.
+3. Append the history row for this snapshot:
+   `photo catalog report --out report.md --append-history --history-date YYYY-MM-DD`
+   (use today's date). The row lands in `docs/scoreboard-history.jsonl` and
+   `report.md` is rewritten with it — paste the updated history table into the
+   document too.
+
+Commit `report.md` and `docs/scoreboard-history.jsonl` together.
 
 ### Import-time RAW backup to the NAS (GSD-311)
 
@@ -577,12 +783,80 @@ How it stays safe:
   `nas_archive_local_root` (local stand-in for tests/offline),
   `raw_backup_enabled` (default `true`).
 
+### Lifecycle purge: cooling-off and split local/NAS deletion (GSD-306)
+
+Two separate jobs, never mixed:
+
+1. **Evict local cache** (`photo evict`) removes the local `raw/` copies after a
+   verified NAS backup. Safe anytime, logged in `logs/eviction.log`, NAS master
+   untouched.
+2. **Purge rejected masters** (`photo purge`) deletes rejected frames (RAW,
+   proof, graded, print, web — both variants on a dual-variant session) after
+   the cooling-off period. Explicit, confirmed, dry run first, and every
+   deleted file lands in a manifest.
+
+```bash
+# per-shoot hygiene: undecided, purge-eligible, kept-RAW counts and bytes
+photo hygiene <session> --json
+photo status <session> --json          # same block under "hygiene"
+
+# per-shoot cooling-off override (config default: cooling_off_days, 30 days)
+photo hygiene <session> --cooling-off-days 14
+photo hygiene <session> --clear-cooling-off-days
+
+# review first: lists every file, sha256, bytes, and what still waits
+photo purge <session> --dry-run
+photo purge <session> --dry-run --json
+
+# real run: needs the confirmation word and the reviewed file count
+photo purge <session> --confirm PURGE --expected-files 5
+```
+
+Gates (all must hold before a reject is purge-eligible):
+
+- **Cooling-off elapsed.** The reject time is the reject marker's file mtime
+  (markers carry no timestamp). A missing or zero time blocks that frame. The
+  latest matching marker wins, so re-rejecting restarts the clock. Config:
+  `cooling_off_days` (default 30 — a human-confirmed number); override per
+  shoot with the session field `cooling_off_days`.
+- **Keepers exported.** Every kept frame (in `selects/`) needs its print and
+  web exports in every variant folder. Missing exports block the whole shoot.
+- **Never referenced sessions.** Backlog/referenced sessions point at the
+  originals in place and are refused outright.
+
+What a real run writes:
+
+- `logs/purge-manifest-<epoch>.json`: session, timestamp, confirmation word,
+  cooling-off setting, and one entry per deleted file (`path`, `relative`,
+  `kind`, `stem`, `bytes`, `sha256`), plus `bytes_freed`, `images`, `files`,
+  `errors`, and the `nas` block.
+- `logs/purge.log`: one summary line per run (`nas_deleted=0`).
+- `session.yaml`: checksums, counts, and stages refreshed; reject markers stay
+  as the decision record.
+
+The web UI's **delete rejected** button uses the same gates: the preview
+shows only purge-eligible files (the rest wait out the cooling-off), and a
+confirmed delete calls `purge_rejected_masters` and writes the same
+manifest. `photo hygiene` exits zero on a hand-edited `session.yaml` with
+junk `cooling_off_days` — junk is ignored and config is used.
+
+The NAS master is never deleted by `photo purge`. The manifest's
+`nas.targets` lists the NAS paths a deliberate deletion sync must remove, and
+`nas.performed` is always `false`. No real NAS delete runs until a human
+confirms the first run.
+
+Kept RAWs are placed outside the Plex photo folders (GSD-304):
+`<kept_raw_root>/YYYY/YYYY-MM-DD-slug/` — config `kept_raw_root`, default
+`/volume1/Photo Archive/domestic-soul-sniper/kept-raws` (the epic control
+folder). The hygiene block reports this as `kept_raw_placement`.
+
 ### Sessionizer: split a folder into named sessions (GSD-300)
 
 Open `photo web` and click **sessionize** (or go to `/sessionize`). Enter a
 parent folder that holds RAFs (a card copy or a backlog folder). The page
 lists every RAF in capture order with a thumbnail, and proposes split markers
-wherever two photos are more than 4 hours apart.
+wherever two photos are more than 90 minutes apart (it was 4 hours until
+GSD-299; changed on purpose so the page and the backend share one rule).
 
 - Click a photo, then Shift-click another to select a range.
 - Click a gap to add a split marker. Click the orange marker to remove it, or
@@ -605,12 +879,129 @@ and `photo proof` / `photo grade` read the originals in place (read-only).
 `photo purge` refuses to delete files for a referenced session.
 
 HTTP endpoints behind the page: `GET /api/sessionize?path=…` (frames, capture
-order, proposed markers), `GET /api/sessionize/thumb?path=…&rel=…` (cached
-embedded preview), `POST /api/sessionize` with
+order, proposed markers, ranked gaps), `GET /api/sessionize/thumb?path=…&rel=…`
+(cached embedded preview), `POST /api/sessionize` with
 `{path, mode, ranges:[{start, end, name}]}` (0-based, inclusive frame numbers;
 starts a job polled at `/api/job?path=sessionize:<path>`).
 
 Full field notes: `docs/gsd-300-sessionizer.md`.
+
+### Ordered frames and gap proposals (GSD-299)
+
+The shared backend for both SD-card import and the NAS backlog. Read-only on
+the folder: it orders RAF, CR2, NEF and JPG frames by capture time, extracts
+one embedded preview per frame into a cache folder (with its pixel size), and
+ranks the time gaps between neighbouring frames.
+
+```text
+photo sessionize-frames /path/to/folder --gap-minutes 90 --json
+```
+
+- Each frame: `source_path`, `relative_path`, `dt`, `dt_source`
+  (`exif` / `filename` / `copy`), `size_bytes`, `format`, `frame_class`
+  (`raw` / `jpg`), `camera`, and `preview` (`path`, `width`, `height`,
+  `method`) or `null` with a warning when the file has no preview.
+- Gaps: every neighbouring pair, largest first. The gaps above the threshold
+  (default **90 minutes**, set by `sessionize_gap_minutes` in config or
+  `--gap-minutes`) come back as `proposals` with a `split_index`. Nothing is
+  split without a human confirming; `auto_split` is always `false`.
+- `GET /api/sessionize/frames?path=…&gap_minutes=90` returns the same JSON.
+- Previews go to `~/.local/share/domestic-soul-sniper/sessionize-previews/`
+  (override with `--work-dir`); a work dir inside the source folder is refused.
+
+Full field notes: `docs/gsd-299-sessionizer-backend.md`.
+
+### Card auto-launch watcher (GSD-310)
+
+Insert a card and the sessionizer opens already filled with that card's
+ordered frames and gap proposals. The human confirms the ranges and names on
+the page; nothing is copied or imported until then. The watcher only READS
+the card.
+
+```text
+photo watch-cards /Volumes/CARD          # handle one mount event
+photo watch-cards --watch                # poll /Volumes for new cards
+photo watch-cards --watch --root /run/media/$USER
+photo watch-cards /Volumes/CARD --no-open --json
+```
+
+- Checks for still-image files (RAF/CR2/NEF/JPG). A phone, empty drive, or
+  other non-card volume is a quiet no-op. Folders present when `--watch`
+  starts are baselined; a newly mounted volume that is briefly empty is
+  retried for a few polls.
+- Dedupe key is volume UUID + mount path, stored in
+  `~/.local/share/domestic-soul-sniper/cards/watched.json` (never on the
+  card). Repeat mount events while the card stays mounted do nothing; after
+  it unmounts and is inserted again, it launches again.
+- Starts `photo web --port 8000` if nothing is answering on that port, then
+  opens `http://127.0.0.1:<port>/sessionize?path=<mount>`. If no browser can
+  open, it prints one line with the exact command and URL. `--no-open` is for
+  headless use.
+- `GET /api/sessionize` (GSD-300) provides the page's precomputed proposals;
+  the watcher and web server never write to the card.
+
+macOS install / uninstall (user LaunchAgent polling `/Volumes`):
+
+```bash
+./deploy/watch-cards/macos/install.sh      # PHOTO_PORT=8000 by default
+./deploy/watch-cards/macos/uninstall.sh
+```
+
+The plist template and scripts live in `deploy/watch-cards/macos/`. Logs go
+to `~/.local/share/domestic-soul-sniper/cards/watch.log` and `watch.err.log`.
+
+Linux install / uninstall (udev rule + root script that calls the same
+`photo watch-cards` command as the desktop user):
+
+```bash
+sudo ./deploy/watch-cards/linux/install.sh /path/to/photo
+sudo ./deploy/watch-cards/linux/uninstall.sh
+```
+
+The Linux files live in `deploy/watch-cards/linux/`. If udev is not wanted,
+`photo watch-cards --watch --root /run/media/$USER` does the same polling
+loop as macOS.
+
+Try it on a Mac with a disk image (never touches a real card):
+
+```bash
+hdiutil create -size 16m -fs HFS+ -volname TRYCARD /tmp/trycard.dmg
+hdiutil attach -nobrowse -mountpoint /Volumes/TRYCARD /tmp/trycard.dmg
+mkdir -p /Volumes/TRYCARD/DCIM/100FUJI
+# put two test RAFs there with times over 90 minutes apart
+photo watch-cards /Volumes/TRYCARD --no-open --json
+hdiutil detach /Volumes/TRYCARD
+```
+
+Full notes and proof: `docs/gsd-310-card-auto-launch.md`.
+
+### Plex layout spike (GSD-304)
+
+A throwaway experiment for choosing where finished JPEGs and kept RAWs live.
+Everything it creates is under the NAS test root
+`/volume1/Media/Scratch/gsd-304-plex-test/` (Plex-readable; the old
+`/volume1/Photo Archive/domestic-soul-sniper/plex-test/` path is also
+allowed) and is deleted again:
+
+```bash
+# build the two test trees (A = JPEGs only, B = JPEGs + RAWs alongside)
+photo plex-spike setup --manifest docs/gsd-304-plex-setup.json
+# create the two test Plex photo libraries, scan, save evidence
+photo plex-spike observe --out docs/gsd-304-plex-evidence.json
+# delete both libraries and the test tree, list every removed item
+photo plex-spike cleanup --report docs/gsd-304-plex-cleanup.json
+```
+
+`PLEX_TOKEN` comes from the environment (never a URL or file); host defaults
+to `nas_host` (`lewinarchives`) and Plex to
+`http://lewinarchives.local:32400` (override with `--plex-url` / `PLEX_URL`).
+The script cleans the path, refuses any `--root` outside the two allowed test
+roots or containing `..`, reads the sample RAFs read-only, and extracts
+preview JPEGs with `exiftool`. On Synology it adds read-only Plex ACLs inside
+the test tree only.
+
+Current status, layout evidence, and the recommendation:
+`docs/gsd-304-plex-layout.md`.
 
 ### Import notes
 
@@ -718,20 +1109,25 @@ photo status <session> --json          # all stages true
 ```text
 ~/Pictures/archive/YYYY/YYYY-MM-DD-slug/
   session.yaml         # includes source_mode (copied|referenced) and, for
-                       # referenced sessions, source_paths (stem -> original)
+                       # referenced sessions, source_paths (stem -> original);
+                       # color_stock (dual-variant) when set
   raw/                 # renamed RAF masters (empty for referenced sessions)
   proof/neutral/       # fast cull JPEGs
   selects/             # optional keepers (stems); empty = all
-  graded/              # full-res ACROS JPEGs
-  export/print/        # full-res delivery JPEGs
-  export/web/          # long-edge 2048 JPEGs
+  graded/mono/         # full-res ACROS JPEGs (legacy: graded/)
+  graded/color/        # full-res color JPEGs (dual-variant sessions only)
+  export/print/{mono,color}/   # full-res delivery JPEGs (legacy: export/print/)
+  export/web/{mono,color}/     # long-edge 2048 JPEGs (legacy: export/web/)
   logs/
 ```
 
 ## Recipes
 
 - `recipes/rawtherapee/base-neutral-xe3.pp3` — neutral X-E3 base
-- `recipes/rawtherapee/acros.pp3` — B&W ACROS-like stock
+- `recipes/rawtherapee/acros.pp3` (+ `acros-ye`, `acros-r`, `acros-g`) — B&W ACROS-like stocks
+- `recipes/rawtherapee/velvia.pp3` — color stock, punchy saturated look
+- `recipes/rawtherapee/pro-neg-hi.pp3` — color stock, muted portrait look
+- `recipes/rawtherapee/astia.pp3` — color stock, soft look
 - `recipes/exports/default.yaml` — print + web 2048
 
 ## Tests

@@ -105,8 +105,8 @@ def test_push_then_restore_reproduces_counts_and_month_aggregates(tmp_path: Path
     created = create_snapshot(db, snapshot, snapshot_id="20261218T185500Z")
     manifest = load_manifest(snapshot)
 
-    assert created["schema_version"] == SCHEMA_VERSION == 3
-    assert manifest["schema_version"] == 3
+    assert created["schema_version"] == SCHEMA_VERSION >= 4
+    assert manifest["schema_version"] == SCHEMA_VERSION
     assert manifest["merge_protocol"] == "shard-merge-v1"
     assert manifest["counts"] == before_counts
     assert manifest["schema_version"] == SCHEMA_VERSION
@@ -172,7 +172,7 @@ def test_restore_refuses_version_2_snapshot_loudly(tmp_path: Path) -> None:
         restore_snapshot(v2_snap, target)
     message = str(excinfo.value)
     assert "version 2" in message
-    assert "version 3" in message
+    assert f"version {SCHEMA_VERSION}" in message
     assert "refusing" in message.lower()
     assert not target.exists()
 
@@ -333,7 +333,9 @@ def test_remote_push_and_pull_use_ssh_rsync(
         assert raw.startswith(remote_root), raw
         return nas / raw[len(remote_root):].lstrip("/")
 
-    def fake_ssh(h: str, cmd: str, *, check: bool = True) -> subprocess.CompletedProcess[str]:
+    def fake_ssh(
+        h: str, cmd: str, *, check: bool = True, timeout=None
+    ) -> subprocess.CompletedProcess[str]:
         calls.append(("ssh", h, cmd))
         parts = shlex.split(cmd)
         if parts[0] == "test":
@@ -467,15 +469,84 @@ def test_rsync_escapes_remote_path_for_stock_macos_rsync(
         captured["cmd"] = cmd
         return subprocess.CompletedProcess(cmd, 0, "", "")
 
+    monkeypatch.setattr(snapshot, "_local_rsync_version", lambda: (2, 6))
     monkeypatch.setattr(snapshot.subprocess, "run", fake_run)
     snapshot._rsync("/tmp/snap/", "nas:/volume1/Photo Archive/catalog/20261218T193000Z/")
     cmd = captured["cmd"]
     assert "--protect-args" not in cmd
+    assert "-s" not in cmd
     assert cmd[-2] == "/tmp/snap/"
     assert cmd[-1] == "nas:/volume1/Photo\\ Archive/catalog/20261218T193000Z/"
 
     captured.clear()
     snapshot._rsync("nas:/volume1/Photo Archive/catalog/x/", "/tmp/out/")
     cmd = captured["cmd"]
+    assert "-s" not in cmd
     assert cmd[-2] == "nas:/volume1/Photo\\ Archive/catalog/x/"
     assert cmd[-1] == "/tmp/out/"
+
+
+def test_local_rsync_version_is_read_from_rsync_version_output(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The gate reads the version line: 2.6.9 on macOS, 3.5.2 on Linux."""
+
+    def version_run(stdout: str):
+        def fake_run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+            return subprocess.CompletedProcess(cmd, 0, stdout, "")
+
+        return fake_run
+
+    monkeypatch.setattr(
+        snapshot.subprocess,
+        "run",
+        version_run("rsync  version 3.5.2  protocol version 31\nCopyright (C) 1996-2024\n"),
+    )
+    snapshot._reset_rsync_version_cache()
+    try:
+        assert snapshot._local_rsync_version() == (3, 5)
+        assert snapshot._rsync_supports_protect_args() is True
+
+        monkeypatch.setattr(
+            snapshot.subprocess,
+            "run",
+            version_run("rsync  version 2.6.9  protocol version 29\n"),
+        )
+        snapshot._reset_rsync_version_cache()
+        assert snapshot._local_rsync_version() == (2, 6)
+        assert snapshot._rsync_supports_protect_args() is False
+    finally:
+        snapshot._reset_rsync_version_cache()
+
+
+def test_rsync_uses_protect_args_for_modern_rsync(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """rsync 3.x (Linux) gets -s and the unescaped remote path, push and pull."""
+    captured: dict[str, list[str]] = {}
+
+    def fake_run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        captured["cmd"] = cmd
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(snapshot.subprocess, "run", fake_run)
+    monkeypatch.setattr(snapshot, "_local_rsync_version", lambda: (3, 5))
+
+    snapshot._rsync("/tmp/snap/", "nas:/volume1/Photo Archive/catalog/20261218T193000Z/")
+    cmd = captured["cmd"]
+    assert "-s" in cmd
+    assert "--protect-args" not in cmd
+    assert cmd[-2] == "/tmp/snap/"
+    assert cmd[-1] == "nas:/volume1/Photo Archive/catalog/20261218T193000Z/"
+
+    captured.clear()
+    snapshot._rsync("nas:/volume1/Photo Archive/catalog/x/", "/tmp/out/")
+    cmd = captured["cmd"]
+    assert "-s" in cmd
+    assert cmd[-2] == "nas:/volume1/Photo Archive/catalog/x/"
+    assert cmd[-1] == "/tmp/out/"
+
+    # Local-only runs need no -s.
+    captured.clear()
+    snapshot._rsync("/tmp/snap/", "/tmp/out/")
+    assert "-s" not in captured["cmd"]

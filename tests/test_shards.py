@@ -137,7 +137,7 @@ def test_shard_export_import_round_trip_and_two_machines_converge(tmp_path: Path
     for line in lines:
         assert line["format"] == SHARD_FORMAT
         assert line["format_version"] == 1
-        assert line["schema_version"] == SCHEMA_VERSION == 3
+        assert line["schema_version"] == SCHEMA_VERSION
         assert line["merge_protocol"] == "shard-merge-v1"
         assert line["app_version"]
         assert line["rows"] == 2
@@ -523,7 +523,7 @@ def test_schema_mismatch_is_refused_loudly(tmp_path: Path) -> None:
     )
     push_chunks_local(db, control)
 
-    # Every shard line claims schema version 3 while this code is schema 3.
+    # Forge a shard line claiming an older schema version than this code.
     assert shard_status_local(control)["schema_version"] == SCHEMA_VERSION
 
     manifest = manifest_path_local(control)
@@ -535,7 +535,7 @@ def test_schema_mismatch_is_refused_loudly(tmp_path: Path) -> None:
     with pytest.raises(ShardSchemaError) as excinfo:
         pull_shards_local(control, tmp_path / "fresh.db")
     message = str(excinfo.value)
-    assert "version 2" in message and "version 3" in message
+    assert "version 2" in message and f"version {SCHEMA_VERSION}" in message
     assert "Refusing" in message
     assert not (tmp_path / "fresh.db").exists()
 

@@ -31,6 +31,7 @@ from domestic_soul_sniper.dupes import (
     push_report,
     twin_stem,
 )
+from domestic_soul_sniper.sync import HASH_SSH_TIMEOUT
 
 SOURCE = "Family Photos"
 NAS_ROOT = "/volume1/Family Photos/Unprocessed Photos"
@@ -284,6 +285,80 @@ def test_hash_limit_then_resume(tmp_path: Path) -> None:
     assert rest["pending"] == 0
 
 
+def _seed_order_fixture(tmp_path: Path) -> tuple[Path, Path]:
+    """Early folder holds a small-saving pair; later folder a bigger 3-copy group."""
+    db = _make_db(tmp_path)
+    root = tmp_path / "nas-share"
+    files = {
+        "2019/2019-01/small-a.jpg": b"S" * 11,
+        "2019/2019-01/small-b.jpg": b"T" * 11,
+        "2021/2021-05/big-a.jpg": b"X" * 10,
+        "2021/2021-05/big-b.jpg": b"X" * 10,
+        "2021/2021-05/big-c.jpg": b"X" * 10,
+    }
+    conn = sqlite3.connect(db)
+    try:
+        for rel, data in files.items():
+            _write(root, rel, data)
+            _insert(conn, rel, size_bytes=len(data))
+        conn.commit()
+    finally:
+        conn.close()
+    return db, root
+
+
+def test_hash_potential_order_takes_biggest_group_first_and_keeps_it_whole(
+    tmp_path: Path,
+) -> None:
+    db, root = _seed_order_fixture(tmp_path)
+
+    # Potential: 11 x (2-1) = 11 for the early pair; 10 x (3-1) = 20 for the
+    # later trio.  The trio wins even though its files are smaller.
+    result = hash_candidates(db, local_root=str(root), python="python3", limit=1)
+
+    assert result["order"] == "potential"
+    # The limit applies between whole size-groups, never mid-group.
+    assert result["hashed"] == 3
+    assert result["stopped_at_limit"] is True
+    assert result["pending"] == 2
+    rows = {
+        row["relative_path"]: row["sha256"]
+        for row in _rows(db, "SELECT relative_path, sha256 FROM files")
+    }
+    assert rows["2021/2021-05/big-a.jpg"]
+    assert rows["2021/2021-05/big-b.jpg"]
+    assert rows["2021/2021-05/big-c.jpg"]
+    assert rows["2019/2019-01/small-a.jpg"] is None
+    assert rows["2019/2019-01/small-b.jpg"] is None
+
+
+def test_hash_path_order_keeps_the_old_walk_and_stops_at_limit(
+    tmp_path: Path,
+) -> None:
+    db, root = _seed_order_fixture(tmp_path)
+
+    result = hash_candidates(
+        db, local_root=str(root), python="python3", limit=1, order="path"
+    )
+
+    assert result["order"] == "path"
+    assert result["hashed"] == 1
+    rows = {
+        row["relative_path"]: row["sha256"]
+        for row in _rows(db, "SELECT relative_path, sha256 FROM files")
+    }
+    assert rows["2019/2019-01/small-a.jpg"]
+    assert rows["2019/2019-01/small-b.jpg"] is None
+    assert rows["2021/2021-05/big-a.jpg"] is None
+
+
+def test_hash_rejects_unknown_order(tmp_path: Path) -> None:
+    db, root = _seed_order_fixture(tmp_path)
+
+    with pytest.raises(DupesError, match="order"):
+        hash_candidates(db, local_root=str(root), python="python3", order="random")
+
+
 def test_hash_skips_size_mismatch_and_missing_without_hashing(tmp_path: Path) -> None:
     db, root = _seed_synthetic(tmp_path)
     # The catalog still says 100 bytes for twin.jpg, but the file on disk grew;
@@ -323,7 +398,7 @@ def test_hash_batches_round_trips(
     seen: list[list[str]] = []
     real_hash_target = sync.hash_target
 
-    def counting_hash(target, remote_dir, rels, *, python="python3"):
+    def counting_hash(target, remote_dir, rels, *, python="python3", timeout=None):
         seen.append(list(rels))
         return real_hash_target(target, remote_dir, rels, python=python)
 
@@ -611,8 +686,10 @@ def _ssh_stand_in(
             return nas_root / raw[len(NAS_ROOT) :].lstrip("/")
         return Path(raw)
 
-    def fake_ssh(host_: str, command: str, *, check: bool = True, input_text=None):
-        calls.append(["ssh", host_, command])
+    def fake_ssh(
+        host_: str, command: str, *, check: bool = True, input_text=None, timeout=None
+    ):
+        calls.append(["ssh", host_, command, str(timeout)])
         parts = shlex.split(command)
         if parts[:2] == ["mkdir", "-p"]:
             return subprocess.CompletedProcess(command, 0, "", "")
@@ -677,15 +754,77 @@ def test_hash_over_ssh_uses_shipped_nas_sync_script_and_quoted_root(
     python_calls = [c[2] for c in calls if c[2].startswith("python3 -")]
     assert python_calls
     hash_calls = [c for c in python_calls if "--hash" in c]
-    # One folder at a time: one listing and one hash round trip per folder.
-    assert len(python_calls) == 4
-    assert len(hash_calls) == 2
+    listing_calls = [c for c in python_calls if "--hash" not in c]
+    # Biggest potential group first (120 x 1 before 100 x 1); each folder is
+    # listed once per run and hashed once for each group it holds a file in.
+    assert len(listing_calls) == 2
+    assert len(hash_calls) == 4
     # The share root with a space stays one quoted argument (plus the folder).
     assert shlex.split(hash_calls[0])[2] == f"{NAS_ROOT}/2016/2016-12"
+    # Hash requests get the longer SSH limit; listing keeps the plain limit.
+    hash_timeouts = {c[3] for c in calls if c[0] == "ssh" and "--hash" in c[2]}
+    assert hash_timeouts == {str(HASH_SSH_TIMEOUT)}
+    assert HASH_SSH_TIMEOUT == 1800
 
     report = duplicate_report(db)
     assert report["totals"]["exact_groups"] == 1
     assert report["totals"]["reclaimable_bytes"] == 100
+
+
+def test_hash_timeout_is_passed_through_and_must_be_positive(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    db, root = _seed_synthetic(tmp_path)
+    seen: list[float | None] = []
+    real_hash_target = sync.hash_target
+
+    def capture(target, remote_dir, rels, *, python="python3", timeout=None):
+        seen.append(timeout)
+        return real_hash_target(target, remote_dir, rels, python=python)
+
+    monkeypatch.setattr(dupes, "hash_target", capture)
+
+    hash_candidates(db, local_root=str(root), python="python3", hash_timeout=4200)
+
+    assert seen and set(seen) == {4200}
+    with pytest.raises(DupesError, match="hash timeout"):
+        hash_candidates(db, local_root=str(root), python="python3", hash_timeout=0)
+
+
+def test_cli_dupes_hash_accepts_hash_timeout(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    db, _ = _seed_synthetic(tmp_path)
+    seen: dict[str, object] = {}
+
+    def fake_hash_candidates(path, **kwargs):
+        seen.update(kwargs)
+        return {}
+
+    monkeypatch.setattr(cli, "hash_candidates", fake_hash_candidates)
+
+    assert (
+        cli.main(
+            [
+                "catalog",
+                "dupes",
+                "hash",
+                "--db",
+                str(db),
+                "--json",
+                "--hash-timeout",
+                "2400",
+            ]
+        )
+        == 0
+    )
+    assert seen["hash_timeout"] == 2400
+    capsys.readouterr()
+
+    assert cli.main(["catalog", "dupes", "hash", "--db", str(db), "--json"]) == 0
+    assert seen["hash_timeout"] == HASH_SSH_TIMEOUT
 
 
 def test_report_push_over_ssh_writes_control_folder(

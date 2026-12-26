@@ -1,0 +1,331 @@
+import "tokens/colors.elyx" as tok
+import "components/controls.elyx" as ctl
+
+// Cull UI export mode: print/web packs in mono Acros and color variants, sensitive-data stripping on.
+exportView = frame {
+  doc: "Cull UI export mode: print/web packs in mono Acros and color variants, sensitive-data stripping on.",
+  meta: {code: "src/domestic_soul_sniper/web.py#PAGE"},
+  width: 1723px,
+  layout: {stack: {align-items: .stretch}},
+  fill: tok.colors.page-bg,
+  children: [ribbonRail, vDiv1, sidebar, vDiv2, mainCol, vDiv3, rightSidebar],
+
+  sidebar = frame {
+    width: 250px,
+    layout: {stack: {direction: .column, item-gap: 4px}},
+    fill: tok.colors.sidebar-bg,
+    padding: [6px, 12px, 12px],
+    children: [sideSearch, sideRule, treeGroup],
+
+    sideSearch = frame : ctl.textField {
+      width: 100%,
+      height: 29px,
+
+      fieldText {
+        contents: "search catalog"
+      }
+    }
+  }
+
+  mainCol = frame {
+    width: 1110px,
+    layout: {stack: {direction: .column}},
+    children: [topbar, content],
+
+    topbar = frame {
+      width: 100%,
+      layout: {
+        stack: {
+          justify-content: .space-between,
+          align-items: .center,
+          item-gap: 12px
+        }
+      },
+      fill: tok.colors.header-bg,
+      padding: [4px, 16px],
+      children: [btnToggleLeft, tabBar, btnToggleRight]
+    }
+
+    content = frame {
+      width: 100%,
+      layout: {stack: {direction: .column, item-gap: 12px}},
+      padding: [12px, 16px],
+      children: strip1
+    }
+  }
+
+  ribbonRail = frame : ctl.ribbonRail {
+    railExport {
+      fill[0].color: tok.colors.field-bg,
+
+      railExportIcon {
+        fill[0].color: tok.colors.active-text
+      }
+    }
+  }
+
+  vDiv1 = frame {
+    width: 1px,
+    fill: tok.colors.border-strong
+  }
+
+  vDiv2 = frame {
+    width: 1px,
+    fill: tok.colors.border-strong
+  }
+
+  vDiv3 = frame {
+    width: 1px,
+    fill: tok.colors.border-strong
+  }
+
+  rightSidebar = frame {
+    width: 300px,
+    layout: {stack: {direction: .column, item-gap: 8px}},
+    fill: tok.colors.sidebar-bg,
+    padding: 12px,
+    children: [paneIcons, calCard, otdCaption, divider0, expPane],
+
+    calCard = frame : ctl.calendarCard {}
+
+    otdCaption = text {
+      width: 100%,
+      fill: tok.colors.text-dim,
+      contents: "On this day — Dec 22 across all years · 8 frames (2003–2025)",
+      font-size: 11
+    }
+
+    divider0 = shape {
+      width: 100%,
+      height: 1px,
+      fill: tok.colors.border-strong,
+      type: .rect
+    }
+  }
+
+  sideRule = shape {
+    width: 100%,
+    height: 1px,
+    fill: tok.colors.border-strong,
+    type: .rect
+  }
+
+  treeGroup = frame : ctl.decadeTree {
+    width: 100%
+  }
+
+  btnToggleLeft = frame : ctl.panelToggleLeft {}
+
+  btnToggleRight = frame : ctl.panelToggleRight {}
+
+  tabBar = frame : ctl.shootTabBar {
+    width: 986px
+  }
+
+  strip1 = frame {
+    width: 1076px,
+    layout: {stack: {direction: .column, item-gap: 8px}},
+    fill: tok.colors.strip-bg,
+    corner-radius: 4px,
+    padding: [10px, 12px],
+    children: [topEdge1, framesRow1, bottomEdge1],
+
+    topEdge1 = frame : ctl.filmTopEdge {
+      width: 1052px,
+
+      edgePrint {
+        contents: "2026-12-09 · ACROS · SAFETY FILM · 2026-12-09 · ACROS · SAFETY FILM"
+      }
+
+      edgeRoll {
+        contents: "R01"
+      }
+    }
+
+    framesRow1 = frame {
+      width: 100%,
+      layout: {stack: {item-gap: 12px}},
+      children: [card21, card22, card23, card24],
+
+      card21 = frame {
+        width: 254px,
+        layout: {stack: {direction: .column}},
+        fill: tok.colors.card-bg,
+        border: tok.colors.border,
+        corner-radius: 3px,
+        overflow: .clip,
+        children: thumb21,
+
+        thumb21 = frame {
+          width: 100%,
+          height: 150px,
+          fill: tok.colors.thumb-bg,
+          children: state21,
+
+          state21 = frame : ctl.badge {
+            left: 8px,
+            top: 8px,
+            fill[0].color: tok.colors.state-finished-bg,
+
+            badgeText {
+              fill[0].color: tok.colors.state-finished-text,
+              contents: "finished"
+            }
+          }
+        }
+      }
+
+      card22 = frame {
+        width: 254px,
+        layout: {stack: {direction: .column}},
+        fill: tok.colors.card-bg,
+        border: tok.colors.border,
+        corner-radius: 3px,
+        overflow: .clip,
+        children: thumb22,
+
+        thumb22 = frame {
+          width: 100%,
+          height: 150px,
+          fill: tok.colors.thumb-bg,
+          children: state22,
+
+          state22 = frame : ctl.badge {
+            left: 8px,
+            top: 8px,
+            fill[0].color: tok.colors.state-finished-bg,
+
+            badgeText {
+              fill[0].color: tok.colors.state-finished-text,
+              contents: "finished"
+            }
+          }
+        }
+      }
+
+      card23 = frame {
+        width: 254px,
+        layout: {stack: {direction: .column}},
+        fill: tok.colors.card-bg,
+        border: tok.colors.border,
+        corner-radius: 3px,
+        overflow: .clip,
+        children: thumb23,
+
+        thumb23 = frame {
+          width: 100%,
+          height: 150px,
+          fill: tok.colors.thumb-bg,
+          children: state23,
+
+          state23 = frame : ctl.badge {
+            left: 8px,
+            top: 8px,
+            fill[0].color: tok.colors.state-finished-bg,
+
+            badgeText {
+              fill[0].color: tok.colors.state-finished-text,
+              contents: "finished"
+            }
+          }
+        }
+      }
+
+      card24 = frame {
+        width: 254px,
+        layout: {stack: {direction: .column}},
+        fill: tok.colors.card-bg,
+        border: tok.colors.border,
+        corner-radius: 3px,
+        overflow: .clip,
+        children: thumb24,
+
+        thumb24 = frame {
+          width: 100%,
+          height: 150px,
+          fill: tok.colors.thumb-bg,
+          children: state24,
+
+          state24 = frame : ctl.badge {
+            left: 8px,
+            top: 8px,
+            fill[0].color: tok.colors.state-finished-bg,
+
+            badgeText {
+              fill[0].color: tok.colors.state-finished-text,
+              contents: "finished"
+            }
+          }
+        }
+      }
+    }
+
+    bottomEdge1 = frame {
+      width: 100%,
+      layout: {stack: {item-gap: 12px}},
+      children: [cell21, cell22, cell23, cell24],
+
+      cell21 = frame : ctl.filmBottomCell {
+        width: 254px,
+
+        edgeNo {
+          contents: "001"
+        }
+
+        edgeTime {
+          contents: "17:20:00-05:00"
+        }
+      }
+
+      cell22 = frame : ctl.filmBottomCell {
+        width: 254px,
+
+        edgeNo {
+          contents: "002"
+        }
+
+        edgeTime {
+          contents: "17:20:00-05:00"
+        }
+      }
+
+      cell23 = frame : ctl.filmBottomCell {
+        width: 254px,
+
+        edgeNo {
+          contents: "003"
+        }
+
+        edgeTime {
+          contents: "18:09:00-05:00"
+        }
+      }
+
+      cell24 = frame : ctl.filmBottomCell {
+        width: 254px,
+
+        edgeNo {
+          contents: "004"
+        }
+
+        edgeTime {
+          contents: "18:09:00-05:00"
+        }
+      }
+    }
+  }
+
+  expPane = frame : ctl.exportPanel {
+    width: 100%
+  }
+
+  paneIcons = frame : ctl.paneIconBar {
+    paneExport {
+      fill[0].color: tok.colors.field-bg,
+
+      paneExportIcon {
+        fill[0].color: tok.colors.active-text
+      }
+    }
+  }
+}

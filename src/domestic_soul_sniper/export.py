@@ -21,9 +21,9 @@ def _magick(cfg: UserConfig) -> str | None:
     )
 
 
-def _sips(cfg: UserConfig) -> str | None:
-    """macOS sips — the web-resize fallback when ImageMagick is absent (GSD-87)."""
-    return cfg.tools.get("sips") or shutil.which("sips")
+def _ffmpeg(cfg: UserConfig) -> str | None:
+    """ffmpeg — the web-resize fallback when ImageMagick is absent (GSD-87)."""
+    return cfg.tools.get("ffmpeg") or shutil.which("ffmpeg")
 
 
 def _load_export_spec(name: str = "default") -> dict:
@@ -31,21 +31,23 @@ def _load_export_spec(name: str = "default") -> dict:
     return data
 
 
-def _resize_long_edge_sips(
-    sips: str, src: Path, dest: Path, long_edge: int, quality: int
+def _resize_long_edge_ffmpeg(
+    ffmpeg: str, src: Path, dest: Path, long_edge: int, quality: int
 ) -> None:
-    """Resize one JPEG to fit ``long_edge`` with sips; never upscales."""
-    from .proof import _max_dimension
-
+    """Resize one JPEG to fit ``long_edge`` with ffmpeg; never upscales."""
     dest.parent.mkdir(parents=True, exist_ok=True)
-    cmd = [sips, "-s", "format", "jpeg", "-s", "formatOptions", str(quality)]
-    if _max_dimension(sips, src) > long_edge:
-        cmd.extend(["-Z", str(long_edge)])
-    cmd.extend([str(src), "--out", str(dest)])
+    # ffmpeg qscale runs 2 (best) .. 31 (worst); map 0-100 quality onto it.
+    qscale = str(max(2, min(31, round(31 - quality * 31 / 100))))
+    cmd = [
+        ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
+        "-i", str(src),
+        "-vf", f"scale='min({int(long_edge)},iw)':-2",
+        "-q:v", qscale, str(dest),
+    ]
     proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
     if proc.returncode != 0 or not dest.is_file() or dest.stat().st_size == 0:
         raise RuntimeError(
-            f"sips resize failed for {src.name}: {(proc.stderr or proc.stdout).strip()[:300]}"
+            f"ffmpeg resize failed for {src.name}: {(proc.stderr or proc.stdout).strip()[:300]}"
         )
 
 
@@ -108,7 +110,7 @@ def run_export(
         strip = bool(spec.get("strip_sensitive", True))
 
     magick = _magick(cfg)
-    sips = None if magick else _sips(cfg)
+    ffmpeg_exe = None if magick else _ffmpeg(cfg)
     web_fullres_fallback = False
     variants = list(dict.fromkeys(variant for variant, _ in graded))
     print_dirs = {v: session.export_print_variant_dir(v) for v in variants}
@@ -135,10 +137,10 @@ def run_export(
 
         if magick:
             _resize_long_edge(magick, src, web_dest, web_edge, web_q)
-        elif sips:
-            _resize_long_edge_sips(sips, src, web_dest, web_edge, web_q)
+        elif ffmpeg_exe:
+            _resize_long_edge_ffmpeg(ffmpeg_exe, src, web_dest, web_edge, web_q)
         else:
-            # no magick and no sips: full-res copy is NOT a 2048 web file — flag loudly.
+            # no magick and no ffmpeg: full-res copy is NOT a 2048 web file — flag loudly.
             shutil.copy2(src, web_dest)
             web_fullres_fallback = True
         web_outs.append(web_dest)

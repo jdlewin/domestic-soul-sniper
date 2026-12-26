@@ -17,51 +17,75 @@ def _exiftool(cfg: UserConfig) -> str | None:
     return cfg.tools.get("exiftool") or shutil.which("exiftool")
 
 
-def _sips(cfg: UserConfig) -> str | None:
-    return cfg.tools.get("sips") or shutil.which("sips")
+def _ffmpeg(cfg: UserConfig) -> str | None:
+    return cfg.tools.get("ffmpeg") or shutil.which("ffmpeg")
 
 
-def _max_dimension(sips: str, src: Path) -> int:
-    """Longest edge in pixels via ``sips -g``; 0 when it cannot be read."""
-    proc = subprocess.run(
-        [sips, "-g", "pixelWidth", "-g", "pixelHeight", str(src)],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    sizes = []
-    for line in (proc.stdout or "").splitlines():
-        if ":" in line:
-            value = line.split(":", 1)[1].strip()
-            if value.isdigit():
-                sizes.append(int(value))
-    return max(sizes) if sizes else 0
+def _is_jpeg(path: Path) -> bool:
+    try:
+        return path.is_file() and path.stat().st_size > 0 and path.read_bytes()[:2] == b"\xff\xd8"
+    except OSError:
+        return False
 
 
 def convert_phone_photo(
-    src: Path, dest: Path, *, sips: str | None = None, long_edge: int | None = 2048
+    src: Path, dest: Path, *, ffmpeg: str | None = None, long_edge: int | None = 2048
 ) -> Path:
-    """HEIC/HEIF -> JPEG with the Mac's sips tool (GSD-87).
+    """HEIC/HEIF -> JPEG with ffmpeg (GSD-87; replaces macOS-only sips).
 
-    sips is the only HEIC decoder in this repo, and it only runs on macOS.
-    Raises RuntimeError with that reason when it is missing or fails.
+    Two passes, mirroring ``thumbs._ffmpeg_decode``: a plain first-frame
+    decode (no filters — HEIF tile-grid streams reject simple filtergraphs,
+    and ffmpeg composes the grid and applies display-matrix rotation
+    itself), then an optional no-upscale resize of the decoded JPEG.
+    Raises RuntimeError when ffmpeg is missing or either pass fails.
     """
-    exe = sips or shutil.which("sips")
+    exe = ffmpeg or shutil.which("ffmpeg")
     if not exe:
         raise RuntimeError(
-            "sips is required to decode HEIC photos and only runs on macOS; "
-            "run this step on a Mac or convert the folder to JPEG first"
+            "ffmpeg is required to decode HEIC photos; install ffmpeg "
+            "(available on macOS and Linux)"
         )
     dest.parent.mkdir(parents=True, exist_ok=True)
-    cmd = [exe, "-s", "format", "jpeg"]
-    # sips -Z upscales small images; only pass it when the source is larger.
-    if long_edge and _max_dimension(exe, src) > long_edge:
-        cmd.extend(["-Z", str(long_edge)])
-    cmd.extend([str(src), "--out", str(dest)])
-    proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
-    if proc.returncode != 0 or not dest.is_file() or dest.stat().st_size == 0:
-        raise RuntimeError(f"sips failed for {src.name}: {proc.stderr or proc.stdout}")
-    return dest
+    decoded = dest.parent / f".{dest.stem}.decoded.jpg"
+    try:
+        decode = [
+            exe, "-y", "-hide_banner", "-loglevel", "error",
+            "-i", str(src), "-frames:v", "1", "-q:v", "2", str(decoded),
+        ]
+        try:
+            proc = subprocess.run(
+                decode, capture_output=True, text=True, timeout=120, check=False
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise RuntimeError(f"ffmpeg failed for {src.name}: {exc}") from exc
+        if proc.returncode != 0 or not _is_jpeg(decoded):
+            raise RuntimeError(
+                f"ffmpeg failed for {src.name}: {(proc.stderr or proc.stdout).strip()[:300]}"
+            )
+        if not long_edge:
+            shutil.move(str(decoded), str(dest))
+            return dest
+        resize = [
+            exe, "-y", "-hide_banner", "-loglevel", "error",
+            "-i", str(decoded),
+            "-vf", f"scale='min({int(long_edge)},iw)':-2",
+            "-q:v", "3", str(dest),
+        ]
+        try:
+            proc = subprocess.run(
+                resize, capture_output=True, text=True, timeout=120, check=False
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise RuntimeError(f"ffmpeg resize failed for {src.name}: {exc}") from exc
+        if proc.returncode != 0 or not _is_jpeg(dest):
+            raise RuntimeError(
+                f"ffmpeg resize failed for {src.name}: "
+                f"{(proc.stderr or proc.stdout).strip()[:300]}"
+            )
+        return dest
+    finally:
+        if decoded.exists():
+            decoded.unlink()
 
 
 def jpeg_dimensions(path: Path) -> tuple[int, int] | None:
@@ -170,14 +194,14 @@ def run_proof(
         produced, missing = [], []
     if progress_cb:
         progress_cb(len(produced), len(raws), "extracted embedded proofs")
-    sips = _sips(cfg) if phone_files else None
+    ffmpeg_exe = _ffmpeg(cfg) if phone_files else None
     for src in phone_files:
         produced.append(
-            convert_phone_photo(src, out_dir / f"{src.stem}.jpg", sips=sips)
+            convert_phone_photo(src, out_dir / f"{src.stem}.jpg", ffmpeg=ffmpeg_exe)
         )
     (session.logs_dir() / "proof.log").write_text(
         f"previews: extracted={len(produced) - len(phone_files)} "
-        f"phone_sips={len(phone_files)} missing={len(missing)} of {len(raws)}\n",
+        f"phone_ffmpeg={len(phone_files)} missing={len(missing)} of {len(raws)}\n",
         encoding="utf-8",
     )
 

@@ -1,7 +1,7 @@
 # GSD-87 — HEIC/phone pipeline, advanced retouching (scoping notes)
 
-**State:** phone half built on branch `agent/gsd-87` (HEIC import, sips
-proofs, colour-only grade, sips web export). Retouching is still not built
+**State:** phone half built on branch `agent/gsd-87` (HEIC import, ffmpeg
+proofs, colour-only grade, ffmpeg web export). Retouching is still not built
 and stays a separate job.
 
 ## What the ticket says
@@ -38,7 +38,9 @@ point for the record.)
 The phone photo half only, in three steps:
 
 1. Import takes HEIC folders (the iPhone photo format).
-2. Proofs come from `sips`, the Mac's own image tool.
+2. Proofs come from `ffmpeg` (replaced the original macOS-only `sips`
+   plan on 2026-12-26 — ffmpeg is available on every machine we touch,
+   Mac and Linux alike, and decodes HEIC tile grids correctly).
 3. Export web and print.
 
 Phone photos stay colour for now. Retouching is a separate, bigger job.
@@ -53,29 +55,30 @@ Phone photos stay colour for now. Retouching is a separate, bigger job.
   not matched: Fuji cards carry a camera JPG next to each RAF and taking
   both would double every camera frame.
 - **Proof** (`proof.py`): `convert_phone_photo()` decodes HEIC/HEIF to a
-  JPEG with macOS `sips` (max 2048 px on the long edge, never upscales).
-  Camera RAFs still use the embedded preview path. A missing `sips` raises
-  one clear error naming the macOS limit.
-- **Grade** (`grade.py`): `run_grade()` sends phone files to `sips` straight
-  to a full-res colour JPEG in the colour variant folder; RawTherapee never
-  sees them. A phone-only session therefore lands one file per frame in
-  `graded/color/` (dual layout) or `graded/` (legacy single-look layout).
-  `run_preview()` does the same for phone frames.
+  JPEG with `ffmpeg` (plain first-frame decode, then a no-upscale resize
+  to max 2048 px on the long edge). Camera RAFs still use the embedded
+  preview path. A missing `ffmpeg` raises one clear error.
+- **Grade** (`grade.py`): `run_grade()` sends phone files to `ffmpeg`
+  straight to a full-res colour JPEG in the colour variant folder;
+  RawTherapee never sees them. A phone-only session therefore lands one
+  file per frame in `graded/color/` (dual layout) or `graded/` (legacy
+  single-look layout). `run_preview()` does the same for phone frames.
 - **Export** (`export.py`): print is the graded JPEG copy as before; web
-  resize now falls back to `sips` (`_resize_long_edge_sips`) when
-  ImageMagick is missing, which is the case on this Mac. Before this, web
-  files were full-res copies with a warning.
-- **Tests** (`tests/test_phone_pipeline.py`): fake-sips unit tests for
-  import, proof, colour-only grade and export, plus a real-sips end-to-end
-  HEIC test that is skipped where `sips` is absent. The full suite passes
-  on macOS (1 pre-existing failure in `test_lifecycle_purge.py` also fails
-  on the parent commit).
+  resize now falls back to `ffmpeg` (`_resize_long_edge_ffmpeg`) when
+  ImageMagick is missing. Before this, web files were full-res copies
+  with a warning.
+- **Tests** (`tests/test_phone_pipeline.py`): fake-ffmpeg unit tests for
+  import, proof, colour-only grade and export, plus a real-ffmpeg
+  end-to-end HEIC test that is skipped where `ffmpeg` (or its HEVC
+  encoder) is absent.
 
 ## Open questions / blockers
 
-- **sips only runs on macOS.** Any phone step run on the Linux box needs
-  ImageMagick with HEIC (libheif) built in, or the folder converted to
-  JPEG first. Not solved here.
+- **HEIC decode needs ffmpeg.** Resolved 2026-12-26: ffmpeg decodes HEIC
+  correctly (including tile grids and display rotation) on macOS and
+  Linux alike, so the phone steps run anywhere ffmpeg is installed.
+  Note ffmpeg output carries no EXIF; proof metadata is re-applied by
+  `tag_proof_metadata` downstream.
 - **JPEG-only phone folders are not imported.** Many phone exports are
   plain JPG. If JD wants them, an explicit `--phone` import flag is the
   safe way (auto-matching JPG would double camera cards).

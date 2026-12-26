@@ -150,22 +150,22 @@ def run_grade(
             )
             produced_by_variant[variant] = produced
 
-    # Phone photos stay colour for now (GSD-87): skip RawTherapee and sips
+    # Phone photos stay colour for now (GSD-87): skip RawTherapee and decode
     # each HEIC straight to a JPEG in the colour folder (flat folder on a
     # legacy single-stock session).
     phone_produced: list[Path] = []
     if phone_targets:
-        from .proof import _sips, convert_phone_photo
+        from .proof import _ffmpeg, convert_phone_photo
 
         phone_dir = session.graded_variant_dir(
             VARIANT_COLOR if dual else VARIANT_MONO
         )
         phone_dir.mkdir(parents=True, exist_ok=True)
-        sips = _sips(cfg)
+        ffmpeg_exe = _ffmpeg(cfg)
         for src in phone_targets:
             phone_produced.append(
                 convert_phone_photo(
-                    src, phone_dir / f"{src.stem}.jpg", sips=sips, long_edge=None
+                    src, phone_dir / f"{src.stem}.jpg", ffmpeg=ffmpeg_exe, long_edge=None
                 )
             )
 
@@ -248,13 +248,13 @@ def run_preview(
         )
     if phone_targets:
         # Phone photos stay colour: any preview writes a colour JPEG.
-        from .proof import _sips, convert_phone_photo
+        from .proof import _ffmpeg, convert_phone_photo
 
         phone_dir = session.graded_variant_dir(VARIANT_COLOR if dual else VARIANT_MONO)
         phone_dir.mkdir(parents=True, exist_ok=True)
-        sips = _sips(cfg)
+        ffmpeg_exe = _ffmpeg(cfg)
         phone_produced = [
-            convert_phone_photo(src, phone_dir / f"{src.stem}.jpg", sips=sips)
+            convert_phone_photo(src, phone_dir / f"{src.stem}.jpg", ffmpeg=ffmpeg_exe)
             for src in phone_targets
         ]
         if phone_dir == out_dir:

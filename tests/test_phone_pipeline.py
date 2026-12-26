@@ -1,8 +1,7 @@
-"""HEIC phone photos: import, sips proof, colour-only grade, export (GSD-87)."""
+"""HEIC phone photos: import, ffmpeg proof, colour-only grade, export (GSD-87)."""
 
 from __future__ import annotations
 
-import base64
 import shutil
 import subprocess
 import sys
@@ -16,19 +15,15 @@ from domestic_soul_sniper.config import UserConfig
 from domestic_soul_sniper.session import Session
 
 
-def _fake_sips(tmp_path: Path) -> str:
-    script = tmp_path / "fake-sips"
+def _fake_ffmpeg(tmp_path: Path) -> str:
+    script = tmp_path / "fake-ffmpeg"
     script.write_text(
         f"""#!{sys.executable}
-import shutil, sys
+import sys
 args = sys.argv[1:]
-if "-g" in args:
-    print("  pixelWidth: 4000")
-    print("  pixelHeight: 3000")
-    raise SystemExit(0)
-out = args[args.index("--out") + 1]
-src = args[args.index("--out") - 1]
-shutil.copyfile(src, out)
+src = args[args.index("-i") + 1]
+data = open(src, "rb").read()
+open(args[-1], "wb").write(b"\\xff\\xd8" + data)
 """,
         encoding="utf-8",
     )
@@ -92,19 +87,19 @@ def test_import_copies_heic_phone_folder(tmp_path: Path, monkeypatch: pytest.Mon
     assert session.counts["imported_copied"] == 2
 
 
-def test_proof_uses_sips_for_heic(tmp_path: Path) -> None:
+def test_proof_uses_ffmpeg_for_heic(tmp_path: Path) -> None:
     session = Session(name="phone", date="2026-12-22", path=str(tmp_path / "session"))
     session.ensure_dirs()
     raw = session.raw_dir() / "20261222_090000_iPhone-15-Pro_IMG_0001.HEIC"
     raw.write_bytes(b"heic bytes")
-    cfg = _cfg(tmp_path, sips=_fake_sips(tmp_path), exiftool="")
+    cfg = _cfg(tmp_path, ffmpeg=_fake_ffmpeg(tmp_path), exiftool="")
 
     proof.run_proof(cfg, session, use_rt_fallback=False)
 
     out = session.proof_neutral_dir() / f"{raw.stem}.jpg"
-    assert out.is_file() and out.read_bytes() == b"heic bytes"
+    assert out.is_file() and out.read_bytes().endswith(b"heic bytes")
     assert session.counts["proof_neutral"] == 1
-    assert "phone_sips=1" in (session.logs_dir() / "proof.log").read_text(encoding="utf-8")
+    assert "phone_ffmpeg=1" in (session.logs_dir() / "proof.log").read_text(encoding="utf-8")
 
 
 def test_grade_keeps_phone_photos_colour_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -121,7 +116,7 @@ def test_grade_keeps_phone_photos_colour_only(tmp_path: Path, monkeypatch: pytes
     monkeypatch.setattr(
         grade.rt, "process", lambda **kwargs: called.append(kwargs) or []
     )
-    cfg = _cfg(tmp_path, sips=_fake_sips(tmp_path), exiftool="")
+    cfg = _cfg(tmp_path, ffmpeg=_fake_ffmpeg(tmp_path), exiftool="")
 
     grade.run_grade(cfg, session, stock="acros")
 
@@ -147,17 +142,17 @@ def test_export_writes_print_and_web_for_phone_grade(tmp_path: Path) -> None:
     assert session.counts["export_web"] == 1
 
 
-def test_export_web_falls_back_to_sips_when_no_magick(
+def test_export_web_falls_back_to_ffmpeg_when_no_magick(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """This Mac has no ImageMagick: web export must use sips, not copy at full size."""
+    """No ImageMagick here: web export must use ffmpeg, not copy at full size."""
     session = Session(name="phone", date="2026-12-22", path=str(tmp_path / "session"))
     session.ensure_dirs()
     graded = session.graded_variant_dir("mono") / "20261222_090000_iPhone-15-Pro_IMG_0001.jpg"
     graded.parent.mkdir(parents=True, exist_ok=True)
     graded.write_bytes(b"graded jpeg")
     monkeypatch.setattr(export, "_magick", lambda cfg: None)
-    cfg = _cfg(tmp_path, sips=_fake_sips(tmp_path), exiftool="")
+    cfg = _cfg(tmp_path, ffmpeg=_fake_ffmpeg(tmp_path), exiftool="")
 
     export.run_export(cfg, session, strip=False)
 
@@ -184,7 +179,7 @@ def test_run_preview_phone_only_skips_camera_stack(
         raise AssertionError("phone-only preview built the camera look stack")
 
     monkeypatch.setattr(grade, "grade_stack", _no_stack)
-    cfg = _cfg(tmp_path, sips=_fake_sips(tmp_path), exiftool="")
+    cfg = _cfg(tmp_path, ffmpeg=_fake_ffmpeg(tmp_path), exiftool="")
 
     produced = grade.run_preview(cfg, session, [raw.stem], stock="acros")
 
@@ -193,33 +188,35 @@ def test_run_preview_phone_only_skips_camera_stack(
     assert produced == [out.name]
 
 
-TINY_PNG = base64.b64decode(
-    "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAFklEQVR4nGP8//8/AzGAiShVI1Ah"
-    "AG2zBAf0sX7bAAAAAElFTkSuQmCC"
-)
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg required")
+def test_real_ffmpeg_end_to_end_heic_phone_session(tmp_path: Path) -> None:
+    """Real HEIC through import -> proof -> grade -> export with ffmpeg.
 
-
-@pytest.mark.skipif(not shutil.which("sips"), reason="sips is macOS-only")
-def test_real_sips_end_to_end_heic_phone_session(tmp_path: Path) -> None:
-    """Real HEIC through import -> proof -> grade -> export with macOS sips.
-
-    Skipped where sips is missing (CI on Linux).  Tiny synthetic pixels, so
-    it is a tool-path check: every stage must emit a real JPEG.
+    The seed is a tiny HEVC frame in an MP4 container named .HEIC (this
+    ffmpeg build has no HEIF muxer, but its decoder reads it back fine).
+    Skipped where ffmpeg cannot encode the seed.  Tool-path check: every
+    stage must emit a real JPEG.
     """
-    sips = shutil.which("sips")
-    assert sips
-    seed = tmp_path / "seed.png"
-    seed.write_bytes(TINY_PNG)
+    ffmpeg = shutil.which("ffmpeg")
+    assert ffmpeg
     heic = tmp_path / "phone" / "IMG_0001.HEIC"
     heic.parent.mkdir(parents=True)
-    subprocess.run(
-        [sips, "-s", "format", "heic", str(seed), "--out", str(heic)],
+    enc = subprocess.run(
+        [
+            ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
+            "-f", "lavfi", "-i", "color=c=red:s=64x64",
+            "-frames:v", "1", "-c:v", "libx265", "-tag:v", "hvc1",
+            "-f", "mp4", str(heic),
+        ],
         capture_output=True,
-        check=True,
+        text=True,
+        check=False,
     )
+    if enc.returncode != 0 or not heic.is_file():
+        pytest.skip(f"ffmpeg cannot encode a HEIC seed here: {enc.stderr[:200]}")
 
     session = import_card.import_photos(
-        _cfg(tmp_path, sips=sips, exiftool="/usr/bin/true"),
+        _cfg(tmp_path, ffmpeg=ffmpeg, exiftool="/usr/bin/true"),
         tmp_path / "phone",
         name="phone-e2e",
         shoot_date=date(2026, 12, 22),
@@ -228,16 +225,16 @@ def test_real_sips_end_to_end_heic_phone_session(tmp_path: Path) -> None:
     raw = session.list_raws()[0]
     assert raw.suffix == ".HEIC"
 
-    proof.run_proof(_cfg(tmp_path, sips=sips, exiftool="/usr/bin/true"), session, use_rt_fallback=False)
+    proof.run_proof(_cfg(tmp_path, ffmpeg=ffmpeg, exiftool="/usr/bin/true"), session, use_rt_fallback=False)
     proof_out = session.proof_neutral_dir() / f"{raw.stem}.jpg"
     assert proof_out.read_bytes()[:2] == b"\xff\xd8"
 
-    grade.run_grade(_cfg(tmp_path, sips=sips, exiftool="/usr/bin/true"), session)
+    grade.run_grade(_cfg(tmp_path, ffmpeg=ffmpeg, exiftool="/usr/bin/true"), session)
     graded = session.graded_variant_dir("color") / f"{raw.stem}.jpg"
     assert graded.read_bytes()[:2] == b"\xff\xd8"
 
     export.run_export(
-        _cfg(tmp_path, sips=sips, exiftool="/usr/bin/true"),
+        _cfg(tmp_path, ffmpeg=ffmpeg, exiftool="/usr/bin/true"),
         session,
         strip=False,
     )

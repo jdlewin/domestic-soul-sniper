@@ -448,7 +448,7 @@ input{background:#3b4252;color:#d8dee9;border:1px solid #4c566a;border-radius:6p
 <label>film stock <select id="stock" title="film stock for grade + preview">
 <option value="acros">acros</option><option value="acros-ye">acros-ye</option>
 <option value="acros-r">acros-r</option><option value="acros-g">acros-g</option>
-<option value="astia">astia</option><option value="pro-neg-hi">pro-neg-hi</option>
+<option value="astia">astia</option><option value="velvia">velvia</option><option value="pro-neg-hi">pro-neg-hi</option>
 </select></label>
 <label id="variant-control" style="display:none;font-size:12px;color:#aaa">variant
 <select id="variant" title="mono (Acros) or color grade"><option value="mono">mono</option><option value="color">color</option></select></label>

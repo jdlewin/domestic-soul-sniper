@@ -61,6 +61,21 @@ from .remote_scan import format_scan_remote_human, scan_remote
 from .scanner import format_scan_human, scan_local
 from .scoreboard import ScoreboardError, resolve_history_path, write_report
 from .session import load_session, save_session
+from .shards import (
+    format_shards_human,
+    pull_shards_local,
+    pull_shards_remote,
+    push_chunks_local,
+    push_chunks_remote,
+    rebuild_from_store_local,
+    shard_status_local,
+    shard_status_remote,
+)
+from .sharpness import (
+    SharpnessError,
+    format_score_summary,
+    score_catalog,
+)
 from .snapshot import (
     create_snapshot,
     default_remote_root,
@@ -205,6 +220,35 @@ def build_parser() -> argparse.ArgumentParser:
     status = sub.add_parser("status", help="Show session status")
     status.add_argument("session", type=Path, help="Session directory")
     status.add_argument("--json", action="store_true", dest="as_json")
+
+    acceptance = sub.add_parser(
+        "acceptance",
+        help="GSD-332: count the files at each stage and print pass or fail",
+    )
+    acceptance.add_argument(
+        "session",
+        nargs="+",
+        type=Path,
+        help="Session directory (give every shoot of the run)",
+    )
+    acceptance.add_argument(
+        "--stage",
+        default="all",
+        help="Stage 1-7, a comma list, or 'all' (default: all)",
+    )
+    acceptance.add_argument(
+        "--card",
+        type=Path,
+        default=None,
+        help="Card folder to count RAFs against (stage 1)",
+    )
+    acceptance.add_argument(
+        "--now",
+        type=float,
+        default=None,
+        help="Treat this unix time as now (cooling-off checks)",
+    )
+    acceptance.add_argument("--json", action="store_true", dest="as_json")
 
     sync = sub.add_parser(
         "sync", help="Sync one session with the NAS over rsync/SSH (no SMB)"
@@ -597,6 +641,28 @@ def build_parser() -> argparse.ArgumentParser:
     cat_strip.add_argument("--limit", type=int, default=48, help="Max frames per day")
     cat_strip.add_argument("--json", action="store_true", dest="as_json")
 
+    cat_sharpness = catalog_sub.add_parser(
+        "sharpness",
+        help="Score proof sharpness for catalog rows and store the hint (GSD-88)",
+    )
+    cat_sharpness.add_argument("--db", type=Path, default=None, help="Catalog DB path")
+    cat_sharpness.add_argument("--source", default=None, help="Filter by source share")
+    cat_sharpness.add_argument("--month", default=None, help="Folder month YYYY-MM")
+    cat_sharpness.add_argument("--month-day", dest="month_day", default=None, help="Capture day MM-DD")
+    cat_sharpness.add_argument("--filename", default=None, help="Part of the file name")
+    cat_sharpness.add_argument("--format", dest="format", default=None, help="Frame class, e.g. jpeg")
+    cat_sharpness.add_argument(
+        "--state", default="all", choices=("all", "unmarked", "keep", "reject"),
+        help="Filter by cull state (default: all)",
+    )
+    cat_sharpness.add_argument(
+        "--limit", type=int, default=60, help="Max rows to score this run (default: 60)"
+    )
+    cat_sharpness.add_argument(
+        "--rescore", action="store_true", help="Score rows that already have a score"
+    )
+    cat_sharpness.add_argument("--json", action="store_true", dest="as_json")
+
     cat_correct = catalog_sub.add_parser(
         "correct",
         help="Record date corrections in catalog/session manifest (originals untouched)",
@@ -693,6 +759,83 @@ def build_parser() -> argparse.ArgumentParser:
         "--force", action="store_true", help="Overwrite an existing non-empty catalog"
     )
     cat_restore.add_argument("--json", action="store_true", dest="as_json")
+
+    cat_shards = catalog_sub.add_parser(
+        "shards",
+        help="Append-only shard store on the NAS control folder (GSD-312)",
+    )
+    shards_sub = cat_shards.add_subparsers(dest="shards_command", required=True)
+
+    sh_push = shards_sub.add_parser(
+        "push",
+        help="Publish per-chunk shards (same shard twice is a quiet no-op)",
+    )
+    sh_push.add_argument("--db", type=Path, default=None, help="Catalog DB path")
+    sh_push.add_argument("--source", default=None, help="Source share name")
+    sh_push.add_argument(
+        "--chunk",
+        action="append",
+        default=None,
+        help="Root-relative chunk to publish, e.g. 2021/2021-07 or . (repeatable)",
+    )
+    sh_push.add_argument(
+        "--run", default=None, help="Override the scan run id recorded in the manifest"
+    )
+    sh_push.add_argument(
+        "--root",
+        default=None,
+        help="Local control folder root (offline/testing); omit to use SSH host + remote root",
+    )
+    sh_push.add_argument("--host", default=None, help="SSH host alias (default: config nas_host)")
+    sh_push.add_argument(
+        "--remote-root",
+        default=None,
+        help="Control folder root on the NAS (default: config snapshot_remote_root)",
+    )
+    sh_push.add_argument("--json", action="store_true", dest="as_json")
+
+    sh_pull = shards_sub.add_parser(
+        "pull",
+        help="Fetch missing shards and merge them into the existing local catalog",
+    )
+    sh_pull.add_argument("--db", type=Path, default=None, help="Catalog DB path")
+    sh_pull.add_argument("--root", default=None, help="Local control folder root")
+    sh_pull.add_argument("--host", default=None, help="SSH host alias (default: config nas_host)")
+    sh_pull.add_argument("--remote-root", default=None, help="Control folder root on the NAS")
+    sh_pull.add_argument("--cache", type=Path, default=None, help="Local shard cache dir")
+    sh_pull.add_argument(
+        "--rebuild", action="store_true", help="Rebuild the catalog purely from shards"
+    )
+    sh_pull.add_argument(
+        "--force", action="store_true", help="Allow rebuild over an existing non-empty catalog"
+    )
+    sh_pull.add_argument("--json", action="store_true", dest="as_json")
+
+    sh_rebuild = shards_sub.add_parser(
+        "rebuild",
+        help="Delete the local catalog and rebuild it purely from shards (same totals)",
+    )
+    sh_rebuild.add_argument("--db", type=Path, default=None, help="Catalog DB path")
+    sh_rebuild.add_argument("--root", default=None, help="Local control folder root")
+    sh_rebuild.add_argument("--host", default=None, help="SSH host alias (default: config nas_host)")
+    sh_rebuild.add_argument("--remote-root", default=None, help="Control folder root on the NAS")
+    sh_rebuild.add_argument("--cache", type=Path, default=None, help="Local shard cache dir")
+    sh_rebuild.add_argument(
+        "--force", action="store_true", help="Allow rebuild over an existing non-empty catalog"
+    )
+    sh_rebuild.add_argument("--json", action="store_true", dest="as_json")
+
+    sh_status = shards_sub.add_parser(
+        "status", help="Show the append-only shard manifest totals"
+    )
+    sh_status.add_argument("--db", type=Path, default=None, help="Unused; accepted for symmetry")
+    sh_status.add_argument("--root", default=None, help="Local control folder root")
+    sh_status.add_argument("--host", default=None, help="SSH host alias (default: config nas_host)")
+    sh_status.add_argument("--remote-root", default=None, help="Control folder root on the NAS")
+    sh_status.add_argument(
+        "--verify", action="store_true", help="Verify every active shard payload checksum and count"
+    )
+    sh_status.add_argument("--json", action="store_true", dest="as_json")
 
     cat_dupes = catalog_sub.add_parser(
         "dupes",
@@ -1139,6 +1282,31 @@ def main(argv: list[str] | None = None) -> int:
                 else:
                     print(format_correction_human(result))
                 return 0
+            if args.catalog_command == "sharpness":
+                cfg = load_config() or UserConfig(catalog_path=str(db_path))
+                if not args.db:
+                    db_path = Path(cfg.catalog_path).expanduser()
+                try:
+                    payload = score_catalog(
+                        cfg,
+                        db_path=db_path,
+                        source=args.source,
+                        month=args.month,
+                        month_day=args.month_day,
+                        filename=args.filename,
+                        frame_class=getattr(args, "format", None),
+                        state=args.state,
+                        limit=args.limit,
+                        rescore=bool(args.rescore),
+                    )
+                except (SharpnessError, ValueError) as exc:
+                    print(f"error: {exc}", file=sys.stderr)
+                    return 2
+                if args.as_json:
+                    print(catalog_to_json(payload))
+                else:
+                    print(format_score_summary(payload))
+                return 0
             if args.catalog_command == "snapshot":
                 cfg = load_config() or UserConfig()
                 store = Path(cfg.snapshot_dir).expanduser()
@@ -1195,6 +1363,95 @@ def main(argv: list[str] | None = None) -> int:
                 else:
                     print(format_restore_human(result))
                 return 0
+            if args.catalog_command == "shards":
+                cfg = load_config() or UserConfig()
+                remote_root = args.remote_root or default_remote_root(cfg)
+                if args.shards_command == "push":
+                    if args.root:
+                        result = push_chunks_local(
+                            db_path,
+                            args.root,
+                            source=args.source,
+                            chunks=list(args.chunk) if args.chunk else None,
+                            scan_run_id=args.run,
+                        )
+                    else:
+                        host = resolve_host(args.host)
+                        result = push_chunks_remote(
+                            db_path,
+                            host,
+                            remote_root,
+                            source=args.source,
+                            chunks=list(args.chunk) if args.chunk else None,
+                            scan_run_id=args.run,
+                        )
+                    if args.as_json:
+                        print(catalog_to_json(result))
+                    else:
+                        print(format_shards_human(result))
+                    return 0
+                if args.shards_command == "pull":
+                    if args.root:
+                        result = pull_shards_local(
+                            args.root,
+                            db_path,
+                            cache_dir=args.cache,
+                            rebuild=bool(args.rebuild),
+                            force=bool(args.force),
+                        )
+                    else:
+                        host = resolve_host(args.host)
+                        result = pull_shards_remote(
+                            host,
+                            remote_root,
+                            db_path,
+                            cache_dir=args.cache,
+                            rebuild=bool(args.rebuild),
+                            force=bool(args.force),
+                        )
+                    if args.as_json:
+                        print(catalog_to_json(result))
+                    else:
+                        print(format_shards_human(result))
+                    return 0
+                if args.shards_command == "rebuild":
+                    if args.root:
+                        result = rebuild_from_store_local(
+                            args.root,
+                            db_path,
+                            force=bool(args.force),
+                            cache_dir=args.cache,
+                        )
+                    else:
+                        host = resolve_host(args.host)
+                        result = pull_shards_remote(
+                            host,
+                            remote_root,
+                            db_path,
+                            cache_dir=args.cache,
+                            rebuild=True,
+                            force=bool(args.force),
+                        )
+                    if args.as_json:
+                        print(catalog_to_json(result))
+                    else:
+                        print(format_shards_human(result))
+                    return 0
+                if args.shards_command == "status":
+                    if args.root:
+                        result = shard_status_local(args.root, verify=bool(args.verify))
+                    else:
+                        host = resolve_host(args.host)
+                        result = shard_status_remote(
+                            host, remote_root, verify=bool(args.verify)
+                        )
+                    if args.as_json:
+                        print(catalog_to_json(result))
+                    else:
+                        print(format_shards_human(result))
+                    return 0
+                parser.error(f"unknown shards command {args.shards_command}")
+                return 2
             if args.catalog_command == "dupes":
                 return _run_catalog_dupes(args, db_path)
             parser.error(f"unknown catalog command {args.catalog_command}")
@@ -1355,6 +1612,23 @@ def main(argv: list[str] | None = None) -> int:
             elif result.get("message"):
                 print(result["message"])
             return 0
+
+        if args.command == "acceptance":
+            from . import acceptance
+
+            sessions = [load_session(path) for path in args.session]
+            report = acceptance.check_sessions(
+                sessions,
+                stage=args.stage,
+                cfg=cfg,
+                now=args.now,
+                card=args.card,
+            )
+            if args.as_json:
+                print(acceptance.to_json(report))
+            else:
+                print(acceptance.format_human(report))
+            return 0 if report["ok"] else 1
 
         try:
             session = load_session(args.session)

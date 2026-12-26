@@ -66,11 +66,16 @@ Behavior of a referenced session:
 
 ## Capture order and proposals
 
-- Frames for the page come from `sessionize.list_frames` (recursive RAF only —
-  the copied-mode import is RAF-only, so the page's frame numbers must match
-  what import can take). The wider shared backend (RAF, CR2, NEF, JPG) is
-  `build_frame_list` / `photo sessionize-frames` — see
-  `docs/gsd-299-sessionizer-backend.md`.
+- Frames for the page come from `sessionize.list_frames`, which since GSD-333
+  is the same listing as the shared backend (`build_frame_list` / `photo
+  sessionize-frames`): RAF, CR2, NEF and JPG, capture order. The create path
+  uses the same list, and copied mode copies any still format (a JPG keeps its
+  `.JPG` extension in `raw/`). The page used to be RAF only, which rejected
+  every JPG card the backend already handled.
+- Copied sessions of JPG frames are listed by `Session.list_raws()` (all still
+  formats in `raw/`). Grading and export still assume camera raw files, so a
+  JPG session can be created and inspected but not graded yet — that is a
+  separate piece of work.
 - Capture time: `DateTimeOriginal`, else `CreateDate`, else file mtime, then
   sorted by capture time and relative path.
 - Proposed split markers: a new range starts wherever two consecutive frames

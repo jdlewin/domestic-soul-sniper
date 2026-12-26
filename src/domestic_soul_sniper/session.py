@@ -201,10 +201,11 @@ class Session:
         raw = self.raw_dir()
         if not raw.is_dir():
             return []
+        # Copied stills from the sessionizer's JPG path land in raw/ too
+        # (GSD-333); phone HEIC/HEIF land there via the phone import (GSD-87).
+        suffixes = {s.upper() for s in RAW_SUFFIXES} | {".CR2", ".NEF", ".JPG", ".JPEG"}
         files = sorted(
-            p
-            for p in raw.iterdir()
-            if p.is_file() and p.suffix.upper() in {s.upper() for s in RAW_SUFFIXES}
+            p for p in raw.iterdir() if p.is_file() and p.suffix.upper() in suffixes
         )
         # de-dupe case
         seen: set[str] = set()

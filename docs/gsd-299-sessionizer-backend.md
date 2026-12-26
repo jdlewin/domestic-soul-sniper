@@ -108,11 +108,12 @@ the same facts (frames, preview sizes, ranked gaps, `PROPOSED SPLIT` marks).
   under an allowed root (`~/Pictures`, `/run/media`, `/mnt`, `/tmp`,
   `/Volumes`).
 - `GET /api/sessionize?path=<folder>[&gap_minutes=N]` — the GSD-300 page
-  endpoint. Its frame list stays RAF-only (copied-mode import is RAF-only, so
-  the page's frame numbers must match what import can take), and it now also
-  returns the new frame fields (`dt_source`, `size_bytes`, `format`,
-  `frame_class`, `source_path`), the ranked `gaps`, the ranked `proposals`,
-  and `gap_minutes` / `gap_hours`.
+  endpoint. Since GSD-333 it returns the same frame list as
+  `GET /api/sessionize/frames` and the CLI `photo sessionize-frames` (RAF, CR2,
+  NEF and JPG, capture order), plus the ranked `gaps`, the ranked `proposals`,
+  and `gap_minutes` / `gap_hours`. The page's frame numbers and the create
+  path's range indexes come from this one list, so a JPG card works like a RAF
+  card.
 
 ### Payload
 

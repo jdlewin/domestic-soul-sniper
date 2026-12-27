@@ -345,6 +345,19 @@ input{background:#3b4252;color:#d8dee9;border:1px solid #4c566a;border-radius:6p
 .fcard .cacts button{padding:1px 6px;font-size:10px;border-radius:4px}
 .film-card .pick-toggle{top:auto;bottom:6px;left:6px;opacity:0;transition:opacity .12s}
 .film-card:hover .pick-toggle,.film-card.focus .pick-toggle,.film-card.grade-selected .pick-toggle{opacity:1}
+/* GSD-340: look-comparison grid overlay */
+.lg-overlay{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.86);display:none;align-items:center;justify-content:center;padding:20px}
+.lg-overlay.open{display:flex}
+.lg-box{background:var(--ds-colors-panel-bg,#3b4252);border:1px solid var(--ds-colors-border-strong,#4c566a);border-radius:10px;max-width:min(1180px,96vw);max-height:94vh;display:flex;flex-direction:column;overflow:hidden;width:min(1180px,96vw)}
+.lg-head{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--ds-colors-border,#434c5e);font-size:13px;color:var(--ds-colors-text,#d8dee9)}
+.lg-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px;padding:12px;overflow:auto}
+.lg-tile{background:var(--ds-colors-card-bg,#21262f);border:2px solid transparent;border-radius:6px;overflow:hidden;cursor:pointer;padding:0;display:flex;flex-direction:column;color:var(--ds-colors-text-secondary,#c3cad6)}
+.lg-tile:hover{border-color:var(--ds-colors-border-strong,#4c566a)}
+.lg-tile.sel{border-color:var(--ds-colors-active-border,#81a1c1)}
+.lg-tile img{width:100%;height:130px;object-fit:cover;display:block;background:var(--ds-colors-strip-bg,#000)}
+.lg-tile span{padding:4px 6px;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
+.lg-foot{display:flex;gap:10px;align-items:center;padding:10px 14px;border-top:1px solid var(--ds-colors-border,#434c5e)}
+#lg-status{color:var(--ds-colors-state-session-text,#a8c4e4);font-size:12px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 </style></head><body>
 <div id="layout">
 <aside id="sidebar">
@@ -401,6 +414,13 @@ input{background:#3b4252;color:#d8dee9;border:1px solid #4c566a;border-radius:6p
 </div>
 <div id="cat-modal" onclick="if(event.target===this)closeCatModal()">
   <div class="cm-box"><img id="cat-modal-img" alt="enlarged preview"><video id="cat-modal-video" controls playsinline preload="metadata" style="display:none"></video><div class="cm-meta" id="cat-modal-meta"></div></div>
+</div>
+<div id="look-grid" class="lg-overlay" onclick="if(event.target===this)lgClose()">
+ <div class="lg-box">
+  <div class="lg-head"><strong id="lg-title">look grid</strong><button id="lg-close">close</button></div>
+  <div class="lg-tiles" id="lg-tiles"></div>
+  <div class="lg-foot"><span id="lg-status"></span><button id="lg-apply" class="primary" disabled>use on this frame</button><button id="lg-default" disabled>make session default</button></div>
+ </div>
 </div>
 <div id="light"><div id="lightmeta"></div><img id="lightimg"><div id="lightcap"></div></div>
 </main>
@@ -461,6 +481,10 @@ input{background:#3b4252;color:#d8dee9;border:1px solid #4c566a;border-radius:6p
 <span style="font-size:11px;color:#888">[ ] or Shift-click selects; no selection means all non-rejected frames</span>
 <button id="b-select-visible" title="select every visible frame for a partial grade">select visible</button>
 <button id="b-grade-clear" title="clear the comparison selection">clear selection</button>
+<div class="rail-divider"></div>
+<div class="sz-label">compare looks (focused frame)</div>
+<button id="b-grid-stocks" title="render the focused frame with every film stock">grid: film stocks</button>
+<button id="b-grid-steps" title="render the focused frame with ±1-step tune changes">grid: tune steps</button>
 <button id="b-create-shoot" class="primary" title="create a separate shoot from selected photos">create shoot from selected</button>
 </section>
 <section id="pane-tag" class="rail-pane">
@@ -2094,10 +2118,106 @@ async function szPoll(){
     document.getElementById('sz-create-new').disabled=false;
   }
 }
+// --- GSD-340: look-comparison grid (focused frame, mono variant) ---
+const LG={mode:null,stem:null,tiles:[],sel:null,timer:null,job:null};
+function lgStatus(text){const el=document.getElementById('lg-status');if(el)el.textContent=text||'';}
+function lgOpen(mode){
+  const tab=activeTab();
+  if(!tab||tab.kind!=='session'){setProgress('The look grid grades a shoot — open a shoot tab first');return;}
+  if(!ITEMS.length){setProgress('nothing to compare — this session has no frames yet');return;}
+  const it=ITEMS[FOCUS]||ITEMS[0];
+  LG.mode=mode;LG.stem=it.stem;LG.tiles=[];LG.sel=null;LG.job=null;
+  if(LG.timer){clearTimeout(LG.timer);LG.timer=null;}
+  document.getElementById('lg-title').textContent=`${mode==='steps'?'tune steps':'film stocks'} — ${it.stem}`;
+  document.getElementById('lg-tiles').innerHTML='<div class="cnote">rendering tiles… (only the first run per frame pays the render)</div>';
+  lgStatus('starting grid…');
+  document.getElementById('lg-apply').disabled=true;
+  document.getElementById('lg-default').disabled=true;
+  document.getElementById('look-grid').classList.add('open');
+  api('/api/run',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({path:SESS,op:'grade-grid',stem:it.stem,mode})})
+    .then(d=>lgPollTiles(d.job))
+    .catch(e=>{lgStatus('failed: '+e.message);});
+}
+function lgPollTiles(jobKey){
+  LG.job=jobKey||LG.job;
+  if(LG.timer)clearTimeout(LG.timer);
+  LG.timer=setTimeout(async()=>{
+    LG.timer=null;
+    try{
+      const j=await api('/api/job?path='+encodeURIComponent(LG.job));
+      if(j.state==='running'){lgStatus('rendering: '+(j.log||'…'));lgPollTiles();return;}
+      if(j.state==='error'){lgStatus('failed: '+(j.error||'unknown'));return;}
+      if(j.state==='done'){LG.tiles=j.tiles||[];lgRenderTiles();return;}
+      lgPollTiles();
+    }catch(e){lgStatus('poll failed: '+e.message);}
+  },600);
+}
+function lgRenderTiles(){
+  const box=document.getElementById('lg-tiles');
+  box.innerHTML=LG.tiles.map((t,i)=>`<button class="lg-tile${LG.sel===i?' sel':''}" data-i="${i}" title="${escAttr(t.label)}"><img loading="lazy" src="/api/grid-tile?token=${t.token}" alt="${escAttr(t.label)}"><span>${escHtml(t.label)}</span></button>`).join('')||'<div class="cnote">no tiles returned</div>';
+  box.querySelectorAll('.lg-tile').forEach(b=>b.onclick=()=>{LG.sel=+b.dataset.i;lgRenderTiles();});
+  document.getElementById('lg-apply').disabled=LG.sel===null;
+  document.getElementById('lg-default').disabled=LG.sel===null;
+  lgStatus(LG.sel===null?`${LG.tiles.length} tiles — click one to pick a look`:`picked: ${LG.tiles[LG.sel].label}`);
+}
+function lgWaitJob(jobKey,onDone,onFail){
+  const tick=setInterval(async()=>{
+    try{
+      const j=await api('/api/job?path='+encodeURIComponent(jobKey));
+      if(j.state==='running'){lgStatus(j.log||'working…');return;}
+      clearInterval(tick);
+      if(j.state==='done')onDone(j);else onFail(j.error||'failed');
+    }catch(e){clearInterval(tick);onFail(e.message);}
+  },900);
+}
+function lgApply(){
+  if(LG.sel===null)return;
+  const t=LG.tiles[LG.sel];
+  const btn=document.getElementById('lg-apply');btn.disabled=true;
+  document.getElementById('lg-default').disabled=true;
+  lgStatus(`grading ${LG.stem} with ${t.label} (full quality, a few seconds)…`);
+  api('/api/run',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({path:SESS,op:'grade-tile',stem:LG.stem,stock:t.stock,tune:t.tune})})
+    .then(d=>lgWaitJob(d.job,
+      j=>{lgStatus('applied to frame: '+(j.log||t.label));IMAGE_VERSION++;load();btn.disabled=false;document.getElementById('lg-default').disabled=false;},
+      err=>{lgStatus('apply failed: '+err);btn.disabled=false;document.getElementById('lg-default').disabled=false;}
+    ))
+    .catch(e=>{lgStatus('failed: '+e.message);btn.disabled=false;});
+}
+async function lgDefault(){
+  if(LG.sel===null)return;
+  const t=LG.tiles[LG.sel];
+  document.getElementById('lg-apply').disabled=true;
+  document.getElementById('lg-default').disabled=true;
+  lgStatus(`saving ${t.label} as session default…`);
+  try{
+    const d=await api('/api/run',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({path:SESS,op:'grade-default',stock:t.stock,tune:t.tune})});
+    lgWaitJob(d.job,async j=>{
+      lgStatus('session default: '+(j.log||t.label));
+      if(t.tune){await loadTune();if(MODE==='grading')scheduleTunePreview(300);}else{document.getElementById('stock').value=t.stock;}
+      document.getElementById('lg-apply').disabled=false;
+      document.getElementById('lg-default').disabled=false;
+    },err=>{lgStatus('failed: '+err);document.getElementById('lg-apply').disabled=false;document.getElementById('lg-default').disabled=false;});
+  }catch(e){lgStatus('failed: '+e.message);}
+}
+function lgClose(){
+  const box=document.getElementById('look-grid');
+  if(box)box.classList.remove('open');
+  if(LG.timer){clearTimeout(LG.timer);LG.timer=null;}
+}
+document.getElementById('b-grid-stocks').onclick=()=>lgOpen('stocks');
+document.getElementById('b-grid-steps').onclick=()=>lgOpen('steps');
+document.getElementById('lg-close').onclick=lgClose;
+document.getElementById('lg-apply').onclick=lgApply;
+document.getElementById('lg-default').onclick=lgDefault;
+document.addEventListener('keydown',e=>{if(e.key==='Escape')lgClose();});
 const PAGE_QP=new URLSearchParams(location.search);
 const WANT_SESSION=PAGE_QP.get('session');
 const WANT_MODE=PAGE_QP.get('mode')||'';
 const WANT_MD=PAGE_QP.get('month_day')||PAGE_QP.get('day')||'';
+const WANT_GRID=PAGE_QP.get('grid')||'';
 if(WANT_SESSION)SESS=WANT_SESSION;
 if(WANT_MD)document.getElementById('otd-day').value=WANT_MD;
 if(WANT_MD)CAL_SELECTED_MD=WANT_MD;
@@ -2110,6 +2230,11 @@ renderSz();
 loadSessions();
 const WANT_SZ_PATH=PAGE_QP.get('path')||'';
 if(WANT_SZ_PATH){setPane('sessionize');szLoad(WANT_SZ_PATH);}
+if(WANT_GRID==='stocks'||WANT_GRID==='steps'){
+  const gTimer=setInterval(()=>{
+    if(ITEMS.length){clearInterval(gTimer);setPane('grade');lgOpen(WANT_GRID);}
+  },300);
+}
 </script></body></html>
 """
 
@@ -2783,18 +2908,24 @@ def _do_sessionize_job(
             }
 
 
-def _do_job(cfg: UserConfig, path: str, op: str, extra: dict) -> None:
-    """Background worker: run one pipeline op, record outcome in _jobs."""
+def _do_job(cfg: UserConfig, path: str, op: str, extra: dict, job_key: str | None = None) -> None:
+    """Background worker: run one pipeline op, record outcome in _jobs.
+
+    ``job_key`` lets the look-grid ops keep their own job slot, so a long
+    tune-preview or grade run on the same session never blocks or masks them.
+    """
     from .export import run_export
     from .grade import run_grade, run_preview
     from .meta import run_meta
     from .proof import run_proof
 
+    key = job_key or path
     t0 = time.time()
+    grid_result: dict = {}
     try:
         s = load_session(path)
         report = lambda done, total, label: _report_job_progress(
-            path, done, total, f"{label} {done}/{total}"
+            key, done, total, f"{label} {done}/{total}"
         )
         if op == "proof":
             s = run_proof(cfg, s, progress_cb=report)
@@ -2819,6 +2950,28 @@ def _do_job(cfg: UserConfig, path: str, op: str, extra: dict) -> None:
             outs = run_preview(cfg, s, list(stems), stock=extra.get("stock"),
                                progress_cb=report)
             log = f"preview={','.join(outs)}"
+        elif op == "grade-grid":
+            from . import grade as grade_mod
+
+            tiles = grade_mod.render_grid_tiles(
+                cfg, s, str(extra.get("stem") or ""), str(extra.get("mode") or "stocks"),
+                progress=report,
+            )
+            grid_result = {"tiles": tiles}
+            log = f"grid ready: {len(tiles)} tiles"
+        elif op == "grade-tile":
+            from . import grade as grade_mod
+
+            outs = grade_mod.apply_look_tile(
+                cfg, s, str(extra.get("stem") or ""), str(extra.get("stock") or ""),
+                extra.get("tune"),
+            )
+            log = f"tile graded: {','.join(outs)}"
+        elif op == "grade-default":
+            from . import grade as grade_mod
+
+            changed = grade_mod.set_look_default(s, extra.get("stock"), extra.get("tune"))
+            log = "default set: " + json.dumps(changed, sort_keys=True)
         elif op == "clear-tags":
             strip_gps = s.strip_gps
             s.strip_gps = False
@@ -2847,12 +3000,12 @@ def _do_job(cfg: UserConfig, path: str, op: str, extra: dict) -> None:
             raise ValueError(f"unknown op {op!r}")
         dt = time.time() - t0
         with _jobs_lock:
-            _jobs[path] = {"state": "done", "op": op, "log": f"{log} ({dt:.0f}s)",
-                           "progress": 1, "total": 1,
-                           "error": "", "updated": time.time()}
+            _jobs[key] = {"state": "done", "op": op, "log": f"{log} ({dt:.0f}s)",
+                           "progress": 1, "total": 1, "error": "",
+                           "updated": time.time(), **grid_result}
     except Exception as e:  # noqa: BLE001 — surfaced to UI poll
         with _jobs_lock:
-            _jobs[path] = {"state": "error", "op": op, "log": "",
+            _jobs[key] = {"state": "error", "op": op, "log": "",
                            "error": str(e), "updated": time.time()}
 
 
@@ -3169,6 +3322,27 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
                             proc.terminate()
                         except OSError:
                             pass
+            elif u.path == "/api/grid-tile":
+                # GSD-340: a cached look-grid tile by token only — tokens are
+                # the cache key hex, no filesystem path ever comes from the
+                # client.
+                token = q.get("token", [""])[0]
+                import re as _re
+
+                if not _re.fullmatch(r"[0-9a-f]{64}", token):
+                    self.send_error(400, "token must be a 64-char hex key")
+                    return
+                from .grade import grid_cache_dir
+
+                tile = grid_cache_dir() / f"{token}.jpg"
+                if not tile.is_file():
+                    self.send_error(404, "no such tile (render the grid again)")
+                    return
+                self._send(
+                    tile.read_bytes(),
+                    "image/jpeg",
+                    {"Cache-Control": "public, max-age=31536000, immutable"},
+                )
             elif u.path == "/api/library":
                 # Catalog-backed library cull view (GSD-320): filters, header
                 # counts by cull state, one page of 60 rows at a time.
@@ -3683,26 +3857,32 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
                 self._send(b'{"ok":true}')
             elif u.path == "/api/run":
                 op = str(data.get("op", ""))
-                if op not in ("proof", "grade", "meta", "clear-tags", "export", "preview"):
+                if op not in ("proof", "grade", "meta", "clear-tags", "export", "preview",
+                              "grade-grid", "grade-tile", "grade-default"):
                     self.send_error(400, f"bad op {op!r}")
                     return
                 path = str(s.root())
+                # The look-grid ops get their own job slot so a running
+                # preview/grade never blocks or masks grid progress/errors.
+                slot = f"{op}:{path}" if op.startswith("grade-") and op != "grade" else path
                 with _jobs_lock:
-                    cur = _jobs.get(path, {}).get("state", "idle")
+                    cur = _jobs.get(slot, {}).get("state", "idle")
                     if cur == "running":
                         self.send_error(409, f"{cur} already running")
                         return
-                    _jobs[path] = {"state": "running", "op": op, "log": "",
+                    _jobs[slot] = {"state": "running", "op": op, "log": "",
                                    "progress": None, "total": None,
                                    "error": "", "updated": time.time()}
                 extra = {"stock": data.get("stock"), "keywords": data.get("keywords", ""),
                          "gps": data.get("gps"), "gps_stems": data.get("gps_stems"),
                          "time_shift": data.get("time_shift"),
-                         "stems": data.get("stems") or data.get("stem")}
-                t = threading.Thread(target=_do_job, args=(cfg, path, op, extra),
+                         "stems": data.get("stems") or data.get("stem"),
+                         "stem": data.get("stem"), "mode": data.get("mode"),
+                         "tune": data.get("tune")}
+                t = threading.Thread(target=_do_job, args=(cfg, path, op, extra, slot),
                                      daemon=True)
                 t.start()
-                self._send(json.dumps({"ok": True, "op": op}).encode())
+                self._send(json.dumps({"ok": True, "op": op, "job": slot}).encode())
             elif u.path == "/api/tune":
                 try:
                     params = save_tune(s.root(), data.get("params", {}))

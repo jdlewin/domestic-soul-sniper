@@ -17,6 +17,77 @@ def _exiftool(cfg: UserConfig) -> str | None:
     return cfg.tools.get("exiftool") or shutil.which("exiftool")
 
 
+def _ffmpeg(cfg: UserConfig) -> str | None:
+    return cfg.tools.get("ffmpeg") or shutil.which("ffmpeg")
+
+
+def _is_jpeg(path: Path) -> bool:
+    try:
+        return path.is_file() and path.stat().st_size > 0 and path.read_bytes()[:2] == b"\xff\xd8"
+    except OSError:
+        return False
+
+
+def convert_phone_photo(
+    src: Path, dest: Path, *, ffmpeg: str | None = None, long_edge: int | None = 2048
+) -> Path:
+    """HEIC/HEIF -> JPEG with ffmpeg (GSD-87; replaces macOS-only sips).
+
+    Two passes, mirroring ``thumbs._ffmpeg_decode``: a plain first-frame
+    decode (no filters — HEIF tile-grid streams reject simple filtergraphs,
+    and ffmpeg composes the grid and applies display-matrix rotation
+    itself), then an optional no-upscale resize of the decoded JPEG.
+    Raises RuntimeError when ffmpeg is missing or either pass fails.
+    """
+    exe = ffmpeg or shutil.which("ffmpeg")
+    if not exe:
+        raise RuntimeError(
+            "ffmpeg is required to decode HEIC photos; install ffmpeg "
+            "(available on macOS and Linux)"
+        )
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    decoded = dest.parent / f".{dest.stem}.decoded.jpg"
+    try:
+        decode = [
+            exe, "-y", "-hide_banner", "-loglevel", "error",
+            "-i", str(src), "-frames:v", "1", "-q:v", "2", str(decoded),
+        ]
+        try:
+            proc = subprocess.run(
+                decode, capture_output=True, text=True, timeout=120, check=False
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise RuntimeError(f"ffmpeg failed for {src.name}: {exc}") from exc
+        if proc.returncode != 0 or not _is_jpeg(decoded):
+            raise RuntimeError(
+                f"ffmpeg failed for {src.name}: {(proc.stderr or proc.stdout).strip()[:300]}"
+            )
+        if not long_edge:
+            shutil.move(str(decoded), str(dest))
+            return dest
+        resize = [
+            exe, "-y", "-hide_banner", "-loglevel", "error",
+            "-i", str(decoded),
+            "-vf", f"scale='min({int(long_edge)},iw)':-2",
+            "-q:v", "3", str(dest),
+        ]
+        try:
+            proc = subprocess.run(
+                resize, capture_output=True, text=True, timeout=120, check=False
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise RuntimeError(f"ffmpeg resize failed for {src.name}: {exc}") from exc
+        if proc.returncode != 0 or not _is_jpeg(dest):
+            raise RuntimeError(
+                f"ffmpeg resize failed for {src.name}: "
+                f"{(proc.stderr or proc.stdout).strip()[:300]}"
+            )
+        return dest
+    finally:
+        if decoded.exists():
+            decoded.unlink()
+
+
 def jpeg_dimensions(path: Path) -> tuple[int, int] | None:
     """(width, height) from a JPEG's SOF marker, or None when it is not one.
 
@@ -104,7 +175,12 @@ def run_proof(
     else:
         raws = session.list_raws()
     if not raws:
-        raise FileNotFoundError(f"No RAF in {session.raw_dir()}")
+        raise FileNotFoundError(f"No photos in {session.raw_dir()}")
+
+    from .import_card import is_phone_photo
+
+    camera_files = [p for p in raws if not is_phone_photo(p)]
+    phone_files = [p for p in raws if is_phone_photo(p)]
 
     out_dir = session.proof_neutral_dir()
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -112,11 +188,20 @@ def run_proof(
     et = _exiftool(cfg)
     if progress_cb:
         progress_cb(0, len(raws), "extracting embedded proofs")
-    produced, missing = extract_previews(raws, out_dir, exiftool=et)
+    if camera_files:
+        produced, missing = extract_previews(camera_files, out_dir, exiftool=et)
+    else:
+        produced, missing = [], []
     if progress_cb:
         progress_cb(len(produced), len(raws), "extracted embedded proofs")
+    ffmpeg_exe = _ffmpeg(cfg) if phone_files else None
+    for src in phone_files:
+        produced.append(
+            convert_phone_photo(src, out_dir / f"{src.stem}.jpg", ffmpeg=ffmpeg_exe)
+        )
     (session.logs_dir() / "proof.log").write_text(
-        f"previews: extracted={len(produced)} missing={len(missing)} of {len(raws)}\n",
+        f"previews: extracted={len(produced) - len(phone_files)} "
+        f"phone_ffmpeg={len(phone_files)} missing={len(missing)} of {len(raws)}\n",
         encoding="utf-8",
     )
 

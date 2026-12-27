@@ -99,14 +99,13 @@ def test_grid_renderer_caches_tiles_and_writes_nothing_into_session(
     result = build_grid(cfg, s, STEM, "stocks")
 
     assert result["stem"] == STEM and result["mode"] == "stocks"
-    assert [t["label"] for t in result["tiles"]] == [
-        "acros", "acros-ye", "acros-r", "acros-g", "astia", "pro-neg-hi",
+    expected = list(grade.KNOWN_STOCKS)
+    assert [t["label"] for t in result["tiles"]] == expected
+    assert [t["variant"] for t in result["tiles"]] == [
+        "color" if stock in grade.COLOR_STOCKS else "mono" for stock in expected
     ]
-    assert [t["variant"] for t in result["tiles"]] == (
-        ["mono"] * 4 + ["color"] * 2
-    )
     assert all(t["tune"] is None for t in result["tiles"])
-    assert len(fake_rt) == 6
+    assert len(fake_rt) == len(expected)
     assert all(call["fast"] is True and call["jpeg_quality"] == 85 for call in fake_rt)
     assert all(call["inputs"][0].name == f"{STEM}.RAF" for call in fake_rt)
     # One cached file per tile, and the color stack names the tile's own stock.
@@ -124,8 +123,9 @@ def test_grid_renderer_caches_tiles_and_writes_nothing_into_session(
     assert all(t["variant"] == "mono" for t in steps["tiles"])
     exposure_minus = next(t for t in steps["tiles"] if t["label"] == "exposure -1 step")
     assert exposure_minus["tune"]["exposure"] == -0.1
-    assert len(fake_rt) == 6 + 2 * len(PARAMS)
-    assert len(list(grid_env.glob("*.jpg"))) == 6 + 2 * len(PARAMS)
+    stock_tiles = len(grade.KNOWN_STOCKS)
+    assert len(fake_rt) == stock_tiles + 2 * len(PARAMS)
+    assert len(list(grid_env.glob("*.jpg"))) == stock_tiles + 2 * len(PARAMS)
 
     # Nothing in the session moved: graded dir, session.yaml, stock, stages.
     assert _tree(s.root() / "graded") == graded_before
@@ -144,20 +144,21 @@ def test_grid_second_run_is_all_cache_hits(
     calls_after_first = len(fake_rt)
     second = build_grid(cfg, s, STEM, "stocks")
 
-    assert len(fake_rt) == calls_after_first == 6
+    stock_tiles = len(grade.KNOWN_STOCKS)
+    assert len(fake_rt) == calls_after_first == stock_tiles
     assert second["tiles"] == first["tiles"]
 
     steps_first = build_grid(cfg, s, STEM, "steps")
     calls_after_steps = len(fake_rt)
     steps_second = build_grid(cfg, s, STEM, "steps")
-    assert len(fake_rt) == calls_after_steps == 6 + 2 * len(PARAMS)
+    assert len(fake_rt) == calls_after_steps == stock_tiles + 2 * len(PARAMS)
     assert steps_second["tiles"] == steps_first["tiles"]
 
     # A changed raw (size/mtime) makes a new cache key, so it renders again.
     raw = s.raw_dir() / f"{STEM}.RAF"
     os.utime(raw, (time.time() + 30, time.time() + 30))
     build_grid(cfg, s, STEM, "stocks")
-    assert len(fake_rt) == calls_after_steps + 6
+    assert len(fake_rt) == calls_after_steps + stock_tiles
 
 
 def test_grid_steps_clamp_and_bad_requests_refused(
@@ -244,7 +245,7 @@ def test_web_grade_grid_job_and_tile_endpoint(
             time.sleep(0.05)
         assert job["state"] == "done", job
         assert job["op"] == "grade-grid"
-        assert len(job["tiles"]) == 6
+        assert len(job["tiles"]) == len(grade.KNOWN_STOCKS)
         assert set(job["tiles"][0]) >= {"label", "token", "stock", "variant", "tune"}
 
         token = job["tiles"][0]["token"]

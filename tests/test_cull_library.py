@@ -478,8 +478,8 @@ def test_cull_page_has_library_and_on_this_day_modes(tmp_path: Path) -> None:
     srv, base = _serve(fixture["cfg"])
     try:
         html = urllib.request.urlopen(f"{base}/").read().decode()
-        assert 'data-mode="library"' in html
-        assert 'data-mode="onthisday"' in html
+        assert 'data-pane="cull"' in html
+        assert 'data-pane="calendar"' in html
         assert 'id="lib-month"' in html and 'id="lib-state"' in html
         assert "/api/library" in html
         assert "/api/cull-mark" in html

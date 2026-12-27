@@ -2702,6 +2702,53 @@ def _do_sessionize_job(
             }
 
 
+def _do_grid_job(
+    cfg: UserConfig, job_key: str, session_path: str, stem: str, mode: str
+) -> None:
+    """Background worker: render one look-comparison grid into the cache."""
+    from .grade import build_grid
+
+    t0 = time.time()
+    try:
+        s = load_session(session_path)
+
+        def _prog(done: int, total: int, message: str) -> None:
+            with _jobs_lock:
+                job = _jobs.get(job_key)
+                if job and job.get("state") == "running":
+                    job.update(
+                        progress=done, total=total,
+                        log=f"{message} {done}/{total}", updated=time.time(),
+                    )
+
+        result = build_grid(cfg, s, stem, mode, progress_cb=_prog)
+        dt = time.time() - t0
+        with _jobs_lock:
+            _jobs[job_key] = {
+                "state": "done",
+                "op": "grade-grid",
+                "log": f"{len(result['tiles'])} tiles ({dt:.0f}s)",
+                "stem": result["stem"],
+                "mode": result["mode"],
+                "tiles": result["tiles"],
+                "progress": len(result["tiles"]),
+                "total": len(result["tiles"]),
+                "error": "",
+                "updated": time.time(),
+            }
+    except Exception as e:  # noqa: BLE001 — surfaced to UI poll
+        with _jobs_lock:
+            _jobs[job_key] = {
+                "state": "error",
+                "op": "grade-grid",
+                "log": "",
+                "progress": 0,
+                "total": 1,
+                "error": str(e),
+                "updated": time.time(),
+            }
+
+
 def _do_job(cfg: UserConfig, path: str, op: str, extra: dict) -> None:
     """Background worker: run one pipeline op, record outcome in _jobs."""
     from .export import run_export
@@ -2957,6 +3004,19 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
                     result["body"],
                     result["content_type"],
                     {"Cache-Control": cache_ctl},
+                )
+            elif u.path == "/api/grid-tile":
+                # GSD-340: serve one cached look-comparison tile by token only.
+                from .grade import grid_tile_path
+
+                path = grid_tile_path(q.get("token", [""])[0])
+                if path is None:
+                    self.send_error(404, "unknown grid tile")
+                    return
+                self._send(
+                    path.read_bytes(),
+                    "image/jpeg",
+                    {"Cache-Control": "public, max-age=31536000, immutable"},
                 )
             elif u.path == "/api/library":
                 # Catalog-backed library cull view (GSD-320): filters, header
@@ -3472,6 +3532,43 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
                     self.send_error(400, str(e))
                     return
                 self._send(json.dumps({"ok": True, "params": params}).encode())
+            elif u.path == "/api/grade-grid":
+                # GSD-340 slice 1: start a background look-comparison grid for
+                # one focused frame. Unknown stem / bad mode is a clean 400.
+                from .grade import GRID_MODES, grid_frame, grid_tile_specs
+
+                mode = str(data.get("mode") or "stocks")
+                stem = str(data.get("stem") or "").strip()
+                try:
+                    if mode not in GRID_MODES:
+                        raise ValueError(
+                            f"unknown grid mode {mode!r}; want {', '.join(GRID_MODES)}"
+                        )
+                    if not stem:
+                        raise ValueError("missing stem")
+                    grid_frame(s, stem)
+                    specs = grid_tile_specs(s, mode)
+                except (FileNotFoundError, ValueError) as e:
+                    self.send_error(400, str(e))
+                    return
+                job_key = f"grade-grid:{s.root()}:{stem}:{mode}"
+                with _jobs_lock:
+                    cur = _jobs.get(job_key, {}).get("state", "idle")
+                    if cur == "running":
+                        self.send_error(409, "grade grid already running")
+                        return
+                    _jobs[job_key] = {
+                        "state": "running", "op": "grade-grid", "log": "",
+                        "progress": 0, "total": len(specs),
+                        "error": "", "updated": time.time(),
+                    }
+                t = threading.Thread(
+                    target=_do_grid_job,
+                    args=(cfg, job_key, str(s.root()), stem, mode),
+                    daemon=True,
+                )
+                t.start()
+                self._send(json.dumps({"ok": True, "job": job_key}).encode())
             else:
                 self.send_error(404)
 

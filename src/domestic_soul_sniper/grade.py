@@ -2,8 +2,14 @@
 
 from __future__ import annotations
 
+import hashlib
+import os
+import re
+import shutil
+import tempfile
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable
+from typing import Any
 
 from .config import UserConfig
 from .engines import rawtherapee as rt
@@ -15,7 +21,9 @@ from .session import (
     Session,
     save_session,
 )
-from .tune import overlay_pp3
+from .tune import PARAMS as TUNE_PARAMS
+from .tune import defaults as tune_defaults
+from .tune import load_tune, overlay_pp3, render_pp3
 
 KNOWN_STOCKS = (
     "acros",
@@ -65,26 +73,41 @@ def _targets_for_stems(session: Session, stems: list[str]) -> list[Path]:
     return targets
 
 
-def grade_stack(session: Session, stock: str, *, variant: str) -> list[Path]:
+def grade_stack(
+    session: Session,
+    stock: str,
+    *,
+    variant: str,
+    tune_params: dict[str, float] | None = None,
+) -> list[Path]:
     """PP3 stack for one grade variant.
 
     Mono: base + mono stock + the session tune.pp3 overlay (tune.yaml was tuned
     against Acros proofs). Color: base + color stock only. The tune overlay is
     deliberately mono-only (GSD-308 decision) so Acros tuning cannot skew the
     color look.
+
+    ``tune_params`` renders the mono tune overlay from these values instead of
+    the session's saved tune.pp3 (GSD-340 look-comparison steps). For the
+    color variant a color stock passed as ``stock`` wins over the session
+    default so a tile can preview any color stock.
     """
     if variant not in VARIANTS:
         raise ValueError(f"unknown variant {variant!r}; want {', '.join(VARIANTS)}")
     base = recipe_pp3("base-neutral-xe3")
     if variant == VARIANT_COLOR:
-        color = validate_color_stock(session.color_stock)
+        chosen = stock if stock in COLOR_STOCKS else session.color_stock
+        color = validate_color_stock(chosen)
         if color is None:
             raise ValueError("session has no color_stock; cannot build a color stack")
         return [base, recipe_pp3(color)]
     stack = [base, recipe_pp3(stock)]
-    tune = overlay_pp3(session.root())
-    if tune is not None:
-        stack.append(tune)
+    if tune_params is not None:
+        stack.append(_tune_params_pp3(tune_params))
+    else:
+        tune = overlay_pp3(session.root())
+        if tune is not None:
+            stack.append(tune)
     return stack
 
 
@@ -213,3 +236,195 @@ def run_preview(
         session.counts["graded_color"] = live["graded_color"]
     save_session(session)
     return [p.name for p in produced]
+
+
+# ---------------------------------------------------------------------------
+# Look-comparison grid (GSD-340 slice 1): render every look for one frame into
+# a cache, never touching the graded dir, session stock, tune files or stages.
+# ---------------------------------------------------------------------------
+
+GRID_MODES = ("stocks", "steps")
+#: Display long edge for one tile (my starting pick; JD to set).
+GRID_TILE_EDGE = 480
+#: Bump when the stack or tile encoding changes, to invalidate the cache.
+RENDERER_VERSION = "grid-1"
+_TOKEN_RE = re.compile(r"^[0-9a-f]{64}$")
+
+
+def grid_cache_dir() -> Path:
+    override = os.environ.get("DOMESTIC_SOUL_SNIPER_GRID_CACHE")
+    if override:
+        return Path(override).expanduser()
+    base = os.environ.get("XDG_CACHE_HOME")
+    root = Path(base).expanduser() if base else Path.home() / ".cache"
+    return root / "domestic-soul-sniper" / "grid"
+
+
+def _clean_tune_params(params: dict[str, float]) -> dict[str, float]:
+    """Clamp override tune values to the tune module's ranges."""
+    clean = tune_defaults()
+    for key, value in params.items():
+        if key not in clean:
+            raise ValueError(f"unknown tune parameter {key!r}")
+        lo, hi = TUNE_PARAMS[key][1], TUNE_PARAMS[key][2]
+        clean[key] = round(max(lo, min(hi, float(value))), 4)
+    return clean
+
+
+def _tune_params_pp3(params: dict[str, float]) -> Path:
+    """Render override tune values to a cached PP3 (one file per value set)."""
+    clean = _clean_tune_params(params)
+    text = _tune_key(clean)
+    key = hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+    path = grid_cache_dir() / "pp3" / f"tune-{key}.pp3"
+    if not path.is_file():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(render_pp3(clean), encoding="utf-8")
+    return path
+
+
+def grid_tile_specs(session: Session, mode: str) -> list[dict[str, Any]]:
+    """Tile specs for one grid mode: label, stock, variant, tune override.
+
+    stocks: every stock selectable in the grading pane; color stocks only on a
+    dual-variant session (a color look needs color_stock). steps: current tune
+    +/- one step per tune parameter, clamped, mono only, same-look tiles at a
+    bound dropped.
+    """
+    if mode not in GRID_MODES:
+        raise ValueError(f"unknown grid mode {mode!r}; want {', '.join(GRID_MODES)}")
+    if mode == "stocks":
+        specs: list[dict[str, Any]] = []
+        for stock in KNOWN_STOCKS:
+            if stock in COLOR_STOCKS:
+                if session.dual_variant():
+                    specs.append(
+                        {"label": stock, "stock": stock,
+                         "variant": VARIANT_COLOR, "tune": None}
+                    )
+            else:
+                specs.append(
+                    {"label": stock, "stock": stock,
+                     "variant": VARIANT_MONO, "tune": None}
+                )
+        return specs
+    current = load_tune(session.root())
+    stock = (session.stock or "acros").lower()
+    if stock not in KNOWN_STOCKS:
+        raise ValueError(f"unknown session stock {stock!r}")
+    specs = []
+    for name, (_default, lo, hi, step) in TUNE_PARAMS.items():
+        base = current[name]
+        for direction in (-1, 1):
+            value = round(max(lo, min(hi, base + direction * step)), 4)
+            if value == base:  # clamped at the bound: same look, no tile
+                continue
+            params = dict(current)
+            params[name] = value
+            sign = "+" if direction > 0 else "-"
+            specs.append(
+                {"label": f"{name} {sign}1 step", "stock": stock,
+                 "variant": VARIANT_MONO, "tune": params}
+            )
+    return specs
+
+
+def _tune_key(tune_params: dict[str, float] | None) -> str:
+    if tune_params is None:
+        return ""
+    clean = _clean_tune_params(tune_params)
+    return ",".join(f"{k}={clean[k]}" for k in sorted(clean))
+
+
+def grid_token(session: Session, raw: Path, spec: dict[str, Any]) -> str:
+    """Cache token for one tile: hash of everything that changes the pixels."""
+    stat = raw.stat()
+    tune = spec.get("tune")
+    if (
+        tune is None
+        and spec["variant"] == VARIANT_MONO
+        and overlay_pp3(session.root()) is not None
+    ):
+        tune = load_tune(session.root())
+    text = (
+        f"{session.root()}|{raw.stem}|{stat.st_size}|{int(stat.st_mtime)}|"
+        f"{spec['stock']}|{spec['variant']}|{_tune_key(tune)}|{RENDERER_VERSION}"
+    )
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def grid_frame(session: Session, stem: str) -> Path:
+    """Resolve the one focused frame for a grid; unknown stem raises."""
+    targets = _targets_for_stems(session, [stem])
+    if len(targets) != 1:
+        raise ValueError(f"stem {stem!r} matched {len(targets)} frames; want one")
+    return targets[0]
+
+
+def grid_tile_path(token: str) -> Path | None:
+    """Cached tile file for a token (64 hex chars only, no filesystem paths)."""
+    if not _TOKEN_RE.fullmatch(str(token or "")):
+        return None
+    path = grid_cache_dir() / f"{token}.jpg"
+    return path if path.is_file() else None
+
+
+def _downscale_tile(cfg: UserConfig, src: Path, dest: Path) -> None:
+    """Shrink a rendered tile to display size; keep the render if no tool."""
+    from . import thumbs
+
+    if thumbs._resize_jpeg(cfg, src, dest, GRID_TILE_EDGE):
+        return
+    shutil.copyfile(src, dest)
+
+
+def build_grid(
+    cfg: UserConfig,
+    session: Session,
+    stem: str,
+    mode: str,
+    progress_cb: Callable[[int, int, str], None] | None = None,
+) -> dict[str, Any]:
+    """Render one look-comparison grid for the focused frame into the cache.
+
+    Writes only under the grid cache. Returns {"stem", "mode", "tiles"} with
+    tiles [{label, token, stock, variant, tune}]; a cache hit skips the render.
+    """
+    raw = grid_frame(session, stem)
+    specs = grid_tile_specs(session, mode)
+    cache_dir = grid_cache_dir()
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    work_dir = Path(tempfile.mkdtemp(prefix="render-", dir=str(cache_dir)))
+    tiles: list[dict[str, Any]] = []
+    try:
+        for index, spec in enumerate(specs, start=1):
+            token = grid_token(session, raw, spec)
+            cache_file = cache_dir / f"{token}.jpg"
+            if not (cache_file.is_file() and cache_file.stat().st_size > 0):
+                stack = grade_stack(
+                    session, spec["stock"], variant=spec["variant"],
+                    tune_params=spec["tune"],
+                )
+                produced = rt.process(
+                    inputs=[raw],
+                    output_dir=work_dir / f"tile-{index}",
+                    pp3_files=stack,
+                    cli=cfg.tools.get("rawtherapee-cli"),
+                    jpeg_quality=85,
+                    fast=True,
+                )
+                if not produced or not produced[0].is_file():
+                    raise RuntimeError(f"no render for tile {spec['label']!r}")
+                tmp = cache_dir / f".{token}.tmp"
+                _downscale_tile(cfg, produced[0], tmp)
+                os.replace(tmp, cache_file)
+            if progress_cb is not None:
+                progress_cb(index, len(specs), "rendering grid tiles")
+            tiles.append(
+                {"label": spec["label"], "token": token,
+                 "stock": spec["stock"], "variant": spec["variant"],
+                 "tune": spec["tune"]}
+            )
+    finally:
+        shutil.rmtree(work_dir, ignore_errors=True)
+    return {"stem": raw.stem, "mode": mode, "tiles": tiles}

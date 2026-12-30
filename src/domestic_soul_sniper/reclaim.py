@@ -17,9 +17,11 @@ Four steps, one gate.  Nothing is deleted until a person approves a list.
     group's keeper.  Deletes nothing and touches no network.
 
 ``approve_manifest``
-    Stamp the owner's name, the time and the list hash on a manifest.  This is
-    the owner review gate from the plan: the manifest carries no approval
-    until a person runs it.
+    Stamp the owner's name, the time and the list hash on a manifest, signed
+    with an HMAC keyed by a key file kept outside the manifest folder.  This
+    is the owner review gate from the plan: the manifest carries no approval
+    until a person runs it, and a hand-edited approval block has no valid
+    signature, so the delete refuses it.
 
 ``delete_manifest``
     Refuses unless the manifest is approved and the confirm word is given, the
@@ -40,7 +42,9 @@ only ever removes files named on an approved manifest.
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
+import os
 import re
 import shlex
 import sqlite3
@@ -59,7 +63,7 @@ from .dupes import (
     keeper_sort_key,
     normalize_month,
 )
-from .paths import DEFAULT_RECLAIM_MANIFESTS
+from .paths import DEFAULT_RECLAIM_APPROVAL_KEY, DEFAULT_RECLAIM_MANIFESTS
 from .remote_scan import resolve_host, resolve_python
 from .snapshot import SnapshotError, _ssh_run
 
@@ -187,6 +191,60 @@ def list_sha256(manifest: dict[str, Any]) -> str:
 
 def default_manifest_dir() -> Path:
     return DEFAULT_RECLAIM_MANIFESTS
+
+
+# ---------------------------------------------------------------------------
+# Approval signature: a hand-edited manifest cannot forge a sign-off
+# ---------------------------------------------------------------------------
+
+#: Signed fields of the approval block.  The HMAC also covers ``list_sha256``,
+#: so an approval cannot be moved to a different list.
+_APPROVAL_FIELDS = ("approver", "approved_at", "note", "list_sha256", "copies", "bytes")
+
+
+def approval_key_path(key_path: str | Path | None = None) -> Path:
+    """Where the approval signing key lives (outside the manifest folder)."""
+    if key_path is not None:
+        return Path(key_path).expanduser()
+    env = os.environ.get("DSS_RECLAIM_APPROVAL_KEY", "").strip()
+    if env:
+        return Path(env).expanduser()
+    return DEFAULT_RECLAIM_APPROVAL_KEY
+
+
+def _approval_key(key_path: str | Path | None = None, *, create: bool) -> bytes:
+    path = approval_key_path(key_path)
+    if path.is_file():
+        text = path.read_text(encoding="utf-8").strip()
+        if text:
+            try:
+                key = bytes.fromhex(text)
+            except ValueError as exc:
+                raise ReclaimError(f"approval key is not valid hex: {path}") from exc
+            if len(key) >= 16:
+                return key
+            raise ReclaimError(f"approval key is too short: {path}")
+        raise ReclaimError(f"approval key is empty: {path}")
+    if not create:
+        raise ReclaimError(
+            f"refusing to delete: approval key not found at {path}; "
+            "cannot verify the sign-off"
+        )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    key = os.urandom(32)
+    try:
+        fd = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        return _approval_key(key_path, create=False)
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        handle.write(key.hex() + "\n")
+    return key
+
+
+def _approval_signature(approval: dict[str, Any], key: bytes) -> str:
+    payload = {name: approval.get(name) for name in _APPROVAL_FIELDS}
+    body = json.dumps(payload, sort_keys=True, separators=(",", ":"))
+    return hmac.new(key, body.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
 # ---------------------------------------------------------------------------
@@ -546,13 +604,16 @@ def approve_manifest(
     approver: str,
     note: str | None = None,
     now: float | None = None,
+    key_path: str | Path | None = None,
 ) -> dict[str, Any]:
     """Record a person's approval of one manifest, bound to its list hash.
 
     Writes ``approval`` with the approver's name, the time and the list hash
-    back into the manifest file.  An approved list that is later rebuilt with
-    a different set of copies has a different hash, so the old approval stops
-    matching and the delete refuses.
+    back into the manifest file, signed with an HMAC over those fields using a
+    key file kept outside the manifest folder.  A hand-edited manifest that
+    pastes in an approval block has no valid signature and the delete refuses.
+    An approved list that is later rebuilt with a different set of copies has
+    a different hash, so the old approval stops matching too.
     """
     name = str(approver or "").strip()
     if not name:
@@ -562,7 +623,7 @@ def approve_manifest(
     summary = manifest_summary(manifest)
     if not summary["totals_match_entries"] or not summary["totals_match_report"]:
         raise ReclaimError("refusing to approve: the manifest totals do not match the report")
-    manifest["approval"] = {
+    approval: dict[str, Any] = {
         "approver": name,
         "approved_at": _iso(now),
         "note": str(note or ""),
@@ -570,6 +631,8 @@ def approve_manifest(
         "copies": summary["copies"],
         "bytes": summary["bytes"],
     }
+    approval["signature"] = _approval_signature(approval, _approval_key(key_path, create=True))
+    manifest["approval"] = approval
     file_path.write_text(json.dumps(manifest, indent=2, sort_keys=False) + "\n", encoding="utf-8")
     return manifest
 
@@ -579,17 +642,36 @@ def approve_manifest(
 # ---------------------------------------------------------------------------
 
 
-def _check_approval(manifest: dict[str, Any]) -> dict[str, Any]:
+def _check_approval(
+    manifest: dict[str, Any], key_path: str | Path | None = None
+) -> dict[str, Any]:
     approval = manifest.get("approval") or {}
     if not approval or not str(approval.get("approver") or "").strip():
         raise ReclaimError(
             "refusing to delete: the manifest has no owner approval; "
             "review it, then run `photo reclaim approve`"
         )
+    if str(manifest.get("list_sha256") or "") != list_sha256(manifest):
+        raise ReclaimError(
+            "refusing to delete: the list changed after it was written; "
+            "rebuild the manifest and review it again"
+        )
     if str(approval.get("list_sha256") or "") != str(manifest.get("list_sha256") or ""):
         raise ReclaimError(
             "refusing to delete: the approval was given for a different list; "
             "review the manifest again"
+        )
+    signature = str(approval.get("signature") or "").strip()
+    if not signature:
+        raise ReclaimError(
+            "refusing to delete: the approval is not signed; a hand-edited "
+            "manifest is not a sign-off; run `photo reclaim approve`"
+        )
+    expected = _approval_signature(approval, _approval_key(key_path, create=False))
+    if not hmac.compare_digest(signature, expected):
+        raise ReclaimError(
+            "refusing to delete: the approval signature does not match; "
+            "a hand-edited manifest is not a sign-off; run `photo reclaim approve`"
         )
     return approval
 
@@ -718,18 +800,20 @@ def delete_manifest(
     min_age_hours: float | None = None,
     manifest_file: str | Path | None = None,
     now: float | None = None,
+    key_path: str | Path | None = None,
 ) -> dict[str, Any]:
     """Delete exactly the copies on an approved manifest, under every gate.
 
     Gates, all checked before a single file is removed: owner approval bound
-    to the list hash, the confirm word, the reviewed totals, an optional
+    to the list hash and signed by the approval key, the confirm word, the
+    reviewed totals, an optional
     minimum wait after approval, and a catalog re-check that every listed path
     is still a non-keeper copy.  Then only the listed paths are unlinked under
     the share root: over SSH to the NAS, or inside ``local_root`` for offline
     rehearsal.  Keeper paths are recomputed from the catalog and can never be
     on the list.  Returns counts, exact bytes freed, and per-path outcomes.
     """
-    approval = _check_approval(manifest)
+    approval = _check_approval(manifest, key_path=key_path)
     if confirm != RECLAIM_CONFIRM:
         raise ReclaimError(
             "refusing to delete: confirmation required "

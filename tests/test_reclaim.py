@@ -37,6 +37,14 @@ SOURCE = "Unprocessed Photos"
 NAS_ROOT = "/volume1/Family Photos/Unprocessed Photos"
 
 
+@pytest.fixture(autouse=True)
+def approval_key(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Each test gets its own approval signing key, never the real one."""
+    key = tmp_path / "reclaim-approval.key"
+    monkeypatch.setenv("DSS_RECLAIM_APPROVAL_KEY", str(key))
+    return key
+
+
 def _insert(
     conn: sqlite3.Connection,
     relative_path: str,
@@ -356,9 +364,99 @@ def test_approve_requires_a_name_and_stamps_the_list_hash(tmp_path: Path) -> Non
     assert approved["approval"]["list_sha256"] == manifest["list_sha256"]
     assert approved["approval"]["approved_at"] == "2023-11-14T22:13:20+00:00"
     assert approved["approval"]["copies"] == 2
+    assert len(approved["approval"]["signature"]) == 64
     # The stamp is on disk, not only in memory.
     on_disk = json.loads(path.read_text(encoding="utf-8"))
     assert on_disk["approval"]["approver"] == "JD"
+
+
+def test_approval_key_is_a_private_file_outside_the_manifest_folder(
+    tmp_path: Path, approval_key: Path
+) -> None:
+    db, _ = _seed(tmp_path)
+    path = write_manifest(_manifest(db), tmp_path / "manifests")
+
+    approve_manifest(path, approver="JD", now=1_700_000_000)
+
+    assert approval_key.is_file()
+    assert approval_key.stat().st_mode & 0o777 == 0o600
+    assert path.parent not in approval_key.parents
+    assert approval_key.read_text(encoding="utf-8").strip() != ""
+
+
+def test_hand_written_approval_block_is_refused_and_deletes_nothing(tmp_path: Path) -> None:
+    db, root = _seed(tmp_path)
+    path = write_manifest(_manifest(db), tmp_path / "manifests")
+    # Forge the sign-off by pasting an approval block into the list file.
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    raw["approval"] = {
+        "approver": "JD",
+        "approved_at": "2023-11-14T22:13:20+00:00",
+        "note": "forged",
+        "list_sha256": raw["list_sha256"],
+        "copies": 2,
+        "bytes": len(A) + len(B),
+    }
+    path.write_text(json.dumps(raw), encoding="utf-8")
+
+    with pytest.raises(ReclaimError, match="approval is not signed"):
+        delete_manifest(
+            load_manifest(path),
+            confirm=RECLAIM_CONFIRM,
+            db_path=db,
+            local_root=str(root),
+        )
+    assert (root / "2014/2014-03/a-1.jpg").is_file()
+    assert (root / "2014/2014-03/b.jpg").is_file()
+
+
+def test_forged_signature_and_edited_approver_are_refused(tmp_path: Path) -> None:
+    db, root = _seed(tmp_path)
+    path = write_manifest(_manifest(db), tmp_path / "manifests")
+    approve_manifest(path, approver="JD", now=1_700_000_000)
+    approved = json.loads(path.read_text(encoding="utf-8"))
+
+    forged = json.loads(json.dumps(approved))
+    forged["approval"]["signature"] = "0" * 64
+    path.write_text(json.dumps(forged), encoding="utf-8")
+    with pytest.raises(ReclaimError, match="signature does not match"):
+        delete_manifest(
+            load_manifest(path),
+            confirm=RECLAIM_CONFIRM,
+            db_path=db,
+            local_root=str(root),
+        )
+
+    renamed = json.loads(json.dumps(approved))
+    renamed["approval"]["approver"] = "Someone Else"
+    path.write_text(json.dumps(renamed), encoding="utf-8")
+    with pytest.raises(ReclaimError, match="signature does not match"):
+        delete_manifest(
+            load_manifest(path),
+            confirm=RECLAIM_CONFIRM,
+            db_path=db,
+            local_root=str(root),
+        )
+    assert (root / "2014/2014-03/a-1.jpg").is_file()
+    assert (root / "2014/2014-03/b.jpg").is_file()
+
+
+def test_delete_refuses_when_the_approval_key_is_missing(
+    tmp_path: Path, approval_key: Path
+) -> None:
+    db, root = _seed(tmp_path)
+    path = write_manifest(_manifest(db), tmp_path / "manifests")
+    approved = approve_manifest(path, approver="JD", now=1_700_000_000)
+    approval_key.unlink()
+
+    with pytest.raises(ReclaimError, match="approval key not found"):
+        delete_manifest(
+            approved,
+            confirm=RECLAIM_CONFIRM,
+            db_path=db,
+            local_root=str(root),
+        )
+    assert (root / "2014/2014-03/a-1.jpg").is_file()
 
 
 def test_approval_stops_matching_when_the_list_is_rebuilt(tmp_path: Path) -> None:

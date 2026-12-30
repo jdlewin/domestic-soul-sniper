@@ -45,13 +45,20 @@ folder) so a list never merges two folders' copies.
   `manifest` refuses to write the list. Keepers never appear in `entries`.
 - `list_sha256`: hash over the scope and every listed copy. Approval binds to
   this hash.
-- `approval`: null until a person runs `photo reclaim approve`.
+- `approval`: null until a person runs `photo reclaim approve`. The approval
+  carries an HMAC signature over the approver, time, list hash, count and
+  bytes, keyed by a private key file kept outside the manifest folder
+  (`~/.local/share/domestic-soul-sniper/reclaim-approval.key`, mode 600, or
+  `--key-file`). A hand-edited approval block has no valid signature and the
+  delete refuses it.
 
 ## Gates on `photo reclaim delete`
 
 All checked before a single file is removed:
 
-1. Owner approval is present and its `list_sha256` matches the manifest's.
+1. Owner approval is present, its `list_sha256` matches the manifest's, and
+   its signature verifies against the approval key. A forged or unsigned
+   approval is refused.
 2. `--confirm DELETE` was passed.
 3. `--expected-files` / `--expected-bytes`, when given, still match.
 4. `--min-age-hours`, when given, has passed since approval.

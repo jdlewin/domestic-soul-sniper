@@ -39,6 +39,11 @@ DEFAULT_DUPES_REMOTE_ROOT = "/volume1/Photo Archive/domestic-soul-sniper/dupes"
 DEFAULT_RECLAIM_MANIFESTS = (
     Path.home() / ".local" / "share" / "domestic-soul-sniper" / "reclaim-manifests"
 )
+# GSD-345: key that signs an owner approval.  Kept outside the manifest folder
+# so a hand-edited manifest cannot forge a sign-off.
+DEFAULT_RECLAIM_APPROVAL_KEY = (
+    Path.home() / ".local" / "share" / "domestic-soul-sniper" / "reclaim-approval.key"
+)
 
 
 def recipe_pp3(name: str) -> Path:

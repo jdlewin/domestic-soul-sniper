@@ -1003,6 +1003,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--approver", required=True, help="Name of the person who reviewed the list"
     )
     rl_approve.add_argument("--note", default=None, help="Short review note")
+    rl_approve.add_argument(
+        "--key-file",
+        default=None,
+        help="Approval signing key (default: ~/.local/share/domestic-soul-sniper/reclaim-approval.key)",
+    )
     rl_approve.add_argument("--json", action="store_true", dest="as_json")
 
     rl_delete = reclaim_sub.add_parser(
@@ -1054,6 +1059,11 @@ def build_parser() -> argparse.ArgumentParser:
             "Refuse the run until the approval is this many hours old "
             "(owner call; no wait when omitted)"
         ),
+    )
+    rl_delete.add_argument(
+        "--key-file",
+        default=None,
+        help="Approval signing key (default: ~/.local/share/domestic-soul-sniper/reclaim-approval.key)",
     )
     rl_delete.add_argument("--json", action="store_true", dest="as_json")
 
@@ -1282,7 +1292,9 @@ def _run_reclaim(args: argparse.Namespace, db_path: Path | None) -> int:
             print(format_dry_run_human(payload))
         return 0 if payload["ok"] else 1
     if args.reclaim_command == "approve":
-        manifest = approve_manifest(args.manifest, approver=args.approver, note=args.note)
+        manifest = approve_manifest(
+            args.manifest, approver=args.approver, note=args.note, key_path=args.key_file
+        )
         if args.as_json:
             print(catalog_to_json(manifest))
         else:
@@ -1307,6 +1319,7 @@ def _run_reclaim(args: argparse.Namespace, db_path: Path | None) -> int:
             expected_bytes=args.expected_bytes,
             min_age_hours=args.min_age_hours,
             manifest_file=args.manifest,
+            key_path=args.key_file,
         )
         if args.as_json:
             print(catalog_to_json(result))

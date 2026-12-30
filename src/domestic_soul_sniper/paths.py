@@ -35,6 +35,10 @@ DEFAULT_SNAPSHOT_REMOTE_ROOT = "/volume1/Photo Archive/domestic-soul-sniper/cata
 DEFAULT_KEPT_RAW_REMOTE_ROOT = "/volume1/Photo Archive/domestic-soul-sniper/kept-raws"
 DEFAULT_SYNC_REMOTE_ROOT = "/volume1/Photo Archive/domestic-soul-sniper/sessions"
 DEFAULT_DUPES_REMOTE_ROOT = "/volume1/Photo Archive/domestic-soul-sniper/dupes"
+# GSD-345: one deletion manifest per folder-month, reviewed before any delete.
+DEFAULT_RECLAIM_MANIFESTS = (
+    Path.home() / ".local" / "share" / "domestic-soul-sniper" / "reclaim-manifests"
+)
 
 
 def recipe_pp3(name: str) -> Path:

@@ -57,6 +57,7 @@ from .purge import (
     hygiene,
     purge_rejected_masters,
 )
+from .reclaim import RECLAIM_CONFIRM
 from .remote_scan import format_scan_remote_human, scan_remote
 from .scanner import format_scan_human, scan_local
 from .scoreboard import ScoreboardError, resolve_history_path, write_report
@@ -808,6 +809,105 @@ def build_parser() -> argparse.ArgumentParser:
     )
     dupes_rep.add_argument("--json", action="store_true", dest="as_json")
 
+    reclaim = sub.add_parser(
+        "reclaim",
+        help="Dedupe reclaim: per folder-month delete lists and a gated delete (GSD-345)",
+    )
+    reclaim_sub = reclaim.add_subparsers(dest="reclaim_command", required=True)
+
+    rl_manifest = reclaim_sub.add_parser(
+        "manifest",
+        help="Write the delete list for one folder-month (extra copies only, keepers kept)",
+    )
+    rl_manifest.add_argument("--db", type=Path, default=None, help="Catalog DB path")
+    rl_manifest.add_argument("--source", required=True, help="Source share name")
+    rl_manifest.add_argument(
+        "--folder",
+        default=None,
+        help="Folder path from the report (e.g. 2014/2014-03); omit when the month has one folder",
+    )
+    rl_manifest.add_argument("--month", required=True, help="Folder-month label (YYYY-MM)")
+    rl_manifest.add_argument(
+        "--out",
+        type=Path,
+        default=None,
+        help="Manifest folder (default: ~/.local/share/domestic-soul-sniper/reclaim-manifests)",
+    )
+    rl_manifest.add_argument("--json", action="store_true", dest="as_json")
+
+    rl_dry = reclaim_sub.add_parser(
+        "dry-run",
+        help="Print a manifest's copy count and exact bytes; delete nothing",
+    )
+    rl_dry.add_argument("--manifest", type=Path, required=True, help="Manifest JSON path")
+    rl_dry.add_argument(
+        "--db", type=Path, default=None, help="Catalog DB path to check agreement against"
+    )
+    rl_dry.add_argument("--json", action="store_true", dest="as_json")
+
+    rl_approve = reclaim_sub.add_parser(
+        "approve",
+        help="Record the owner's review of one manifest (binds approval to the list hash)",
+    )
+    rl_approve.add_argument("--manifest", type=Path, required=True, help="Manifest JSON path")
+    rl_approve.add_argument(
+        "--approver", required=True, help="Name of the person who reviewed the list"
+    )
+    rl_approve.add_argument("--note", default=None, help="Short review note")
+    rl_approve.add_argument("--json", action="store_true", dest="as_json")
+
+    rl_delete = reclaim_sub.add_parser(
+        "delete",
+        help=(
+            "Delete the copies on an approved manifest on the NAS "
+            f"(needs --confirm {RECLAIM_CONFIRM})"
+        ),
+    )
+    rl_delete.add_argument("--manifest", type=Path, required=True, help="Manifest JSON path")
+    rl_delete.add_argument(
+        "--confirm",
+        default=None,
+        help=f"Confirmation word ({RECLAIM_CONFIRM}) required for a real run",
+    )
+    rl_delete.add_argument("--db", type=Path, default=None, help="Catalog DB path")
+    rl_delete.add_argument(
+        "--host", default=None, help="SSH host alias (default: config nas_host)"
+    )
+    rl_delete.add_argument(
+        "--remote-root",
+        default=None,
+        help="Share root on the NAS (default: the source's last scan root)",
+    )
+    rl_delete.add_argument(
+        "--root",
+        type=Path,
+        default=None,
+        help="Local stand-in folder for the share root (offline rehearsal and tests only)",
+    )
+    rl_delete.add_argument("--python", default=None, help="Python on the NAS")
+    rl_delete.add_argument(
+        "--expected-files",
+        type=int,
+        default=None,
+        help="Refuse the run if the reviewed copy count changed",
+    )
+    rl_delete.add_argument(
+        "--expected-bytes",
+        type=int,
+        default=None,
+        help="Refuse the run if the reviewed byte total changed",
+    )
+    rl_delete.add_argument(
+        "--min-age-hours",
+        type=float,
+        default=None,
+        help=(
+            "Refuse the run until the approval is this many hours old "
+            "(owner call; no wait when omitted)"
+        ),
+    )
+    rl_delete.add_argument("--json", action="store_true", dest="as_json")
+
     plexspike = sub.add_parser(
         "plex-spike", help="GSD-304 Plex layout test helpers (test tree only)"
     )
@@ -917,6 +1017,77 @@ def _run_catalog_dupes(args: argparse.Namespace, db_path: Path) -> int:
                 print(f"pushed:   {pushed['path']}")
         return 0
     print(f"error: unknown catalog dupes command {args.dupes_command}", file=sys.stderr)
+    return 2
+
+
+def _run_reclaim(args: argparse.Namespace, db_path: Path | None) -> int:
+    from .reclaim import (
+        approve_manifest,
+        build_manifest,
+        delete_manifest,
+        dry_run_manifest,
+        format_delete_human,
+        format_dry_run_human,
+        format_manifest_human,
+        load_manifest,
+        write_manifest,
+    )
+
+    if args.reclaim_command == "manifest":
+        manifest = build_manifest(
+            db_path,
+            source=args.source,
+            month=args.month,
+            folder=args.folder,
+        )
+        out_path = write_manifest(manifest, args.out)
+        if args.as_json:
+            print(catalog_to_json({**manifest, "path": str(out_path)}))
+        else:
+            print(format_manifest_human(manifest))
+            print(f"wrote:    {out_path}")
+        return 0
+    if args.reclaim_command == "dry-run":
+        manifest = load_manifest(args.manifest)
+        payload = dry_run_manifest(manifest, db_path=args.db)
+        if args.as_json:
+            print(catalog_to_json(payload))
+        else:
+            print(format_dry_run_human(payload))
+        return 0 if payload["ok"] else 1
+    if args.reclaim_command == "approve":
+        manifest = approve_manifest(args.manifest, approver=args.approver, note=args.note)
+        if args.as_json:
+            print(catalog_to_json(manifest))
+        else:
+            approval = manifest["approval"]
+            print(
+                f"approved: {manifest['manifest_id']} by {approval['approver']} "
+                f"at {approval['approved_at']} copies={approval['copies']} "
+                f"bytes={approval['bytes']}"
+            )
+        return 0
+    if args.reclaim_command == "delete":
+        manifest = load_manifest(args.manifest)
+        result = delete_manifest(
+            manifest,
+            confirm=args.confirm,
+            db_path=args.db if args.db is not None else db_path,
+            host=args.host,
+            remote_root=args.remote_root,
+            local_root=str(args.root) if args.root is not None else None,
+            python=args.python,
+            expected_files=args.expected_files,
+            expected_bytes=args.expected_bytes,
+            min_age_hours=args.min_age_hours,
+            manifest_file=args.manifest,
+        )
+        if args.as_json:
+            print(catalog_to_json(result))
+        else:
+            print(format_delete_human(result))
+        return 0
+    print(f"error: unknown reclaim command {args.reclaim_command}", file=sys.stderr)
     return 2
 
 
@@ -1199,6 +1370,11 @@ def main(argv: list[str] | None = None) -> int:
                 return _run_catalog_dupes(args, db_path)
             parser.error(f"unknown catalog command {args.catalog_command}")
             return 2
+
+        if args.command == "reclaim":
+            # `approve` and `dry-run` do not read the catalog unless asked.
+            db_for_reclaim = _catalog_db_path(args) if hasattr(args, "db") else None
+            return _run_reclaim(args, db_for_reclaim)
 
         cfg = require_config()
 

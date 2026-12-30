@@ -548,6 +548,38 @@ folder-month of each non-keeper copy. While candidates are still unhashed the
 report also carries `totals.potential_reclaim_*` as a ceiling; only
 `totals.reclaimable_*` is confirmed by sha256.
 
+### Dedupe reclaim: delete lists and a gated delete (GSD-345)
+
+A delete list (manifest) is built per folder-month from the report. Nothing is
+deleted until a person approves that exact list.
+
+```bash
+# 1. build the list for one folder-month: extra copies only, keeper kept.
+#    Copy count and byte total must match the report row byte for byte.
+photo reclaim manifest --source "Unprocessed Photos" \
+  --folder 2014/2014-03 --month 2014-03 --json
+
+# 2. dry run: copy count, exact bytes, catalog agreement. Deletes nothing.
+photo reclaim dry-run --manifest <manifest.json> --db <catalog.db> --json
+
+# 3. owner review gate: a person's name, bound to the list hash
+photo reclaim approve --manifest <manifest.json> --approver JD
+
+# 4. gated delete: approved list + confirm word + the reviewed totals
+photo reclaim delete --manifest <manifest.json> --confirm DELETE \
+  --expected-files 10084 --expected-bytes 74940000000
+```
+
+Gates on every delete: owner approval bound to the manifest's `list_sha256`
+(a rebuilt list stops matching), the confirm word `DELETE`, the reviewed
+totals, an optional `--min-age-hours` wait after approval, and a catalog
+re-check that every listed path is still a non-keeper copy. Every group's
+keeper is recomputed from the catalog right before the run. The delete runs
+on the NAS over SSH (`--host` for a different account alias); `--root` points
+at a local stand-in folder for offline rehearsal and tests only. Catalog rows
+and shard updates follow the delete in the reclaim pass's own step. See
+`docs/gsd-345-reclaim-manifests.md`.
+
 ### Scoreboard snapshot report (GSD-297)
 
 `photo catalog report --out report.md` writes one Markdown snapshot of the whole

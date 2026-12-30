@@ -38,7 +38,7 @@ from .dates import (
 )
 from .paths import DEFAULT_CATALOG
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 CATALOG_TABLES = ("files", "scan_runs")
 
@@ -311,6 +311,21 @@ _MIGRATION_V6 = """
 SELECT 1;
 """
 
+#: v7 adds the duplicate-marking columns (GSD-346): ``dupe_action`` is the
+#: owner's per-copy verdict for identical files (sha256-confirmed), kept
+#: separate from culling quality marks; ``dupe_marked_at`` is its merge
+#: stamp, same newest-wins rule as cull marks.
+_MIGRATION_V7 = """
+-- v7: per-copy duplicate deletion marks (GSD-346).
+ALTER TABLE files ADD COLUMN dupe_action TEXT
+    CHECK (dupe_action IS NULL OR dupe_action IN ('keep', 'delete'));
+ALTER TABLE files ADD COLUMN dupe_marked_at TEXT;
+CREATE INDEX idx_files_sha256_size ON files (sha256, size_bytes)
+    WHERE sha256 IS NOT NULL AND sha256 <> '';
+CREATE INDEX idx_files_dupe_action ON files (dupe_action)
+    WHERE dupe_action IS NOT NULL;
+"""
+
 # Target schema version -> SQL script upgrading from the previous version.
 MIGRATIONS: dict[int, str] = {
     1: _MIGRATION_V1,
@@ -319,6 +334,7 @@ MIGRATIONS: dict[int, str] = {
     4: _MIGRATION_V4,
     5: _MIGRATION_V5,
     6: _MIGRATION_V6,
+    7: _MIGRATION_V7,
 }
 
 
@@ -975,6 +991,7 @@ def _resolved_rows_cte(where: str, params: list[Any]) -> tuple[str, list[Any]]:
                exif_dt, filename_dt, folder_dt, confidence, session_ref,
                cull_state, cull_marked_at, cull_mark_source,
                sharpness, sharpness_at, sharpness_backend,
+               sha256, dupe_action, dupe_marked_at,
                {SQL_RESOLVED_DT} AS resolved_dt,
                {SQL_RESOLVED_SOURCE} AS resolved_source
         FROM files {where}
@@ -1466,7 +1483,7 @@ def set_cull_mark(
     conn = connect(db_path)
     try:
         row = conn.execute(
-            "SELECT id FROM files WHERE source = ? AND relative_path = ?",
+            "SELECT id, sha256 FROM files WHERE source = ? AND relative_path = ?",
             (src, rel),
         ).fetchone()
         if row is None:
@@ -1476,6 +1493,18 @@ def set_cull_mark(
             "WHERE id = ?",
             (normalized, stamp, label, row["id"]),
         )
+        # A rejected photo is rejected everywhere: reject ripples to every
+        # sha256-confirmed twin copy (GSD-346).  A clear does not ripple —
+        # undoing one mark should not silently un-reject other files.
+        rippled = 0
+        if normalized == "reject" and row["sha256"]:
+            twin = conn.execute(
+                "UPDATE files SET cull_state = 'reject', cull_marked_at = ?, "
+                "cull_mark_source = ? WHERE sha256 = ? AND is_stub = 0 "
+                "AND NOT (source = ? AND relative_path = ?)",
+                (stamp, label, row["sha256"], src, rel),
+            )
+            rippled = twin.rowcount or 0
         conn.commit()
     finally:
         conn.close()
@@ -1485,6 +1514,7 @@ def set_cull_mark(
         "cull_state": normalized,
         "cull_marked_at": stamp,
         "cull_mark_source": label,
+        "rippled_twins": rippled,
     }
 
 
@@ -1672,10 +1702,19 @@ def _cull_frame(row: dict[str, Any]) -> dict[str, Any]:
         "sharpness_at": row.get("sharpness_at"),
         "sharpness_backend": row.get("sharpness_backend"),
         "session_ref": row.get("session_ref") or None,
+        "dupe_action": row.get("dupe_action") or None,
+        "dupe_marked_at": row.get("dupe_marked_at"),
+        "sha256": row.get("sha256") or None,
     }
 
 
 _LIBRARY_STATES = ("all", "unmarked", "keep", "reject")
+_LIBRARY_DUPE_STATES = ("all", "unmarked", "keep", "delete")
+_DUPES_SUBQUERY = (
+    "sha256 IN (SELECT sha256 FROM files WHERE is_stub = 0 "
+    "AND sha256 IS NOT NULL AND sha256 <> '' "
+    "GROUP BY sha256 HAVING COUNT(*) > 1)"
+)
 _LIBRARY_FORMATS = (
     "raw",
     "jpeg",
@@ -1705,6 +1744,8 @@ def catalog_library(
     sort: str = "date",
     soft_threshold: float | None = None,
     no_session: bool = False,
+    dupes_only: bool = False,
+    dupe_state: str = "all",
 ) -> dict[str, Any]:
     """Page over the scanned catalog with filters and state counts (GSD-320).
 
@@ -1733,6 +1774,9 @@ def catalog_library(
     state_word = str(state or "all").strip().lower() or "all"
     if state_word not in _LIBRARY_STATES:
         raise ValueError("state wants all, unmarked, keep or reject")
+    dupe_word = str(dupe_state or "all").strip().lower() or "all"
+    if dupe_word not in _LIBRARY_DUPE_STATES:
+        raise ValueError("dupe_state wants all, unmarked, keep or delete")
     sort_word = str(sort or "date").strip().lower() or "date"
     if sort_word not in LIBRARY_SORTS:
         raise ValueError("sort wants date, softest or sharpest")
@@ -1770,6 +1814,8 @@ def catalog_library(
         "state": state_word,
         "sort": sort_word,
         "no_session": bool(no_session),
+        "dupes_only": bool(dupes_only),
+        "dupe_state": dupe_word,
     }
 
     _, version, _ = _inspect(db_path)
@@ -1804,6 +1850,17 @@ def catalog_library(
         if no_session:
             # "Not in a shoot" month tabs: only frames no session references.
             clauses.append("session_ref IS NULL")
+        if dupes_only:
+            # Library duplicates switch (GSD-346): only files with at least
+            # one sha256-confirmed twin anywhere in the catalog.
+            clauses.append("sha256 IS NOT NULL AND sha256 <> ''")
+            clauses.append(_DUPES_SUBQUERY)
+        if dupe_word == "delete":
+            clauses.append("dupe_action = 'delete'")
+        elif dupe_word == "keep":
+            clauses.append("dupe_action = 'keep'")
+        elif dupe_word == "unmarked":
+            clauses.append("(dupe_action IS NULL OR dupe_action = '')")
         if day_param:
             clauses.append("substr(resolved_dt, 6, 5) = ?")
             qparams.append(day_param)
@@ -1838,6 +1895,14 @@ def catalog_library(
             "keep": int(counts_row["keep"]),
             "reject": int(counts_row["reject"]),
         }
+        dupe_queue = None
+        if dupes_only or dupe_word != "all":
+            qrow = conn.execute(
+                f"SELECT COUNT(*) AS n, COALESCE(SUM(size_bytes), 0) AS b "
+                f"FROM ({sub}) {base_where}",
+                qparams,
+            ).fetchone()
+            dupe_queue = {"files": int(qrow["n"]), "bytes": int(qrow["b"])}
 
         page_clauses = list(clauses)
         page_params = list(qparams)
@@ -1885,6 +1950,7 @@ def catalog_library(
             "page_size": page_size,
             "pages": pages,
             "has_more": offset + len(frames) < state_total,
+            "dupe_queue": dupe_queue,
             "sort": sort_word,
             "soft_threshold": threshold,
             "frames": frames,

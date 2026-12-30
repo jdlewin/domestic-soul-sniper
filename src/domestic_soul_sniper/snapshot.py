@@ -115,6 +115,8 @@ FILES_COLUMNS = (
     "sharpness",
     "sharpness_at",
     "sharpness_backend",
+    "dupe_action",
+    "dupe_marked_at",
 )
 
 #: Tables copied from the verified SQLite backup (bookkeeping only; the
@@ -507,6 +509,16 @@ def _merge_pair(left: dict[str, Any], right: dict[str, Any]) -> dict[str, Any]:
     else:
         for field in ("cull_state", "cull_marked_at", "cull_mark_source"):
             merged[field] = None
+
+    # Duplicate verdicts (GSD-346): same newest-stamp rule as cull marks.
+    duped = [row for row in (left, right) if row.get("dupe_marked_at")]
+    if duped:
+        winner = max(duped, key=lambda row: str(row.get("dupe_marked_at")))
+        merged["dupe_action"] = winner.get("dupe_action")
+        merged["dupe_marked_at"] = winner.get("dupe_marked_at")
+    else:
+        merged["dupe_action"] = None
+        merged["dupe_marked_at"] = None
 
     # Machine sharpness hints: the newest scored row wins; a row that was
     # never scored does not clear a score from another machine.

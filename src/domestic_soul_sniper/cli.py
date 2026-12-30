@@ -951,6 +951,37 @@ def build_parser() -> argparse.ArgumentParser:
     )
     dupes_rep.add_argument("--json", action="store_true", dest="as_json")
 
+    dupes_twins = dupes_sub.add_parser(
+        "twins",
+        help="Every identical copy of one catalog file, with the keeper-rule suggestion",
+    )
+    dupes_twins.add_argument("--db", type=Path, default=None, help="Catalog DB path")
+    dupes_twins.add_argument("--source", required=True, help="Source share name")
+    dupes_twins.add_argument("--path", required=True, help="Share-relative path")
+    dupes_twins.add_argument("--json", action="store_true", dest="as_json")
+
+    dupes_mark = dupes_sub.add_parser(
+        "mark",
+        help="Mark one copy of a duplicate set keep / delete / clear (GSD-346)",
+    )
+    dupes_mark.add_argument("--db", type=Path, default=None, help="Catalog DB path")
+    dupes_mark.add_argument("--source", required=True, help="Source share name")
+    dupes_mark.add_argument(
+        "--path", required=True, action="append", help="Share-relative path (repeatable)"
+    )
+    dupes_mark.add_argument(
+        "--action", required=True, choices=("keep", "delete", "clear"),
+        help="Verdict for this copy",
+    )
+
+    dupes_export = dupes_sub.add_parser(
+        "export", help="The queued deletion list (owner-marked duplicate copies)"
+    )
+    dupes_export.add_argument("--db", type=Path, default=None, help="Catalog DB path")
+    dupes_export.add_argument("--source", default=None, help="Filter by source share")
+    dupes_export.add_argument("--csv", type=Path, default=None, help="Write CSV here")
+    dupes_export.add_argument("--json", action="store_true", dest="as_json")
+
     plexspike = sub.add_parser(
         "plex-spike", help="GSD-304 Plex layout test helpers (test tree only)"
     )
@@ -1058,6 +1089,52 @@ def _run_catalog_dupes(args: argparse.Namespace, db_path: Path) -> int:
             print(format_dupes_report_human(payload))
             if pushed:
                 print(f"pushed:   {pushed['path']}")
+        return 0
+    if args.dupes_command == "twins":
+        from .dupes import dupe_twins
+
+        payload = dupe_twins(db_path, source=args.source, relative_path=args.path)
+        if args.as_json:
+            print(catalog_to_json(payload))
+        else:
+            twins = payload.get("twins") or []
+            if payload.get("no_fingerprint"):
+                print(f"{args.source}:{args.path} has no sha256 — cannot find twins yet")
+                return 1
+            print(f"copies: {len(twins)}  reclaim if all-but-keeper: {payload.get('reclaimable_bytes', 0)} bytes")
+            for t in twins:
+                role = "KEEPER" if t.get("suggested_keeper") else "copy"
+                star = "*" if t.get("is_query_file") else " "
+                mark = t.get("dupe_action") or "-"
+                print(f" {star} [{role:6}] mark={mark:6} {t['source']}:{t['relative_path']}")
+        return 0
+    if args.dupes_command == "mark":
+        from .dupes import mark_dupe
+
+        results = [
+            mark_dupe(db_path, source=args.source, relative_path=p, action=args.action)
+            for p in args.path
+        ]
+        if args.as_json:
+            print(catalog_to_json({"marked": results}))
+        else:
+            for r in results:
+                print(f"marked {r['action'] if 'action' in r else args.action:>6}: {r['source']}:{r['relative_path']}")
+        return 0
+    if args.dupes_command == "export":
+        from .dupes import delete_manifest, manifest_csv
+
+        manifest = delete_manifest(db_path, source=args.source)
+        if args.csv:
+            args.csv.write_text(manifest_csv(manifest), encoding="utf-8")
+            print(f"csv:      {args.csv}")
+        if args.as_json:
+            print(catalog_to_json(manifest))
+        else:
+            print(
+                f"queued:   {manifest['count']} files · {manifest['reclaim_bytes']} bytes "
+                f"({manifest['reclaim_gb']:.2f} GB)"
+            )
         return 0
     print(f"error: unknown catalog dupes command {args.dupes_command}", file=sys.stderr)
     return 2

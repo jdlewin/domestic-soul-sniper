@@ -44,10 +44,15 @@ photo catalog on-this-day [MM-DD] [--day MM-DD] [--db PATH] [--source SHARE] [--
 photo catalog strip       [--db PATH] [--source SHARE] [--month YYYY-MM] [--day YYYY-MM-DD] [--json]
 photo catalog correct     [--db PATH] --offset SECONDS (--month YYYY-MM | --path PREFIX... | --session DIR) [--source SHARE] [--json]
 photo catalog correct     [--db PATH] --frame PATH --corrected-dt ISO [--confidence 0..1] [--session DIR] [--json]
+photo catalog sharpness   [--db PATH] [--source SHARE] [--month YYYY-MM] [--month-day MM-DD] [--filename TEXT] [--format CLASS] [--state STATE] [--limit N] [--rescore] [--json]
 photo catalog snapshot    [--db PATH] [--push | --pull] [--out PATH] [--snapshot ID] [--root PATH] [--host HOST] [--remote-root PATH] [--json]
 photo catalog restore <snapshot> [--db PATH] [--snapshots-dir PATH] [--force] [--json]
+photo catalog shards push    [--db PATH] [--source SHARE] [--chunk PATH]... [--run ID] [--root PATH] [--host HOST] [--remote-root PATH] [--json]
+photo catalog shards pull    [--db PATH] [--root PATH] [--host HOST] [--remote-root PATH] [--cache PATH] [--rebuild] [--force] [--json]
+photo catalog shards rebuild [--db PATH] [--root PATH] [--host HOST] [--remote-root PATH] [--cache PATH] [--force] [--json]
+photo catalog shards status  [--root PATH] [--host HOST] [--remote-root PATH] [--verify] [--json]
 photo hygiene <session> [--json] [--cooling-off-days N | --clear-cooling-off-days]
-photo purge   <session> [--dry-run] [--confirm PURGE] [--expected-files N] [--json]
+photo purge   <session> [--dry-run] [--confirm PURGE] [--expected-images N] [--expected-files N] [--json]
 photo watch-cards <mount> [--port N] [--state-dir DIR] [--no-open] [--json]
 photo watch-cards --watch [--root DIR]... [--port N] [--poll-seconds S] [--no-open] [--json]
 ```
@@ -288,6 +293,25 @@ The cull page (`/`) gains two modes next to proofs/grading/export:
 Click any card to open a larger preview (1024 px thumb) with filename, capture
 time, source, size and folder. Non-goal: video thumbs are a placeholder tile.
 
+### Machine sharpness hints (GSD-88)
+
+A suggestion, never an auto-reject: a person still marks keep or reject.
+`photo catalog sharpness` scores proof images in bites (same filters as the
+library plus `--limit`, default 60; rows already scored are skipped unless
+`--rescore`). `sharpness.py` tries ImageMagick (`magick`/`convert`) first and
+falls back to `ffmpeg` on machines without it (this Mac). The score is the
+variance of a 3x3 Laplacian edge filter on a grayscale copy scaled to 512 px
+(ImageMagick fx `standard_deviation`, squared to 8-bit pixel units). Higher is
+sharper. The session `proof/neutral` JPEG is used when local; otherwise the
+same 1024 px preview the library shows is materialised through `thumbs.py`.
+
+Scores live on the catalog row (schema v5): `sharpness`, `sharpness_at`,
+`sharpness_backend`; rescans keep them and snapshots carry them (newest
+`sharpness_at` wins on merge). The library accepts `sort=date|softest|sharpest`
+(unscored rows last) and shows a **looks soft** badge when the score is under
+`sharpness_soft_threshold` in config (default 100.0 — a starting guess for JD
+to tune, not a verdict). A badge never changes a cull mark.
+
 ### Library chrome, calendar/sessionize rail and command palette (GSD-329)
 
 The cull page (`/`) now carries the refined Elyx app chrome:
@@ -441,6 +465,94 @@ The control folder `/volume1/Photo Archive/domestic-soul-sniper/` does not
 exist on the NAS yet; JD creates it and grants write on that subfolder only.
 Until then use `--root <local-dir>` or test against local snapshot paths. The
 NAS photo shares stay read-only.
+
+### Canonical shard store: incremental push and pull (GSD-312)
+
+The canonical catalog record is now an **append-only shard store** on the NAS
+control folder. SQLite snapshots from GSD-296 remain as convenience copies
+alongside shards, never as the canonical record.
+
+```text
+/volume1/Photo Archive/domestic-soul-sniper/catalog/shard-store/
+  manifest.jsonl                       # append-only: one JSON line per shard, never edited
+  shards/<sha256>.jsonl.gz             # immutable gzipped JSONL of the exact scanner rows
+```
+
+The default remote root is the control folder from `snapshot_remote_root`
+(`/volume1/Photo Archive/domestic-soul-sniper/catalog`); `--root <local-dir>`
+points at a local stand-in for offline work and tests. Only this subtree is
+ever written — the rest of the NAS stays read-only.
+
+One shard line is keyed by `(source, chunk_path, scan_run_id)` and records:
+`format`, `format_version`, `shard_id` (the payload sha256), `source`,
+`chunk_path`, `scan_run_id`, `schema_version`, `app_version`,
+`merge_protocol`, `rows`, `bytes`, `sha256`, `path`, `created_at`, and
+`supersedes` (the previous shard id for the same source + chunk, or null).
+`supersedes` is how a re-scan of one chunk replaces the older shard without
+editing or deleting the old line.
+
+```bash
+# publish only the chunks this machine just scanned (repeatable --chunk;
+# omit --chunk to publish every completed chunk for --source / all sources)
+photo catalog shards push --db ./catalog.db --source "Unprocessed Photos" --chunk 2021/2021-07
+photo catalog shards push --db ./catalog.db --source "Unprocessed Photos" --root ./control
+
+# verify the manifest and every active shard payload
+photo catalog shards status --root ./control --verify
+
+# fetch only shards this machine lacks, merge them into the existing catalog
+photo catalog shards pull --db ./catalog.db --root ./control
+
+# delete-and-rebuild the local catalog purely from the shards
+photo catalog shards rebuild --db ./catalog.db --root ./control --force
+```
+
+**Push safety.** Push verifies the payload against its manifest line before
+storing anything: a bad sha256, row count, byte total, source, or chunk is
+refused with a clear error. Pushing an identical shard again (same sha256) is
+a quiet no-op, not an error. A conflicting payload for the same
+`(source, chunk_path, scan_run_id)` is refused.
+
+**Pull and merge.** Pull fetches only shards missing from the local cache
+(`<db>.shard-cache/`), verifies each payload, computes canonical manifest
+totals (unique merged rows, chunks, bytes), and merges only shards this
+database has not applied yet (tracked in `<db>.shards.json`). Incoming rows
+are upserted; rows outside the pulled chunks are left untouched. Per-chunk
+row counts are checked against the manifest line. `shards pull --rebuild
+--force` (or `shards rebuild --force`) rebuilds from shards alone and must
+produce identical aggregates.
+
+**Merge rules (`shard-merge-v1`).** The natural key is
+`(source, relative_path)`. For rows seen more than once:
+
+* the newer scan run wins for mutable scan-derived fields: `folder`,
+  `filename`, `extension`, `container`, `frame_class`, `is_stub`,
+  `size_bytes`, `mtime`, `folder_year`, `folder_month`, `folder_year_month`,
+  `folder_dt`, `folder_dt_raw`, `filename_dt`, `filename_dt_raw`, `exif_dt`,
+  `exif_dt_raw`, non-user `corrected_dt` / `corrected_source` / `confidence`
+  / `date_confidence_label`, `last_scan_run_id`, and `updated_at`;
+* user date fixes (`corrected_source` is `user-uniform` or `user-frame`)
+  always win over scan-derived dates; the most recent user fix wins a tie;
+* enrichment fields (`sha256`, `hashed_at`, `session_ref`,
+  `last_scan_run_id`) keep the latest non-null value.
+
+**Schema mismatch is loud.** A manifest line or shard written by a different
+catalog schema version (for example v2 against v3 code) is refused with a
+non-zero exit and no database write — it is never migrated silently.
+
+**Two phases.** Phase 1 (bulk load) has exactly **one writer**: the Mac/Larry
+team publishes shards per top-level folder while the GSD-298 inventory runs;
+other machines stay read-only replicas and only call `shards pull`. Phase 2
+(parallel incremental scanning) starts once bulk load completes: several
+machines scan different chunks at the same time, publish only their own chunk
+shards, and disjoint chunks merge cleanly. A re-scan of the same chunk on
+another machine appends a `supersedes` line and resolves by the merge rules
+above. Manifest appends use a lock so parallel pushes do not interleave lines.
+
+**Jeanine's skill.** Once shards exist, `skills/jeanine-catalog` must call
+these commands (`photo catalog shards pull` to catch up a read-only replica,
+`photo catalog shards push` only if she is ever given the single-writer role)
+and must not invent its own sync or copy database files between machines.
 
 ### Session sync with the NAS (GSD-303)
 
@@ -728,8 +840,8 @@ photo hygiene <session> --clear-cooling-off-days
 photo purge <session> --dry-run
 photo purge <session> --dry-run --json
 
-# real run: needs the confirmation word and the reviewed file count
-photo purge <session> --confirm PURGE --expected-files 5
+# real run: needs the confirmation word and the reviewed image + file counts
+photo purge <session> --confirm PURGE --expected-images 1 --expected-files 5
 ```
 
 Gates (all must hold before a reject is purge-eligible):
@@ -1045,7 +1157,9 @@ photo status <session> --json          # all stages true
 
 - `recipes/rawtherapee/base-neutral-xe3.pp3` — neutral X-E3 base
 - `recipes/rawtherapee/acros.pp3` (+ `acros-ye`, `acros-r`, `acros-g`) — B&W ACROS-like stocks
-- `recipes/rawtherapee/pro-neg-hi.pp3`, `astia.pp3`, `velvia.pp3` — color variant stocks
+- `recipes/rawtherapee/velvia.pp3` — color stock, punchy saturated look
+- `recipes/rawtherapee/pro-neg-hi.pp3` — color stock, muted portrait look
+- `recipes/rawtherapee/astia.pp3` — color stock, soft look
 - `recipes/exports/default.yaml` — print + web 2048
 
 ## Tests

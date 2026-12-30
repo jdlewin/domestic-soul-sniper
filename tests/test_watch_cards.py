@@ -121,7 +121,7 @@ def test_card_launches_once_and_url_serves_gap_proposals(
         assert first["server_started"] is False
         assert len(opened) == 1
         assert opened[0] == first["url"]
-        assert "/sessionize?path=" in opened[0]
+        assert "/?pane=sessionize&path=" in opened[0]
 
         # The opened URL is the GSD-300 page; its backend already has frames
         # and one gap proposal for this card.
@@ -397,7 +397,7 @@ def test_cli_watch_cards_prints_url_without_browser(
     ])
     assert rc == 0
     out = capsys.readouterr().out.strip()
-    assert "http://127.0.0.1:8124/sessionize?path=" in out
+    assert "http://127.0.0.1:8124/?pane=sessionize&path=" in out
     assert "\n" not in out
     assert "open " in out
 

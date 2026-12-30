@@ -106,6 +106,186 @@ def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def _catalog_fixture(tmp_path: Path):
+    from domestic_soul_sniper.catalog import init_catalog
+    from domestic_soul_sniper.scanner import scan_local
+
+    root = tmp_path / "nas" / "Family Photos"
+    payloads = {
+        "2021/2021-09/2021-09-19T12-00-00_a.jpg": b"\xff\xd8" + b"a" * 300,
+        "2021/2021-09/2021-09-19T12-05-00_b.RAF": b"II*\x00" + b"b" * 300,
+        "2021/2021-09/clip.mov": b"fake mov bytes",
+        "2021/2021-10/2021-10-01T09-00-00_z.jpg": b"\xff\xd8" + b"z" * 300,
+        # Undated phone export: no EXIF/filename datetime anywhere; only
+        # the folder month 2022-01 can date it (the reported failure).
+        "2022/2022-01/IMG_4073.HEIC": b"ftypheic" + b"h" * 300,
+    }
+    for rel, payload in payloads.items():
+        target = root / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(payload)
+    cfg = _cfg(tmp_path / "archive", tmp_path)
+    db = Path(cfg.catalog_path)
+    init_catalog(db)
+    scan_local(root, db, source="Family Photos")
+    return cfg, root, payloads
+
+
+def test_catalog_still_frames_lists_prefix_in_capture_order(tmp_path: Path) -> None:
+    cfg, _root, _payloads = _catalog_fixture(tmp_path)
+
+    frames = sessionize.list_catalog_frames(cfg, "Family Photos", "2021/2021-09")
+
+    # Stills only (the .mov is excluded), capture order, catalog rel paths.
+    assert [f["name"] for f in frames] == [
+        "2021-09-19T12-00-00_a.jpg",
+        "2021-09-19T12-05-00_b.RAF",
+    ]
+    assert frames[0]["relative_path"] == "2021/2021-09/2021-09-19T12-00-00_a.jpg"
+    assert frames[0]["dt"].startswith("2021-09-19T12:00")
+    assert frames[0]["index"] == 0
+
+
+def test_create_sessions_from_catalog_referenced(tmp_path: Path) -> None:
+    cfg, root, _payloads = _catalog_fixture(tmp_path)
+
+    created = sessionize.create_sessions_from_catalog(
+        cfg,
+        "Family Photos",
+        "2021/2021-09",
+        [{"start": 0, "end": 1, "name": "weaving"}],
+        mode="referenced",
+    )
+
+    assert len(created) == 1
+    session = created[0]
+    assert session.name == "weaving"
+    assert session.date == "2021-09-19"
+    assert session.source_mode == "referenced"
+    expected = str(root / "2021/2021-09/2021-09-19T12-00-00_a.jpg")
+    assert list(session.source_paths.values())[0] == expected
+    assert (Path(session.path) / "session.yaml").is_file()
+    loaded = load_session(session.path)
+    assert loaded.name == "weaving"
+    assert loaded.counts["raw"] == 2
+
+
+def test_create_sessions_from_catalog_copied(tmp_path: Path, monkeypatch) -> None:
+    cfg, _root, payloads = _catalog_fixture(tmp_path)
+
+    def _fake_proof(cfg, session, **_kw):
+        session.stages.proofed = True
+        return session
+
+    monkeypatch.setattr(sessionize.proof, "run_proof", _fake_proof)
+
+    created = sessionize.create_sessions_from_catalog(
+        cfg,
+        "Family Photos",
+        "2021/2021-09",
+        [{"start": 0, "end": 0, "name": "copied-one"}],
+        mode="copied",
+    )
+
+    assert len(created) == 1
+    session = created[0]
+    assert session.source_mode == "copied"
+    copied = Path(session.path) / "raw" / "2021-09-19T12-00-00_a.jpg"
+    assert copied.read_bytes() == payloads["2021/2021-09/2021-09-19T12-00-00_a.jpg"]
+    assert (Path(session.path) / "session.yaml").is_file()
+
+
+def test_create_session_from_explicit_frames(tmp_path: Path) -> None:
+    cfg, root, _payloads = _catalog_fixture(tmp_path)
+
+    # Non-contiguous, out of order input: exactly these two frames, capture
+    # order, no range slice of any folder listing involved.
+    session = sessionize.create_session_from_frames(
+        cfg,
+        "Family Photos",
+        [
+            "2021/2021-10/2021-10-01T09-00-00_z.jpg",
+            "2021/2021-09/2021-09-19T12-00-00_a.jpg",
+        ],
+        "explicit-two",
+        mode="referenced",
+    )
+
+    assert session.name == "explicit-two"
+    assert session.date == "2021-09-19"
+    assert session.counts["raw"] == 2
+    assert sorted(session.source_paths.values()) == sorted([
+        str(root / "2021/2021-09/2021-09-19T12-00-00_a.jpg"),
+        str(root / "2021/2021-10/2021-10-01T09-00-00_z.jpg"),
+    ])
+    assert (Path(session.path) / "session.yaml").is_file()
+
+
+def test_create_session_from_explicit_frames_rejects_missing(tmp_path: Path) -> None:
+    cfg, _root, _payloads = _catalog_fixture(tmp_path)
+
+    with pytest.raises(ValueError, match="not catalog stills"):
+        sessionize.create_session_from_frames(
+            cfg,
+            "Family Photos",
+            ["2021/2021-09/clip.mov"],
+            "nope",
+            mode="referenced",
+        )
+
+
+def test_create_session_from_undated_heic_uses_folder_month(
+    tmp_path: Path,
+) -> None:
+    cfg, _root, _payloads = _catalog_fixture(tmp_path)
+
+    session = sessionize.create_session_from_frames(
+        cfg,
+        "Family Photos",
+        ["2022/2022-01/IMG_4073.HEIC"],
+        "undated-heic",
+        mode="referenced",
+    )
+
+    assert session.date == "2022-01-01"
+    assert session.counts["raw"] == 1
+    assert list(session.source_paths.values()) == [
+        str(_root / "2022/2022-01/IMG_4073.HEIC")
+    ]
+
+
+def test_create_copied_heic_session_fills_proofs(tmp_path: Path, monkeypatch) -> None:
+    from domestic_soul_sniper import thumbs
+
+    cfg, _root, _payloads = _catalog_fixture(tmp_path)
+
+    def _boom(*_a, **_k):
+        raise AssertionError("RAF proof path must not run for HEIC-only sessions")
+
+    monkeypatch.setattr(sessionize.proof, "run_proof", _boom)
+    monkeypatch.setattr(
+        thumbs,
+        "thumb_for",
+        lambda cfg, source, rel, edge=320: {
+            "body": b"\xff\xd8proof\xff\xd9",
+            "placeholder": False,
+        },
+    )
+
+    session = sessionize.create_session_from_frames(
+        cfg,
+        "Family Photos",
+        ["2022/2022-01/IMG_4073.HEIC"],
+        "heic-copy",
+        mode="copied",
+    )
+
+    proof = session.proof_neutral_dir() / "IMG_4073.jpg"
+    assert proof.is_file()
+    assert proof.read_bytes().startswith(b"\xff\xd8")
+    assert session.stages.proofed is True
+
+
 def test_list_frames_is_capture_order(fake_exiftool, tmp_path: Path) -> None:
     parent = tmp_path / "card"
     _make_fixture(parent)
@@ -339,9 +519,8 @@ def test_http_sessionize_endpoints(
             return e.code, e.read()
 
     try:
-        status, body = get("/sessionize")
-        assert status == 200
-        assert b"sessionize" in body and b"/api/sessionize" in body
+        status, _body = get("/sessionize")
+        assert status == 404  # standalone page dumped; pane lives in main UI
 
         qs = urllib.parse.urlencode({"path": str(parent)})
         status, body = get("/api/sessionize?" + qs)
@@ -464,3 +643,270 @@ def test_sync_refuses_referenced_session(fake_exiftool, tmp_path: Path) -> None:
     with pytest.raises(sync.SyncError, match="referenced session"):
         sync.sync_session(ref, mode="push", root=tmp_path / "nas")
     assert not (tmp_path / "nas").exists()
+
+
+# ---------------------------------------------------------------------------
+# GSD-333: a JPG card works on the page endpoint and the copied create path
+# ---------------------------------------------------------------------------
+
+JPG_CAPTURE_TIMES = {
+    "DSC01234.JPG": datetime(2024, 12, 26, 9, 0, 0),
+    "DSC01235.JPG": datetime(2024, 12, 26, 9, 1, 30),
+    "DSC01236.JPG": datetime(2024, 12, 26, 9, 2, 10),
+    "DSC01237.JPG": datetime(2024, 12, 26, 13, 0, 0),
+}
+
+JPG_ORDER = ["DSC01234.JPG", "DSC01235.JPG", "DSC01236.JPG", "DSC01237.JPG"]
+
+
+@pytest.fixture()
+def jpg_exiftool(monkeypatch):
+    """exiftool stub for a Sony NEX-5N JPG card."""
+
+    def _batch(paths, exiftool):
+        out = {}
+        for p in paths:
+            dt = JPG_CAPTURE_TIMES.get(Path(p).name)
+            if dt is None:
+                continue
+            out[str(p)] = {
+                "DateTimeOriginal": dt.strftime("%Y:%m:%d %H:%M:%S"),
+                "Model": "NEX-5N",
+            }
+        return out
+
+    monkeypatch.setattr(import_card, "_exiftool_batch", _batch)
+
+
+def _make_jpg_card(parent: Path) -> None:
+    for name in JPG_ORDER:
+        p = parent / "DCIM" / "100MSDCF" / name
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(b"\xff\xd8\xff\xe0fake-jpeg-" + name.encode() + b"-" + b"x" * 1024)
+    (parent / "DCIM" / "100MSDCF" / "notes.txt").write_text("not a frame", encoding="utf-8")
+
+
+def test_jpg_card_lists_on_the_page_endpoint(jpg_exiftool, tmp_path: Path, monkeypatch) -> None:
+    parent = tmp_path / "card"
+    _make_jpg_card(parent)
+    monkeypatch.setattr(web, "_allowed_source", lambda p: Path(p).expanduser().resolve())
+    monkeypatch.setattr(sessionize, "thumb_cache_dir", lambda: tmp_path / "thumbs")
+
+    srv = web.make_server(_cfg(tmp_path / "archive", tmp_path), port=0)
+    port = srv.server_address[1]
+    thread = threading.Thread(target=srv.serve_forever, daemon=True)
+    thread.start()
+    base = f"http://127.0.0.1:{port}"
+
+    def get(path: str) -> tuple[int, bytes]:
+        try:
+            with urllib.request.urlopen(base + path, timeout=5) as r:
+                return r.status, r.read()
+        except urllib.error.HTTPError as e:
+            return e.code, e.read()
+
+    try:
+        qs = urllib.parse.urlencode({"path": str(parent)})
+        status, body = get("/api/sessionize?" + qs)
+        assert status == 200, body[:300]
+        payload = json.loads(body)
+        assert payload["count"] == 4
+        assert [f["name"] for f in payload["frames"]] == JPG_ORDER
+        assert all(f["format"] == "JPG" and f["frame_class"] == "jpg" for f in payload["frames"])
+        assert all(f["camera"] == "NEX-5N" for f in payload["frames"])
+        assert all(f["dt_source"] == "exif" for f in payload["frames"])
+        # one 3.5-hour gap splits the card into two proposed ranges
+        assert [p["start"] for p in payload["proposed"]] == [0, 3]
+        assert [g["split_index"] for g in payload["proposals"]] == [3]
+        assert payload["modes"] == ["copied", "referenced"]
+
+        # The thumbnail endpoint serves a JPG frame instead of 404ing.
+        rel = "DCIM/100MSDCF/DSC01234.JPG"
+        qs = urllib.parse.urlencode({"path": str(parent), "rel": rel})
+        status, body = get("/api/sessionize/thumb?" + qs)
+        assert status == 200
+        assert body.startswith(b"\xff\xd8")
+
+        # A relative path that escapes the folder is still refused.
+        qs = urllib.parse.urlencode({"path": str(parent), "rel": "../../outside.jpg"})
+        status, _body = get("/api/sessionize/thumb?" + qs)
+        assert status == 404
+
+        # A missing frame has no preview: the page's placeholder path (404).
+        qs = urllib.parse.urlencode({"path": str(parent), "rel": "DCIM/100MSDCF/GONE.JPG"})
+        status, _body = get("/api/sessionize/thumb?" + qs)
+        assert status == 404
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_jpg_card_copied_create_end_to_end(jpg_exiftool, tmp_path: Path) -> None:
+    parent = tmp_path / "card"
+    _make_jpg_card(parent)
+    cfg = _cfg(tmp_path / "archive", tmp_path)
+    before = _snapshot_tree(parent)
+
+    [made] = sessionize.create_sessions(
+        cfg,
+        parent,
+        [{"start": 0, "end": 2, "name": "Sony Walk"}],
+        mode="copied",
+    )
+    sess = load_session(made.path)
+    assert sess.name == "sony-walk"
+    assert sess.source_mode == "copied"
+    assert sess.camera == "NEX-5N"
+    assert sess.counts["raw"] == 3
+    assert sess.counts["imported_copied"] == 3
+    copied = sorted(p.name for p in sess.raw_dir().iterdir())
+    assert copied == [
+        "20241226_090000_NEX-5N_DSC01234.JPG",
+        "20241226_090130_NEX-5N_DSC01235.JPG",
+        "20241226_090210_NEX-5N_DSC01236.JPG",
+    ]
+    src_hashes = {_sha256(parent / "DCIM/100MSDCF" / n) for n in JPG_ORDER[:3]}
+    assert set(sess.checksums.values()) == src_hashes
+    assert sorted(p.name for p in sess.list_raws()) == copied
+    assert build_status(sess)["counts"]["raw"] == 3
+    assert _snapshot_tree(parent) == before
+
+
+def test_web_create_from_jpg_card_in_copied_mode(
+    jpg_exiftool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The page's create button (POST /api/sessionize) copies JPG ranges."""
+    parent = tmp_path / "card"
+    _make_jpg_card(parent)
+    monkeypatch.setattr(
+        web, "_allowed_source", lambda p: Path(p).expanduser().resolve()
+    )
+    cfg = _cfg(tmp_path / "archive", tmp_path)
+    before = _snapshot_tree(parent)
+    srv = web.make_server(cfg, port=0)
+    port = srv.server_address[1]
+    thread = threading.Thread(target=srv.serve_forever, daemon=True)
+    thread.start()
+    base = f"http://127.0.0.1:{port}"
+    try:
+        req = urllib.request.Request(
+            base + "/api/sessionize",
+            data=json.dumps({
+                "path": str(parent),
+                "mode": "copied",
+                "ranges": [{"start": 0, "end": 1, "name": "Sony Walk"}],
+            }).encode(),
+            headers={"Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(req, timeout=5) as r:
+            assert r.status == 200
+            job_key = json.loads(r.read())["job"]
+        job: dict = {}
+        deadline = time.time() + 10
+        while time.time() < deadline:
+            qs = urllib.parse.urlencode({"path": job_key})
+            with urllib.request.urlopen(base + "/api/job?" + qs, timeout=5) as r:
+                job = json.loads(r.read())
+            if job.get("state") in ("done", "error"):
+                break
+            time.sleep(0.05)
+        assert job["state"] == "done", job
+        [made] = job["sessions"]
+        assert made["source_mode"] == "copied"
+        assert made["count"] == 2
+        sess = load_session(made["path"])
+        assert sorted(p.name for p in sess.raw_dir().iterdir()) == [
+            "20241226_090000_NEX-5N_DSC01234.JPG",
+            "20241226_090130_NEX-5N_DSC01235.JPG",
+        ]
+    finally:
+        srv.shutdown()
+        srv.server_close()
+    assert _snapshot_tree(parent) == before
+
+
+def test_mixed_folder_lists_every_format_in_capture_order(
+    fake_exiftool, jpg_exiftool, tmp_path: Path, monkeypatch
+) -> None:
+    """A folder with RAFs and JPGs lists both; the create path covers both."""
+
+    def _batch(paths, exiftool):
+        out = {}
+        for p in paths:
+            name = Path(p).name
+            dt = CAPTURE_TIMES.get(name) or JPG_CAPTURE_TIMES.get(name)
+            if dt is None:
+                continue
+            out[str(p)] = {
+                "DateTimeOriginal": dt.strftime("%Y:%m:%d %H:%M:%S"),
+                "Model": "X-E3" if name.endswith(".RAF") else "NEX-5N",
+            }
+        return out
+
+    monkeypatch.setattr(import_card, "_exiftool_batch", _batch)
+    parent = tmp_path / "mixed"
+    _make_fixture(parent)
+    _make_jpg_card(parent)
+    cfg = _cfg(tmp_path / "archive", tmp_path)
+
+    frames = sessionize.list_frames(cfg, parent)
+    assert len(frames) == 10
+    assert {f["format"] for f in frames} == {"RAF", "JPG"}
+    dts = [f["dt"] for f in frames]
+    assert dts == sorted(dts)
+    # the 2024 JPGs sort ahead of the 2026 RAFs: one list, capture order
+    assert [f["name"] for f in frames[:4]] == JPG_ORDER
+    assert [f["name"] for f in frames[4:]] == CAPTURE_ORDER[:6]
+
+    [made] = sessionize.create_sessions(
+        cfg, parent, [{"start": 0, "end": 2, "name": "Mixed"}], mode="copied"
+    )
+    sess = load_session(made.path)
+    names = sorted(p.name for p in sess.raw_dir().iterdir())
+    assert names == [
+        "20241226_090000_NEX-5N_DSC01234.JPG",
+        "20241226_090130_NEX-5N_DSC01235.JPG",
+        "20241226_090210_NEX-5N_DSC01236.JPG",
+    ]
+
+
+def test_thumb_prefers_embedded_thumbnail_for_jpg(
+    jpg_exiftool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from domestic_soul_sniper import proof as proof_mod
+
+    parent = tmp_path / "card"
+    _make_jpg_card(parent)
+    monkeypatch.setattr(sessionize, "thumb_cache_dir", lambda: tmp_path / "thumbs")
+
+    def fake_previews(inputs, output_dir, exiftool=None, tag="PreviewImage"):
+        if tag != "ThumbnailImage":
+            return [], list(inputs)
+        out = []
+        for src in inputs:
+            dest = output_dir / f"{Path(src).stem}.jpg"
+            dest.write_bytes(b"embedded-thumb")
+            out.append(dest)
+        return out, []
+
+    monkeypatch.setattr(proof_mod, "extract_previews", fake_previews)
+    thumb = sessionize.thumb_for(
+        _cfg(tmp_path / "archive", tmp_path), parent, "DCIM/100MSDCF/DSC01234.JPG"
+    )
+    assert thumb is not None and thumb.is_file()
+    assert thumb.read_bytes() == b"embedded-thumb"
+    # missing file and escaping relative paths still return None
+    cfg = _cfg(tmp_path / "archive", tmp_path)
+    assert sessionize.thumb_for(cfg, parent, "DCIM/100MSDCF/NOPE.JPG") is None
+    assert sessionize.thumb_for(cfg, parent, "../../outside.JPG") is None
+
+
+def test_folder_without_stills_is_still_refused(jpg_exiftool, tmp_path: Path, monkeypatch) -> None:
+    parent = tmp_path / "empty"
+    parent.mkdir()
+    (parent / "notes.txt").write_text("nothing here", encoding="utf-8")
+    cfg = _cfg(tmp_path / "archive", tmp_path)
+    with pytest.raises(FileNotFoundError):
+        sessionize.list_frames(cfg, parent)
+    with pytest.raises(PermissionError):
+        web._allowed_source(parent)

@@ -17,6 +17,8 @@ Synology ``@eaDir`` resource stubs are recorded with ``is_stub=1`` and
 from __future__ import annotations
 
 import json
+import math
+import re
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
@@ -36,7 +38,7 @@ from .dates import (
 )
 from .paths import DEFAULT_CATALOG
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 7
 
 CATALOG_TABLES = ("files", "scan_runs")
 
@@ -44,6 +46,14 @@ CATALOG_TABLES = ("files", "scan_runs")
 #: ``reject`` are marks; ``None`` (or ``''``) means unmarked/cleared.
 CULL_STATES = ("keep", "reject")
 CULL_CLEAR_WORDS = ("", "clear", "unmarked", "none", "null")
+
+#: Machine sharpness hints (GSD-88).  A score is the variance of a Laplacian
+#: edge filter on a grayscale copy scaled to a fixed size.  It is a suggestion
+#: only: it never changes a cull mark.  Rows below the soft threshold get a
+#: "looks soft" badge in the library view.  The default is a starting guess and
+#: belongs to JD to tune.
+SHARPNESS_SOFT_THRESHOLD = 100.0
+LIBRARY_SORTS = ("date", "softest", "sharpest")
 
 RAW_EXTENSIONS = frozenset(
     {
@@ -280,12 +290,51 @@ ALTER TABLE files ADD COLUMN cull_mark_source TEXT;
 CREATE INDEX idx_files_folder_month_cull_state ON files (folder_year_month, cull_state);
 """
 
+#: v5 stores the machine sharpness hint on every row (GSD-88).  It is a
+#: suggestion score only; cull marks stay untouched.  A rescan keeps the score
+#: because the file key (source, relative_path, size) is unchanged.
+_MIGRATION_V5 = """
+ALTER TABLE files ADD COLUMN sharpness REAL;
+ALTER TABLE files ADD COLUMN sharpness_at TEXT;
+ALTER TABLE files ADD COLUMN sharpness_backend TEXT;
+
+CREATE INDEX idx_files_sharpness ON files (sharpness) WHERE sharpness IS NOT NULL;
+"""
+
+#: v6 has no table change: it fills ``folder_year`` / ``folder_month`` /
+#: ``folder_year_month`` for rows whose folder path already says the month but
+#: whose columns were left NULL (GSD-336).  The work is a Python pass
+#: (``_backfill_folder_dates``) because it reuses the scanner's folder-date
+#: rules instead of re-implementing them in SQL.
+_MIGRATION_V6 = """
+-- v6: folder date columns backfilled from the folder path (GSD-336).
+SELECT 1;
+"""
+
+#: v7 adds the duplicate-marking columns (GSD-346): ``dupe_action`` is the
+#: owner's per-copy verdict for identical files (sha256-confirmed), kept
+#: separate from culling quality marks; ``dupe_marked_at`` is its merge
+#: stamp, same newest-wins rule as cull marks.
+_MIGRATION_V7 = """
+-- v7: per-copy duplicate deletion marks (GSD-346).
+ALTER TABLE files ADD COLUMN dupe_action TEXT
+    CHECK (dupe_action IS NULL OR dupe_action IN ('keep', 'delete'));
+ALTER TABLE files ADD COLUMN dupe_marked_at TEXT;
+CREATE INDEX idx_files_sha256_size ON files (sha256, size_bytes)
+    WHERE sha256 IS NOT NULL AND sha256 <> '';
+CREATE INDEX idx_files_dupe_action ON files (dupe_action)
+    WHERE dupe_action IS NOT NULL;
+"""
+
 # Target schema version -> SQL script upgrading from the previous version.
 MIGRATIONS: dict[int, str] = {
     1: _MIGRATION_V1,
     2: _MIGRATION_V2,
     3: _MIGRATION_V3,
     4: _MIGRATION_V4,
+    5: _MIGRATION_V5,
+    6: _MIGRATION_V6,
+    7: _MIGRATION_V7,
 }
 
 
@@ -370,6 +419,64 @@ def _table_names(conn: sqlite3.Connection) -> set[str]:
     return {row[0] for row in rows}
 
 
+def _backfill_folder_dates(conn: sqlite3.Connection) -> int:
+    """Fill folder year/month columns from the stored folder path (GSD-336).
+
+    NAS-scanned rows were written with ``folder_year``, ``folder_month`` and
+    ``folder_year_month`` NULL while the ``folder`` column held the right path
+    (``2020/03``), so the library month filter found nothing.  This re-derives
+    the three columns with the scanner's own rules (`parse_folder_name`) for
+    every row that still has no folder month, in one transaction, and returns
+    the number of rows written.
+
+    Safe to run twice: rows already carrying a folder month are not selected,
+    and rows whose folder has no dated month segment (``tommy`` root files,
+    ``1969/0001-12-iron_dragon``) stay NULL.  ``folder_dt`` and ``folder_dt_raw``
+    are left as scanned, so no resolved capture date changes here.
+    """
+    from .scanner import parse_folder_name
+
+    rows = conn.execute(
+        "SELECT id, folder FROM files"
+        " WHERE folder_year_month IS NULL AND folder IS NOT NULL AND folder != ''"
+    ).fetchall()
+    updates: list[tuple[int | None, int | None, str, int]] = []
+    for row in rows:
+        parsed = parse_folder_name(row["folder"])
+        if parsed["folder_year_month"] is None:
+            continue
+        updates.append(
+            (
+                parsed["folder_year"],
+                parsed["folder_month"],
+                parsed["folder_year_month"],
+                int(row["id"]),
+            )
+        )
+    if not updates:
+        return 0
+    if conn.in_transaction:
+        conn.commit()
+    conn.execute("BEGIN")
+    try:
+        conn.executemany(
+            "UPDATE files SET folder_year = ?, folder_month = ?, folder_year_month = ?"
+            " WHERE id = ? AND folder_year_month IS NULL",
+            updates,
+        )
+        conn.execute("COMMIT")
+    except Exception:
+        conn.execute("ROLLBACK")
+        raise
+    return len(updates)
+
+
+#: Schema version -> Python step that runs right after its SQL script.
+MIGRATION_STEPS: dict[int, Any] = {
+    6: _backfill_folder_dates,
+}
+
+
 def init_catalog(path: str | Path | None = None) -> dict[str, Any]:
     """Create or migrate the catalog schema.  Idempotent."""
     db_path = Path(path).expanduser() if path is not None else default_catalog_path()
@@ -393,6 +500,7 @@ def init_catalog(path: str | Path | None = None) -> dict[str, Any]:
 
         created = version == 0 and not existing_tables and SCHEMA_VERSION >= 1
         previous = version
+        folder_dates_filled = 0
 
         if version == 0:
             conn.execute("PRAGMA journal_mode = WAL")
@@ -401,6 +509,9 @@ def init_catalog(path: str | Path | None = None) -> dict[str, Any]:
             if script is None:
                 raise CatalogSchemaError(f"missing migration to schema version {target}")
             conn.executescript(script)
+            step = MIGRATION_STEPS.get(target)
+            if step is not None:
+                folder_dates_filled += int(step(conn) or 0)
             conn.execute(f"PRAGMA user_version = {target}")
             conn.commit()
 
@@ -409,6 +520,7 @@ def init_catalog(path: str | Path | None = None) -> dict[str, Any]:
             "schema_version": SCHEMA_VERSION,
             "created": bool(created),
             "previous_version": previous,
+            "folder_dates_filled": folder_dates_filled,
         }
     finally:
         conn.close()
@@ -878,6 +990,8 @@ def _resolved_rows_cte(where: str, params: list[Any]) -> tuple[str, list[Any]]:
                extension, size_bytes, folder_year_month, corrected_dt, corrected_source,
                exif_dt, filename_dt, folder_dt, confidence, session_ref,
                cull_state, cull_marked_at, cull_mark_source,
+               sharpness, sharpness_at, sharpness_backend,
+               sha256, dupe_action, dupe_marked_at,
                {SQL_RESOLVED_DT} AS resolved_dt,
                {SQL_RESOLVED_SOURCE} AS resolved_source
         FROM files {where}
@@ -1149,6 +1263,9 @@ def catalog_on_this_day(
                     "cull_state": row["cull_state"] or None,
                     "cull_marked_at": row["cull_marked_at"],
                     "cull_mark_source": row["cull_mark_source"],
+                    "sharpness": row["sharpness"],
+                    "sharpness_at": row["sharpness_at"],
+                    "sharpness_backend": row["sharpness_backend"],
                 }
             )
         ordered = [groups[key] for key in sorted(groups)]
@@ -1182,6 +1299,9 @@ def _strip_frame(row: dict[str, Any]) -> dict[str, Any]:
         "cull_state": row.get("cull_state") or None,
         "cull_marked_at": row.get("cull_marked_at"),
         "cull_mark_source": row.get("cull_mark_source"),
+        "sharpness": row.get("sharpness"),
+        "sharpness_at": row.get("sharpness_at"),
+        "sharpness_backend": row.get("sharpness_backend"),
     }
 
 
@@ -1363,7 +1483,7 @@ def set_cull_mark(
     conn = connect(db_path)
     try:
         row = conn.execute(
-            "SELECT id FROM files WHERE source = ? AND relative_path = ?",
+            "SELECT id, sha256 FROM files WHERE source = ? AND relative_path = ?",
             (src, rel),
         ).fetchone()
         if row is None:
@@ -1373,6 +1493,18 @@ def set_cull_mark(
             "WHERE id = ?",
             (normalized, stamp, label, row["id"]),
         )
+        # A rejected photo is rejected everywhere: reject ripples to every
+        # sha256-confirmed twin copy (GSD-346).  A clear does not ripple —
+        # undoing one mark should not silently un-reject other files.
+        rippled = 0
+        if normalized == "reject" and row["sha256"]:
+            twin = conn.execute(
+                "UPDATE files SET cull_state = 'reject', cull_marked_at = ?, "
+                "cull_mark_source = ? WHERE sha256 = ? AND is_stub = 0 "
+                "AND NOT (source = ? AND relative_path = ?)",
+                (stamp, label, row["sha256"], src, rel),
+            )
+            rippled = twin.rowcount or 0
         conn.commit()
     finally:
         conn.close()
@@ -1382,6 +1514,63 @@ def set_cull_mark(
         "cull_state": normalized,
         "cull_marked_at": stamp,
         "cull_mark_source": label,
+        "rippled_twins": rippled,
+    }
+
+
+def set_sharpness(
+    path: str | Path | None = None,
+    *,
+    source: str,
+    relative_path: str,
+    score: float,
+    backend: str | None = None,
+    scored_at: str | None = None,
+) -> dict[str, Any]:
+    """Store a machine sharpness hint on one catalog row (GSD-88).
+
+    The score is a suggestion only: this never touches cull marks.  The row
+    must already exist in the catalog; the catalog is the only path authority.
+    """
+    db_path = Path(path).expanduser() if path is not None else default_catalog_path()
+    _, version, _ = _inspect(db_path)
+    if version is None:
+        raise ValueError("catalog is not initialized")
+    rel = _clean_catalog_relative(relative_path)
+    src = str(source or "").strip()
+    if not src:
+        raise ValueError("source is required")
+    try:
+        value = float(score)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("sharpness score wants a number") from exc
+    if not math.isfinite(value) or value < 0:
+        raise ValueError("sharpness score wants a finite number >= 0")
+    label = str(backend or "").strip()[:32] or None
+    stamp = scored_at or utc_now_iso()
+
+    conn = connect(db_path)
+    try:
+        row = conn.execute(
+            "SELECT id FROM files WHERE source = ? AND relative_path = ?",
+            (src, rel),
+        ).fetchone()
+        if row is None:
+            raise ValueError("path is not a catalog row")
+        conn.execute(
+            "UPDATE files SET sharpness = ?, sharpness_at = ?, sharpness_backend = ? "
+            "WHERE id = ?",
+            (round(value, 3), stamp, label, row["id"]),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return {
+        "source": src,
+        "relative_path": rel,
+        "sharpness": round(value, 3),
+        "sharpness_at": stamp,
+        "sharpness_backend": label,
     }
 
 
@@ -1509,11 +1698,23 @@ def _cull_frame(row: dict[str, Any]) -> dict[str, Any]:
         "cull_state": row.get("cull_state") or None,
         "cull_marked_at": row.get("cull_marked_at"),
         "cull_mark_source": row.get("cull_mark_source"),
+        "sharpness": row.get("sharpness"),
+        "sharpness_at": row.get("sharpness_at"),
+        "sharpness_backend": row.get("sharpness_backend"),
         "session_ref": row.get("session_ref") or None,
+        "dupe_action": row.get("dupe_action") or None,
+        "dupe_marked_at": row.get("dupe_marked_at"),
+        "sha256": row.get("sha256") or None,
     }
 
 
 _LIBRARY_STATES = ("all", "unmarked", "keep", "reject")
+_LIBRARY_DUPE_STATES = ("all", "unmarked", "keep", "delete")
+_DUPES_SUBQUERY = (
+    "sha256 IN (SELECT sha256 FROM files WHERE is_stub = 0 "
+    "AND sha256 IS NOT NULL AND sha256 <> '' "
+    "GROUP BY sha256 HAVING COUNT(*) > 1)"
+)
 _LIBRARY_FORMATS = (
     "raw",
     "jpeg",
@@ -1540,6 +1741,11 @@ def catalog_library(
     state: str = "all",
     page: int = 1,
     page_size: int = LIBRARY_PAGE_SIZE,
+    sort: str = "date",
+    soft_threshold: float | None = None,
+    no_session: bool = False,
+    dupes_only: bool = False,
+    dupe_state: str = "all",
 ) -> dict[str, Any]:
     """Page over the scanned catalog with filters and state counts (GSD-320).
 
@@ -1547,6 +1753,13 @@ def catalog_library(
     the header line, and one LIMIT/OFFSET page of frames.  A 12k-file month
     never renders at once.  ``month`` is a folder month (YYYY-MM), ``month_day``
     is a capture day (MM-DD) across years, ``state`` is all/unmarked/keep/reject.
+    The month filter reads ``folder_year_month`` only, so files whose folder
+    names no month (root-level folders like ``tommy``, ``1969/0001-12-iron_dragon``)
+    never match it (GSD-336); reach them by filename search or by capture date
+    (``month_day``) instead.
+    ``sort`` is date (default), softest or sharpest; unscored rows sort last
+    (GSD-88).  Each frame gets ``looks_soft`` when its sharpness is under
+    ``soft_threshold``; the score is only a hint and never changes a mark.
     """
     db_path = Path(path).expanduser() if path is not None else default_catalog_path()
     try:
@@ -1561,6 +1774,17 @@ def catalog_library(
     state_word = str(state or "all").strip().lower() or "all"
     if state_word not in _LIBRARY_STATES:
         raise ValueError("state wants all, unmarked, keep or reject")
+    dupe_word = str(dupe_state or "all").strip().lower() or "all"
+    if dupe_word not in _LIBRARY_DUPE_STATES:
+        raise ValueError("dupe_state wants all, unmarked, keep or delete")
+    sort_word = str(sort or "date").strip().lower() or "date"
+    if sort_word not in LIBRARY_SORTS:
+        raise ValueError("sort wants date, softest or sharpest")
+    threshold = (
+        float(SHARPNESS_SOFT_THRESHOLD) if soft_threshold is None else float(soft_threshold)
+    )
+    if not math.isfinite(threshold):
+        raise ValueError("soft_threshold wants a finite number")
 
     month_param: str | None = None
     if month:
@@ -1588,6 +1812,10 @@ def catalog_library(
         "filename": name_param,
         "frame_class": fmt_param,
         "state": state_word,
+        "sort": sort_word,
+        "no_session": bool(no_session),
+        "dupes_only": bool(dupes_only),
+        "dupe_state": dupe_word,
     }
 
     _, version, _ = _inspect(db_path)
@@ -1603,6 +1831,8 @@ def catalog_library(
             "page_size": page_size,
             "pages": 0,
             "has_more": False,
+            "sort": sort_word,
+            "soft_threshold": threshold,
             "frames": [],
         }
 
@@ -1617,6 +1847,20 @@ def catalog_library(
         if month_param:
             clauses.append("folder_year_month = ?")
             qparams.append(month_param)
+        if no_session:
+            # "Not in a shoot" month tabs: only frames no session references.
+            clauses.append("session_ref IS NULL")
+        if dupes_only:
+            # Library duplicates switch (GSD-346): only files with at least
+            # one sha256-confirmed twin anywhere in the catalog.
+            clauses.append("sha256 IS NOT NULL AND sha256 <> ''")
+            clauses.append(_DUPES_SUBQUERY)
+        if dupe_word == "delete":
+            clauses.append("dupe_action = 'delete'")
+        elif dupe_word == "keep":
+            clauses.append("dupe_action = 'keep'")
+        elif dupe_word == "unmarked":
+            clauses.append("(dupe_action IS NULL OR dupe_action = '')")
         if day_param:
             clauses.append("substr(resolved_dt, 6, 5) = ?")
             qparams.append(day_param)
@@ -1651,6 +1895,14 @@ def catalog_library(
             "keep": int(counts_row["keep"]),
             "reject": int(counts_row["reject"]),
         }
+        dupe_queue = None
+        if dupes_only or dupe_word != "all":
+            qrow = conn.execute(
+                f"SELECT COUNT(*) AS n, COALESCE(SUM(size_bytes), 0) AS b "
+                f"FROM ({sub}) {base_where}",
+                qparams,
+            ).fetchone()
+            dupe_queue = {"files": int(qrow["n"]), "bytes": int(qrow["b"])}
 
         page_clauses = list(clauses)
         page_params = list(qparams)
@@ -1670,15 +1922,23 @@ def catalog_library(
         )
         pages = (state_total + page_size - 1) // page_size if state_total else 0
         offset = (page - 1) * page_size
+        order = "COALESCE(resolved_dt, ''), source, relative_path"
+        if sort_word == "softest":
+            order = "(sharpness IS NULL), sharpness ASC, " + order
+        elif sort_word == "sharpest":
+            order = "(sharpness IS NULL), sharpness DESC, " + order
         rows = conn.execute(
             f"""
             SELECT * FROM ({sub}) {page_where}
-            ORDER BY COALESCE(resolved_dt, ''), source, relative_path
+            ORDER BY {order}
             LIMIT ? OFFSET ?
             """,
             [*page_params, page_size, offset],
         ).fetchall()
         frames = [_cull_frame(dict(row)) for row in rows]
+        for frame in frames:
+            score = frame.get("sharpness")
+            frame["looks_soft"] = bool(score is not None and float(score) < threshold)
         return {
             "path": str(db_path),
             "initialized": True,
@@ -1690,10 +1950,182 @@ def catalog_library(
             "page_size": page_size,
             "pages": pages,
             "has_more": offset + len(frames) < state_total,
+            "dupe_queue": dupe_queue,
+            "sort": sort_word,
+            "soft_threshold": threshold,
             "frames": frames,
         }
     finally:
         conn.close()
+
+
+CATALOG_STILL_LIMIT = 20000
+
+
+def _synthesized_catalog_dt(row: dict[str, Any]) -> str:
+    """Best folder-derived datetime for a row with no resolved date.
+
+    Undated phone exports (e.g. ``IMG_4073.HEIC`` in a ``2022/01`` folder)
+    carry no EXIF/filename/folder datetime at all; the folder month is the
+    honest approximation left — first of the month, ordered by filename.
+    Falls back to a year found in the folder path, else ``""``.
+    """
+    ym = str(row.get("folder_year_month") or "")
+    if re.fullmatch(r"\d{4}-\d{2}", ym):
+        return f"{ym}-01T00:00:00"
+    match = re.search(r"(?<!\d)(\d{4})(?!\d)", str(row.get("folder") or ""))
+    if match and 1900 <= int(match.group(1)) <= 2100:
+        return f"{match.group(1)}-01-01T00:00:00"
+    return ""
+
+
+def _cull_frames_with_dt_fallback(rows: list[Any]) -> list[dict[str, Any]]:
+    """``_cull_frame`` each row, synthesizing a folder-month date where the
+    catalog has none, sorted by (dt, relative_path)."""
+    frames: list[dict[str, Any]] = []
+    for row in rows:
+        raw = dict(row)
+        frame = _cull_frame(raw)
+        if not frame.get("dt"):
+            synth = _synthesized_catalog_dt(raw)
+            if synth:
+                frame["dt"] = synth
+                frame["date_source"] = "folder"
+        frames.append(frame)
+    frames.sort(key=lambda f: (f.get("dt") or "", f["relative_path"]))
+    return frames
+
+
+def catalog_still_frames(
+    path: str | Path | None = None,
+    *,
+    source: str,
+    prefix: str = "",
+) -> list[dict[str, Any]]:
+    """Still frames under one catalog source + folder prefix, capture order.
+
+    Backs the sessionizer's catalog mode: the web server may run where the
+    scanned NAS root is not a local folder, so listing/creation work from
+    catalog rows (resolved capture date, relative path) instead of walking
+    the filesystem.  ``prefix`` is a catalog relative folder (``""`` = the
+    whole source).  Undated stills get a folder-month date; stills with
+    neither a resolved date nor a folder month are excluded.  Raises
+    ``ValueError`` for a traversal-ish prefix or a prefix holding more
+    than ``CATALOG_STILL_LIMIT`` stills.
+    """
+    prefix = str(prefix or "").strip("/").strip()
+    if prefix:
+        parts = prefix.split("/")
+        if any(part in ("", ".", "..") for part in parts):
+            raise ValueError("bad catalog prefix")
+    db_path = Path(path).expanduser() if path is not None else default_catalog_path()
+    _, version, _ = _inspect(db_path)
+    if version is None:
+        return []
+    conn = connect(db_path)
+    try:
+        sub, params = _resolved_rows_cte("WHERE is_stub = 0", [])
+        clauses = [
+            "source = ?",
+            "frame_class IN ('raw', 'jpeg', 'tiff', 'png', 'heic', 'image')",
+        ]
+        qparams = [*params, source]
+        if prefix:
+            escaped = (
+                prefix.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            )
+            clauses.append(
+                "(relative_path = ? OR relative_path LIKE ? ESCAPE '\\')"
+            )
+            qparams.extend([prefix, f"{escaped}/%"])
+        where = "WHERE " + " AND ".join(clauses)
+        rows = conn.execute(
+            f"""
+            SELECT * FROM ({sub}) {where}
+            ORDER BY COALESCE(NULLIF(resolved_dt, ''), folder_year_month) ASC,
+                     relative_path ASC
+            LIMIT ?
+            """,
+            [*qparams, CATALOG_STILL_LIMIT + 1],
+        ).fetchall()
+    finally:
+        conn.close()
+    if len(rows) > CATALOG_STILL_LIMIT:
+        raise ValueError(
+            f"more than {CATALOG_STILL_LIMIT} still frames under {source}:{prefix} "
+            "— narrow the selection to one folder"
+        )
+    frames = _cull_frames_with_dt_fallback(rows)
+    return [f for f in frames if f.get("dt")]
+
+
+def catalog_frames_for_paths(
+    path: str | Path | None = None,
+    *,
+    source: str,
+    relative_paths: list[str],
+) -> list[dict[str, Any]]:
+    """The catalog stills at exactly these paths, in capture order.
+
+    Backs explicit-selection session creation: the caller names the frames,
+    this returns those frames (and only those), sorted by resolved capture
+    date then relative path.  Raises ``ValueError`` for a bad path, an
+    empty selection, or paths that are not catalog stills in ``source``.
+    """
+    wanted: list[str] = []
+    seen: set[str] = set()
+    for raw in relative_paths or []:
+        rel = str(raw or "")
+        parts = rel.split("/")
+        if (
+            not rel
+            or "\x00" in rel
+            or "\\" in rel
+            or rel.startswith("/")
+            or any(part in ("", ".", "..") for part in parts)
+        ):
+            raise ValueError(f"bad catalog path: {rel!r}")
+        if rel not in seen:
+            seen.add(rel)
+            wanted.append(rel)
+    if not wanted:
+        raise ValueError("no frames selected")
+    db_path = Path(path).expanduser() if path is not None else default_catalog_path()
+    _, version, _ = _inspect(db_path)
+    if version is None:
+        raise ValueError("catalog is not initialized")
+    conn = connect(db_path)
+    try:
+        sub, params = _resolved_rows_cte("WHERE is_stub = 0", [])
+        placeholders = ", ".join("?" for _ in wanted)
+        rows = conn.execute(
+            f"""
+            SELECT * FROM ({sub})
+            WHERE source = ?
+              AND frame_class IN ('raw', 'jpeg', 'tiff', 'png', 'heic', 'image')
+              AND relative_path IN ({placeholders})
+            ORDER BY COALESCE(NULLIF(resolved_dt, ''), folder_year_month) ASC,
+                     relative_path ASC
+            """,
+            [*params, source, *wanted],
+        ).fetchall()
+    finally:
+        conn.close()
+    frames = _cull_frames_with_dt_fallback(rows)
+    found = {f["relative_path"] for f in frames}
+    missing = [rel for rel in wanted if rel not in found]
+    if missing:
+        raise ValueError(
+            "selected frames are not catalog stills in this source: "
+            + ", ".join(missing[:5])
+        )
+    undated = [f["relative_path"] for f in frames if not f.get("dt")]
+    if undated:
+        raise ValueError(
+            "selected frames have no capture date in the catalog and no "
+            "folder month to derive one from: " + ", ".join(undated[:5])
+        )
+    return frames
 
 
 def _scope_clause(

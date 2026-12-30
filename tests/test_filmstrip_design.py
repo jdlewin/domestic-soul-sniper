@@ -157,6 +157,8 @@ FILM_JS_NAMES = [
     "escapeHtml",
     "thumbUrlFor",
     "largeUrlFor",
+    "fmtSize",
+    "dupeBadge",
     "filmRollLabel",
     "filmDate",
     "filmRange",

@@ -1039,3 +1039,228 @@ def push_report(
 
 def shlex_quote(text: str) -> str:
     return shlex.quote(text)
+
+
+# ---------------------------------------------------------------------------
+# GSD-346: owner duplicate marking — per-copy keep/delete verdicts, twins,
+# and the exportable delete manifest. Nothing here deletes anything.
+# ---------------------------------------------------------------------------
+
+_DUPE_ACTIONS = ("delete", "keep", "clear")
+
+
+def mark_dupe(
+    path: str | Path | None = None,
+    *,
+    source: str,
+    relative_path: str,
+    action: str,
+    marked_at: str | None = None,
+) -> dict[str, Any]:
+    """Store the owner's verdict on one copy of a duplicate set.
+
+    ``action``: ``delete`` (queue this copy for removal), ``keep``
+    (this copy stays), or ``clear`` (undo either).  Every call stamps
+    ``dupe_marked_at``, a clear included, so the newest verdict wins when
+    catalogs merge and a newer clear is not overwritten by an older delete
+    from the other machine.
+    """
+    word = str(action or "").strip().lower()
+    if word not in _DUPE_ACTIONS:
+        raise ValueError(f"action must be one of {', '.join(_DUPE_ACTIONS)}")
+    db_path = Path(path).expanduser() if path is not None else default_catalog_path()
+    _, version, _ = _inspect(db_path)
+    if version is None:
+        raise ValueError("catalog is not initialized")
+    src = str(source or "").strip()
+    rel = str(relative_path or "").strip()
+    if not src or not rel:
+        raise ValueError("source and relative_path are required")
+    stamp = marked_at or utc_now_iso()
+    value = None if word == "clear" else word
+    conn = connect(db_path)
+    try:
+        row = conn.execute(
+            "UPDATE files SET dupe_action = ?, dupe_marked_at = ? "
+            "WHERE source = ? AND relative_path = ? AND is_stub = 0",
+            (value, stamp, src, rel),
+        )
+        if row.rowcount == 0:
+            raise ValueError("path is not a catalog row")
+        conn.commit()
+    finally:
+        conn.close()
+    return {
+        "source": src,
+        "relative_path": rel,
+        "dupe_action": value,
+        "dupe_marked_at": stamp,
+    }
+
+
+def _twin_entry(row: sqlite3.Row) -> dict[str, Any]:
+    def get(key, default=None):
+        try:
+            value = row[key]
+        except (IndexError, KeyError):
+            return default
+        return default if value is None and default is not None else value
+
+    return {
+        "source": row["source"],
+        "relative_path": row["relative_path"],
+        "filename": row["filename"] or Path(row["relative_path"]).name,
+        "folder": row["folder"] or "",
+        "size_bytes": int(row["size_bytes"] or 0),
+        "cull_state": get("cull_state"),
+        "dupe_action": get("dupe_action"),
+        "session_ref": get("session_ref"),
+        "sha256": get("sha256"),
+    }
+
+
+def dupe_twins(
+    path: str | Path | None = None,
+    *,
+    source: str,
+    relative_path: str,
+) -> dict[str, Any]:
+    """Every identical copy of one file, ranked by the keeper rule.
+
+    Returns the row plus its twins (the file itself first-listed among
+    equals), each flagged ``suggested_keeper`` for the top-ranked copy.
+    A file with no known fingerprint or no twins returns an empty twin list.
+    """
+    db_path = Path(path).expanduser() if path is not None else default_catalog_path()
+    _, version, _ = _inspect(db_path)
+    if version is None:
+        raise ValueError("catalog is not initialized")
+    conn = connect(db_path)
+    try:
+        row = conn.execute(
+            "SELECT source, relative_path, filename, folder, folder_year, "
+            "size_bytes, sha256, cull_state, cull_marked_at, cull_mark_source, "
+            "dupe_action, dupe_marked_at, session_ref "
+            "FROM files WHERE source = ? AND relative_path = ? AND is_stub = 0",
+            (source, relative_path),
+        ).fetchone()
+        if row is None:
+            raise ValueError("path is not a catalog row")
+        if not row["sha256"]:
+            return {"file": _twin_entry(row), "twins": [], "no_fingerprint": True}
+        twins = conn.execute(
+            "SELECT source, relative_path, filename, folder, folder_year, "
+            "size_bytes, sha256, cull_state, cull_marked_at, cull_mark_source, "
+            "dupe_action, dupe_marked_at, session_ref "
+            "FROM files WHERE sha256 = ? AND size_bytes = ? AND is_stub = 0",
+            (row["sha256"], row["size_bytes"]),
+        ).fetchall()
+    finally:
+        conn.close()
+    entries = [dict(t) for t in twins]
+    order = sorted(range(len(entries)), key=lambda i: keeper_sort_key(twins[i]))
+    out = [_twin_entry(twins[i]) for i in order]
+    for index, entry in enumerate(out):
+        entry["suggested_keeper"] = index == 0
+        entry["is_query_file"] = (
+            entry["source"] == row["source"]
+            and entry["relative_path"] == row["relative_path"]
+        )
+    return {
+        "file": _twin_entry(row),
+        "sha256": row["sha256"],
+        "size_bytes": int(row["size_bytes"] or 0),
+        "twins": out,
+        "twin_count": len(out),
+        "reclaimable_bytes": int(row["size_bytes"] or 0) * max(0, len(out) - 1),
+    }
+
+
+def delete_manifest(
+    path: str | Path | None = None,
+    *,
+    source: str | None = None,
+) -> dict[str, Any]:
+    """The queued deletion list: every copy the owner marked ``delete``.
+
+    Report-only. Reclaim bytes sum the marked copies; a group whose keeper
+    is missing from the catalog does not lose its remaining copies.
+    """
+    db_path = Path(path).expanduser() if path is not None else default_catalog_path()
+    _, version, _ = _inspect(db_path)
+    if version is None:
+        raise ValueError("catalog is not initialized")
+    clauses = ["dupe_action = 'delete'", "is_stub = 0"]
+    params: list[Any] = []
+    if source:
+        clauses.append("source = ?")
+        params.append(source)
+    conn = connect(db_path)
+    try:
+        rows = conn.execute(
+            f"SELECT source, relative_path, filename, folder, folder_year, "
+            f"size_bytes, sha256, cull_state, session_ref "
+            f"FROM files WHERE {' AND '.join(clauses)} "
+            f"ORDER BY source, relative_path",
+            params,
+        ).fetchall()
+    finally:
+        conn.close()
+    files = [_twin_entry(row) for row in rows]
+    total = sum(int(r["size_bytes"] or 0) for r in rows)
+    return {
+        "generated_at": utc_now_iso(),
+        "scope": {"source": source},
+        "files": files,
+        "count": len(files),
+        "reclaim_bytes": total,
+        "reclaim_gb": round(total / 1_000_000_000, 2),
+    }
+
+
+def manifest_csv(manifest: dict[str, Any]) -> str:
+    """CSV for the delete manifest: one line per marked copy."""
+    import csv
+    import io
+
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(
+        ["source", "relative_path", "size_bytes", "sha256", "cull_state", "session_ref"]
+    )
+    for entry in manifest["files"]:
+        writer.writerow([
+            entry["source"],
+            entry["relative_path"],
+            entry["size_bytes"],
+            entry["sha256"],
+            entry["cull_state"] or "",
+            entry["session_ref"] or "",
+        ])
+    return buf.getvalue()
+
+
+def twin_counts(
+    path: str | Path | None = None,
+    *,
+    shas: list[str],
+) -> dict[str, int]:
+    """How many catalog files share each given sha256 (GSD-346 badges)."""
+    wanted = [str(s) for s in shas if s]
+    if not wanted:
+        return {}
+    db_path = Path(path).expanduser() if path is not None else default_catalog_path()
+    _, version, _ = _inspect(db_path)
+    if version is None:
+        return {}
+    conn = connect(db_path)
+    try:
+        placeholders = ", ".join("?" for _ in wanted)
+        rows = conn.execute(
+            f"SELECT sha256, COUNT(*) AS n FROM files "
+            f"WHERE is_stub = 0 AND sha256 IN ({placeholders}) GROUP BY sha256",
+            wanted,
+        ).fetchall()
+    finally:
+        conn.close()
+    return {str(r["sha256"]): int(r["n"]) for r in rows}

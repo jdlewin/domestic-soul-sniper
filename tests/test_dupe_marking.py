@@ -73,16 +73,47 @@ def test_mark_dupe_roundtrip(tmp_path: Path) -> None:
     conn.close()
     assert row == ("delete", out["dupe_marked_at"])
 
-    mark_dupe(db, source="Unprocessed Photos", relative_path=COPY_B, action="clear")
+    cleared = mark_dupe(db, source="Unprocessed Photos", relative_path=COPY_B, action="clear")
     conn = sqlite3.connect(db)
     row = conn.execute(
-        "SELECT dupe_action FROM files WHERE relative_path = ?", (COPY_B,)
+        "SELECT dupe_action, dupe_marked_at FROM files WHERE relative_path = ?", (COPY_B,)
     ).fetchone()
     conn.close()
     assert row[0] is None
+    assert row[1] == cleared["dupe_marked_at"]
 
     with pytest.raises(ValueError):
         mark_dupe(db, source="Unprocessed Photos", relative_path="nope.jpg", action="keep")
+
+
+def test_clear_saves_stamp_so_sync_keeps_it(tmp_path: Path) -> None:
+    db = _db(tmp_path)
+    first = mark_dupe(
+        db, source="Unprocessed Photos", relative_path=COPY_B, action="delete",
+        marked_at="2026-12-30T12:00:00Z",
+    )
+    cleared = mark_dupe(
+        db, source="Unprocessed Photos", relative_path=COPY_B, action="clear",
+        marked_at="2026-12-30T13:00:00Z",
+    )
+    assert cleared["dupe_marked_at"] == "2026-12-30T13:00:00Z"
+    conn = sqlite3.connect(db)
+    row = conn.execute(
+        "SELECT dupe_action, dupe_marked_at FROM files WHERE relative_path = ?", (COPY_B,)
+    ).fetchone()
+    conn.close()
+    assert row == (None, "2026-12-30T13:00:00Z")
+
+    # The other machine still holds the older delete until the next sync.
+    base = {
+        "source": "Unprocessed Photos", "relative_path": COPY_B, "sha256": SHA,
+        "size_bytes": SIZE, "cull_state": None, "cull_marked_at": None,
+    }
+    other = dict(base, dupe_action="delete", dupe_marked_at=first["dupe_marked_at"])
+    here = dict(base, dupe_action=None, dupe_marked_at=cleared["dupe_marked_at"])
+    merged = _merge_pair(other, here)
+    assert merged["dupe_action"] is None
+    assert merged["dupe_marked_at"] == "2026-12-30T13:00:00Z"
 
 
 def test_twins_and_keeper_suggestion(tmp_path: Path) -> None:

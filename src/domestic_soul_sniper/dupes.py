@@ -1060,8 +1060,10 @@ def mark_dupe(
     """Store the owner's verdict on one copy of a duplicate set.
 
     ``action``: ``delete`` (queue this copy for removal), ``keep``
-    (this copy stays), or ``clear`` (undo either).  Stamped like cull marks
-    so the newest verdict wins when catalogs merge.
+    (this copy stays), or ``clear`` (undo either).  Every call stamps
+    ``dupe_marked_at``, a clear included, so the newest verdict wins when
+    catalogs merge and a newer clear is not overwritten by an older delete
+    from the other machine.
     """
     word = str(action or "").strip().lower()
     if word not in _DUPE_ACTIONS:
@@ -1081,7 +1083,7 @@ def mark_dupe(
         row = conn.execute(
             "UPDATE files SET dupe_action = ?, dupe_marked_at = ? "
             "WHERE source = ? AND relative_path = ? AND is_stub = 0",
-            (value, stamp if value else None, src, rel),
+            (value, stamp, src, rel),
         )
         if row.rowcount == 0:
             raise ValueError("path is not a catalog row")

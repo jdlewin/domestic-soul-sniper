@@ -160,7 +160,6 @@ def test_reject_ripples_to_twins(tmp_path: Path) -> None:
 
 def test_library_dupes_filter_and_queue(tmp_path: Path) -> None:
     db = _db(tmp_path)
-    mark_dupe(db, source="Unprocessed Photos", relative_path=COPY_B, action="delete")
     conn = sqlite3.connect(db)
     conn.execute(
         "INSERT INTO files (source, relative_path, filename, folder, size_bytes,"
@@ -170,14 +169,25 @@ def test_library_dupes_filter_and_queue(tmp_path: Path) -> None:
     conn.commit()
     conn.close()
 
+    # Before any decision, the duplicates switch shows the whole undecided set.
     dupes = catalog_library(db, dupes_only=True)
     paths = {f["relative_path"] for f in dupes["frames"]}
     assert paths == {COPY_A, COPY_B, COPY_C}
     assert dupes["dupe_queue"]["files"] == 3
 
+    # Once a copy is queued for deletion the set is decided: the whole group
+    # (keeper included) leaves the review grid.
+    mark_dupe(db, source="Unprocessed Photos", relative_path=COPY_B, action="delete")
+    after = catalog_library(db, dupes_only=True)
+    assert [f["relative_path"] for f in after["frames"]] == []
+    assert after["dupe_queue"]["files"] == 0
+
+    # The explicit filters still surface the decided set for review.
     queue = catalog_library(db, dupe_state="delete")
     assert [f["relative_path"] for f in queue["frames"]] == [COPY_B]
     assert queue["dupe_queue"] == {"files": 1, "bytes": SIZE}
+    keep_view = catalog_library(db, dupes_only=True, dupe_state="unmarked")
+    assert {f["relative_path"] for f in keep_view["frames"]} == {COPY_A, COPY_C}
 
     counts = twin_counts(db, shas=[SHA, "ff" * 32])
     assert counts[SHA] == 3

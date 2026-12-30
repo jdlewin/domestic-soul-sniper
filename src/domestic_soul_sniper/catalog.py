@@ -1874,6 +1874,16 @@ def catalog_library(
             # one sha256-confirmed twin anywhere in the catalog.
             clauses.append("sha256 IS NOT NULL AND sha256 <> ''")
             clauses.append(_DUPES_SUBQUERY)
+            if dupe_word == "all":
+                # Duplicate review pass: once any copy of a set is queued for
+                # deletion the whole set is decided, so it leaves the grid and
+                # the pass empties as the owner works. The explicit
+                # dupe_state filters below still let them browse decided sets.
+                clauses.append(
+                    "sha256 NOT IN (SELECT sha256 FROM files "
+                    "WHERE dupe_action = 'delete' AND is_stub = 0 "
+                    "AND sha256 IS NOT NULL AND sha256 <> '')"
+                )
         if dupe_word == "delete":
             clauses.append("dupe_action = 'delete'")
         elif dupe_word == "keep":

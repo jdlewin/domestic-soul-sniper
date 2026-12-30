@@ -481,7 +481,7 @@ input{background:#3b4252;color:#d8dee9;border:1px solid #4c566a;border-radius:6p
 <select id="lib-state" title="cull mark"><option value="all">any state</option><option value="unmarked">unmarked</option><option value="keep">keep</option><option value="reject">reject</option></select>
 <select id="lib-sort" title="row order"><option value="date">newest date</option><option value="softest">softest first</option><option value="sharpest">sharpest first</option></select>
 <label id="lib-hide-label" title="hide frames that already belong to a session"><input type="checkbox" id="lib-hide-session"> hide in-session</label>
-<label id="lib-dupes-label" title="show only files with duplicate copies anywhere in the catalog" style="display:inline-flex;align-items:center;gap:4px;font-size:12px;color:#c3cad6;white-space:nowrap"><input type="checkbox" id="lib-dupes"> duplicates</label>
+<label id="lib-dupes-label" title="show only files that have duplicate copies; a set leaves this view once you queue one of its copies for deletion" style="display:inline-flex;align-items:center;gap:4px;font-size:12px;color:#c3cad6;white-space:nowrap"><input type="checkbox" id="lib-dupes"> duplicates</label>
 <select id="lib-dupe-state" title="duplicate mark state" style="display:none"><option value="all">any dupe mark</option><option value="delete">queued delete</option><option value="keep">kept</option><option value="unmarked">unmarked</option></select>
 <button id="lib-dupe-export" title="download the queued deletion list (owner-marked copies)" style="display:none">export delete list</button>
 <button id="lib-search">search</button>
@@ -1062,7 +1062,7 @@ async function dupeMark(btn,action){
     if(t)t.dupe_action=action==='clear'?null:action;
     dmRender();
     if(MODE==='library')await loadLibrary(true);
-    document.getElementById('dm-status').textContent=action==='delete'?'queued for deletion':action==='keep'?'marked keep':'mark cleared';
+    document.getElementById('dm-status').textContent=action==='delete'?'queued — this set is now hidden from the review grid':action==='keep'?'marked keep':'mark cleared';
   }catch(e){document.getElementById('dm-status').textContent='failed: '+e.message;}
 }
 async function dmKeepOthers(){

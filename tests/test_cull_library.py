@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from domestic_soul_sniper import snapshot, web
+from domestic_soul_sniper import snapshot, thumbs, web
 from domestic_soul_sniper.catalog import (
     SCHEMA_VERSION,
     apply_frame_correction,
@@ -392,7 +392,7 @@ def test_web_library_and_cull_mark_routes(tmp_path: Path) -> None:
         assert page["has_more"] is True
         frame = page["frames"][0]
         assert frame["thumb"].startswith("/api/thumb?")
-        assert frame["thumb_large"].endswith("edge=1024")
+        assert frame["thumb_large"].endswith(f"edge={thumbs.LARGE_EDGE}")
         assert "source=Family+Photos" in frame["thumb"] or "source=Family%20Photos" in frame["thumb"]
 
         marked = _post_json(
@@ -486,7 +486,7 @@ def test_cull_page_has_library_and_on_this_day_modes(tmp_path: Path) -> None:
         assert "/api/on-this-day" in html
         assert "On This Day" in html
         assert 'loading="lazy"' in html
-        assert "edge=1024" in html
+        assert f"edge={thumbs.LARGE_EDGE}" in html
         assert "/api/thumb" in html
 
         strip_page = urllib.request.urlopen(f"{base}/strip").read().decode()

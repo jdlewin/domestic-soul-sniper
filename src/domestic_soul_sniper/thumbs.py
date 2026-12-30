@@ -41,10 +41,14 @@ from .catalog import _inspect, connect
 from .config import UserConfig
 
 THUMB_EDGE = 320
-LARGE_EDGE = 1024
-MAX_EDGE = 1024
+#: Fullscreen preview tier (GSD-346 follow-up): sharp enough to review frames
+#: full-screen on the 2160p/4K boxes; the small filmstrip tiles stay 320.
+LARGE_EDGE = 2560
+MAX_EDGE = 2560
 MIN_SOURCE_EDGE = 160
 MAX_BYTES = 200 * 1024
+#: Byte cap scales with the edge — a 2560px preview cannot live inside 200 KB.
+MAX_BYTES_BY_EDGE = {THUMB_EDGE: 200 * 1024, LARGE_EDGE: 1500 * 1024}
 RESIZE_QUALITIES = (80, 70, 60, 45)
 REMOTE_TIMEOUT = 45.0
 RESIZE_TIMEOUT = 30.0
@@ -65,6 +69,13 @@ _KEY_LOCKS: dict[str, threading.Lock] = {}
 
 class ThumbRequestError(ValueError):
     """The request is not a usable catalog row (web layer answers 400)."""
+
+
+def max_bytes_for(edge: int) -> int:
+    """Per-tier byte budget: small tiles stay lean, fullscreen previews breathe."""
+    if edge in MAX_BYTES_BY_EDGE:
+        return MAX_BYTES_BY_EDGE[edge]
+    return max(MAX_BYTES, int(1500 * 1024 * min(edge, MAX_EDGE) / LARGE_EDGE))
 
 
 def thumb_cache_dir() -> Path:
@@ -315,6 +326,7 @@ def _resize_jpeg(cfg: UserConfig, src: Path, dest: Path, edge: int) -> bool:
     tool, exe = _resize_tool(cfg)
     if tool is None or not exe:
         return False
+    budget = max_bytes_for(edge)
     for quality in RESIZE_QUALITIES:
         if dest.exists():
             dest.unlink()
@@ -360,7 +372,11 @@ def _resize_jpeg(cfg: UserConfig, src: Path, dest: Path, edge: int) -> bool:
             and dest.stat().st_size > 0
             and dest.read_bytes()[:2] == JPEG_MAGIC
         ):
-            if dest.stat().st_size <= MAX_BYTES:
+            if dest.stat().st_size <= budget:
+                return True
+            # Lowest quality still over budget: keep this smallest valid JPEG
+            # rather than falling through to a blank tile.
+            if quality == RESIZE_QUALITIES[-1]:
                 return True
         else:
             return False
@@ -648,7 +664,7 @@ def _make_thumb(
             return _placeholder(
                 source, rel, "resize_failed", "not a JPEG", filename=filename, size_bytes=size_bytes
             )
-        if out.stat().st_size > MAX_BYTES:
+        if out.stat().st_size > 4 * max_bytes_for(edge):
             return _placeholder(
                 source, rel, "too_big", f"{out.stat().st_size} bytes", filename=filename, size_bytes=size_bytes
             )

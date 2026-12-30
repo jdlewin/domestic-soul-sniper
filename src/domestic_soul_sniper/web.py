@@ -307,9 +307,9 @@ input{background:#3b4252;color:#d8dee9;border:1px solid #4c566a;border-radius:6p
 .cnote{padding:8px 16px;color:#7b8698;font-size:12px}
 #cat-modal{position:fixed;inset:0;background:rgba(0,0,0,.9);display:none;align-items:center;justify-content:center;z-index:60;padding:20px}
 #cat-modal.open{display:flex}
-#cat-modal .cm-box{background:#3b4252;border:1px solid #4c566a;border-radius:8px;max-width:min(1100px,96vw);max-height:94vh;overflow:auto}
-#cat-modal img{display:block;max-width:100%;max-height:72vh;margin:0 auto;background:#000}
-#cat-modal video{display:block;max-width:100%;max-height:72vh;margin:0 auto;background:#000}
+#cat-modal .cm-box{background:#3b4252;border:1px solid #4c566a;border-radius:8px;max-width:min(2600px,98vw);max-height:98vh;overflow:auto}
+#cat-modal img{display:block;max-width:100%;max-height:92vh;margin:0 auto;background:#000}
+#cat-modal video{display:block;max-width:100%;max-height:92vh;margin:0 auto;background:#000}
 #cat-modal .cm-meta{padding:10px 12px;font:12px "JetBrainsMono NF",ui-monospace,monospace;color:#c3cad6;line-height:1.5}
 .fplay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#eceff4;font-size:34px;text-shadow:0 2px 10px rgba(0,0,0,.85);pointer-events:none}
 .fbadge.video{background:var(--ds-colors-state-session-bg,#1d2f44);color:var(--ds-colors-state-session-text,#a8c8ee)}
@@ -993,7 +993,7 @@ function scheduleTunePreview(delay=1200){clearTimeout(TUNE_PREVIEW_TIMER);TUNE_P
 let CAT_PAGE=1, CAT_LOCK=false, CAT_DONE=false, CAT_OBS=null;
 function todayMd(){const d=new Date(),p=n=>String(n).padStart(2,'0');return p(d.getMonth()+1)+'-'+p(d.getDate());}
 function thumbUrlFor(f){return f.thumb||(f.links&&f.links.thumb)||('/api/thumb?source='+encodeURIComponent(f.source||'')+'&path='+encodeURIComponent(f.relative_path||''));}
-function largeUrlFor(f){const small=thumbUrlFor(f);return f.thumb_large||(f.links&&f.links.thumb_large)||(small+(small.includes('?')?'&':'?')+'edge=1024');}
+function largeUrlFor(f){const small=thumbUrlFor(f);return f.thumb_large||(f.links&&f.links.thumb_large)||(small+(small.includes('?')?'&':'?')+'edge=2560');}
 function videoUrlFor(f){return f.video||('/api/video?source='+encodeURIComponent(f.source||'')+'&path='+encodeURIComponent(f.relative_path||''));}
 function fmtSize(n){if(!n)return 'size unknown';if(n>=1048576)return (n/1048576).toFixed(1)+' MB';return Math.round(n/1024)+' KB';}
 function openCatModal(card){
@@ -2428,7 +2428,7 @@ async function api(u){const r=await fetch(u);if(!r.ok)throw new Error(await r.te
 function setStatus(t){document.getElementById('status').textContent=t;}
 function fmtBytes(n){if(!n)return 'size unknown';if(n>=1048576)return (n/1048576).toFixed(1)+' MB';return Math.round(n/1024)+' KB';}
 function thumbFor(f){return f.thumb||('/api/thumb?source='+encodeURIComponent(f.source)+'&path='+encodeURIComponent(f.relative_path));}
-function largeFor(f){return f.thumb_large||(thumbFor(f)+(thumbFor(f).includes('?')?'&':'?')+'edge=1024');}
+function largeFor(f){return f.thumb_large||(thumbFor(f)+(thumbFor(f).includes('?')?'&':'?')+'edge=2560');}
 function openModal(el){
   document.getElementById('modal-img').src=el.dataset.large;
   document.getElementById('modal-meta').innerHTML=
@@ -3326,7 +3326,9 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
                 if not source or not rel:
                     self.send_error(400, "source and path are required")
                     return
-                edge = 320
+                from . import thumbs as _thumbs
+
+                edge = _thumbs.THUMB_EDGE
                 raw_edge = q.get("edge", [""])[0]
                 large = q.get("large", ["0"])[0].lower() in ("1", "true", "yes")
                 if raw_edge:
@@ -3336,7 +3338,7 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
                         self.send_error(400, "edge must be an integer")
                         return
                 elif large:
-                    edge = 1024
+                    edge = _thumbs.LARGE_EDGE
                 try:
                     from . import thumbs
 

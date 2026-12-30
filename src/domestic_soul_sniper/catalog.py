@@ -42,6 +42,24 @@ SCHEMA_VERSION = 7
 
 CATALOG_TABLES = ("files", "scan_runs")
 
+#: ``shards._ensure_shard_run`` records bookkeeping ``scan_runs`` rows whose
+#: ``root_path`` is a ``shard:<source>:<chunk>:<run>`` marker, not a real
+#: folder.  Those rows must never answer a source-root lookup (they sort as
+#: the newest scan and would poison thumbnail/pull/dupes path building), so
+#: every resolver filters them with this predicate.
+SHARD_ROOT_PREFIX = "shard:"
+_REAL_ROOT_SQL = "root_path IS NOT NULL AND root_path <> '' AND root_path NOT LIKE 'shard:%'"
+
+
+def is_shard_marker(root_path: object) -> bool:
+    """True for the synthetic ``shard:...`` scan-run markers (not a folder)."""
+    return str(root_path or "").startswith(SHARD_ROOT_PREFIX)
+
+
+def real_root_sql() -> str:
+    """SQL predicate selecting only real (folder) roots from ``scan_runs``."""
+    return _REAL_ROOT_SQL
+
 #: Durable cull marks stored on the catalog row (GSD-320).  ``keep`` and
 #: ``reject`` are marks; ``None`` (or ``''``) means unmarked/cleared.
 CULL_STATES = ("keep", "reject")
@@ -1162,9 +1180,9 @@ def catalog_source_roots(
     try:
         roots: dict[str, str] = {}
         rows = conn.execute(
-            """
+            f"""
             SELECT source, root_path FROM scan_runs
-            WHERE root_path IS NOT NULL AND root_path <> ''
+            WHERE {_REAL_ROOT_SQL}
             ORDER BY id
             """
         ).fetchall()
@@ -1585,7 +1603,8 @@ def _cull_folder_source(
     """
     rows = conn.execute(
         "SELECT source, root_path FROM scan_runs "
-        "WHERE root_path IS NOT NULL ORDER BY started_at DESC, id DESC"
+        "WHERE root_path IS NOT NULL AND root_path NOT LIKE 'shard:%' "
+        "ORDER BY started_at DESC, id DESC"
     ).fetchall()
     best: tuple[int, str, str] | None = None
     seen: set[str] = set()
@@ -1594,7 +1613,7 @@ def _cull_folder_source(
         if not source or source in seen:
             continue
         root_text = str(row["root_path"] or "").strip()
-        if not root_text:
+        if not root_text or is_shard_marker(root_text):
             continue
         # Only a usable root claims the source, so an empty root cannot
         # shadow an older good scan of the same source.

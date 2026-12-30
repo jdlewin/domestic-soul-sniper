@@ -117,7 +117,7 @@ def _row_and_root(
             raise ThumbRequestError("path is not a catalog row")
         root_row = conn.execute(
             "SELECT root_path FROM scan_runs WHERE source = ? AND root_path IS NOT NULL "
-            "ORDER BY started_at DESC, id DESC LIMIT 1",
+            "AND root_path NOT LIKE 'shard:%' ORDER BY started_at DESC, id DESC LIMIT 1",
             (source,),
         ).fetchone()
     finally:

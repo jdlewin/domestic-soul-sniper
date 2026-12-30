@@ -193,6 +193,39 @@ def test_library_dupes_filter_and_queue(tmp_path: Path) -> None:
     assert counts[SHA] == 3
 
 
+def test_library_sort_by_size_groups_sets_first(tmp_path: Path) -> None:
+    db = _db(tmp_path)
+    conn = sqlite3.connect(db)
+    conn.execute(
+        "INSERT INTO files (source, relative_path, filename, folder, size_bytes,"
+        " frame_class) VALUES ('Unprocessed Photos','2020/01/only.jpg','only.jpg',"
+        "'2020/01',999999,'jpeg')"
+    )
+    conn.execute(
+        "INSERT INTO files (source, relative_path, filename, folder, size_bytes,"
+        " frame_class, sha256) VALUES ('Unprocessed Photos','2019/2019-05/big.mov',"
+        "'big.mov','2019/2019-05',60000000,'video',?)",
+        ("cd" * 32,),
+    )
+    conn.commit()
+    conn.close()
+
+    out = catalog_library(db, sort="size")
+    sizes = [f["size_bytes"] for f in out["frames"]]
+    assert sizes == sorted(sizes, reverse=True)  # biggest first (video leads)
+    assert out["frames"][0]["relative_path"] == "2019/2019-05/big.mov"
+    # the three same-size copies are contiguous right after the video
+    paths = [f["relative_path"] for f in out["frames"]]
+    assert set(paths[1:4]) == {COPY_A, COPY_B, COPY_C}
+    assert paths[4] == "2020/01/only.jpg"
+
+
+def test_library_sort_bogus_rejected(tmp_path: Path) -> None:
+    db = _db(tmp_path)
+    with pytest.raises(ValueError, match="size"):
+        catalog_library(db, sort="random")
+
+
 def test_manifest_and_csv(tmp_path: Path) -> None:
     db = _db(tmp_path)
     mark_dupe(db, source="Unprocessed Photos", relative_path=COPY_B, action="delete")

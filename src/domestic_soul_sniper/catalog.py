@@ -71,7 +71,7 @@ CULL_CLEAR_WORDS = ("", "clear", "unmarked", "none", "null")
 #: "looks soft" badge in the library view.  The default is a starting guess and
 #: belongs to JD to tune.
 SHARPNESS_SOFT_THRESHOLD = 100.0
-LIBRARY_SORTS = ("date", "softest", "sharpest")
+LIBRARY_SORTS = ("date", "softest", "sharpest", "size")
 
 RAW_EXTENSIONS = frozenset(
     {
@@ -1776,7 +1776,7 @@ def catalog_library(
     names no month (root-level folders like ``tommy``, ``1969/0001-12-iron_dragon``)
     never match it (GSD-336); reach them by filename search or by capture date
     (``month_day``) instead.
-    ``sort`` is date (default), softest or sharpest; unscored rows sort last
+    ``sort`` is date (default), softest, sharpest or size; unscored rows sort last
     (GSD-88).  Each frame gets ``looks_soft`` when its sharpness is under
     ``soft_threshold``; the score is only a hint and never changes a mark.
     """
@@ -1798,7 +1798,7 @@ def catalog_library(
         raise ValueError("dupe_state wants all, unmarked, keep or delete")
     sort_word = str(sort or "date").strip().lower() or "date"
     if sort_word not in LIBRARY_SORTS:
-        raise ValueError("sort wants date, softest or sharpest")
+        raise ValueError("sort wants date, softest, sharpest or size")
     threshold = (
         float(SHARPNESS_SOFT_THRESHOLD) if soft_threshold is None else float(soft_threshold)
     )
@@ -1956,6 +1956,11 @@ def catalog_library(
             order = "(sharpness IS NULL), sharpness ASC, " + order
         elif sort_word == "sharpest":
             order = "(sharpness IS NULL), sharpness DESC, " + order
+        elif sort_word == "size":
+            # Largest files first so videos/RAWs get deduped before thumbnails.
+            # Duplicate copies share a byte size, so size-then-sha keeps every
+            # set contiguous: the biggest reclaimable sets land at the top.
+            order = "(size_bytes IS NULL), size_bytes DESC, COALESCE(sha256, ''), relative_path"
         rows = conn.execute(
             f"""
             SELECT * FROM ({sub}) {page_where}

@@ -358,6 +358,20 @@ input{background:#3b4252;color:#d8dee9;border:1px solid #4c566a;border-radius:6p
 .lg-tile span{padding:4px 6px;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
 .lg-foot{display:flex;gap:10px;align-items:center;padding:10px 14px;border-top:1px solid var(--ds-colors-border,#434c5e)}
 #lg-status{color:var(--ds-colors-state-session-text,#a8c4e4);font-size:12px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* GSD-346 duplicate marks */
+.fbadge.dupe{top:auto;bottom:6px;left:6px;background:var(--ds-colors-state-needs-bg,#402d12);color:var(--ds-colors-state-needs-text,#ebcb8b)}
+.fbadge.dupe.delete{background:var(--ds-colors-reject-bg,#4e3439);color:var(--ds-colors-reject-text,#e3a6ad)}
+.fbadge.dupe.kept{background:var(--ds-colors-keep-bg,#3f4c38);color:var(--ds-colors-keep-text,#b5cc9f)}
+.dm-summary{padding:8px 14px;color:var(--ds-colors-text-secondary,#c3cad6);font-size:12px;border-bottom:1px solid var(--ds-colors-border,#434c5e)}
+.dm-twins{display:flex;flex-direction:column;gap:6px;padding:10px 14px;overflow:auto;max-height:60vh}
+.dm-row{display:flex;align-items:center;gap:10px;background:var(--ds-colors-card-bg,#21262f);border:1px solid var(--ds-colors-border,#434c5e);border-radius:6px;padding:6px 8px}
+.dm-row.is-query{border-color:var(--ds-colors-active-border,#81a1c1)}
+.dm-row.mark-delete{border-color:var(--ds-colors-reject-border,#ac5a63)}
+.dm-row.mark-keep{border-color:var(--ds-colors-keep-border,#6e8f5e)}
+.dm-keeper{flex:0 0 auto;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--ds-colors-keep-text,#b5cc9f)}
+.dm-path{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--ds-colors-text-secondary,#c3cad6)}
+.dm-size{flex:0 0 auto;color:var(--ds-colors-text-dim,#7b8698);font-size:11px}
+.dm-row button{flex:0 0 auto;padding:3px 8px;font-size:11px}
 </style></head><body>
 <div id="layout">
 <aside id="sidebar">
@@ -415,6 +429,14 @@ input{background:#3b4252;color:#d8dee9;border:1px solid #4c566a;border-radius:6p
 <div id="cat-modal" onclick="if(event.target===this)closeCatModal()">
   <div class="cm-box"><img id="cat-modal-img" alt="enlarged preview"><video id="cat-modal-video" controls playsinline preload="metadata" style="display:none"></video><div class="cm-meta" id="cat-modal-meta"></div></div>
 </div>
+<div id="dupe-modal" class="lg-overlay" onclick="if(event.target===this)closeDupes()">
+ <div class="lg-box">
+  <div class="lg-head"><strong id="dm-title">duplicates</strong><button id="dm-close">close</button></div>
+  <div id="dm-summary" class="dm-summary"></div>
+  <div id="dm-twins" class="dm-twins"></div>
+  <div class="lg-foot"><span id="dm-status"></span><button id="dm-keep-others">keep this, queue the rest</button></div>
+ </div>
+</div>
 <div id="look-grid" class="lg-overlay" onclick="if(event.target===this)lgClose()">
  <div class="lg-box">
   <div class="lg-head"><strong id="lg-title">look grid</strong><button id="lg-close">close</button></div>
@@ -459,6 +481,9 @@ input{background:#3b4252;color:#d8dee9;border:1px solid #4c566a;border-radius:6p
 <select id="lib-state" title="cull mark"><option value="all">any state</option><option value="unmarked">unmarked</option><option value="keep">keep</option><option value="reject">reject</option></select>
 <select id="lib-sort" title="row order"><option value="date">newest date</option><option value="softest">softest first</option><option value="sharpest">sharpest first</option></select>
 <label id="lib-hide-label" title="hide frames that already belong to a session"><input type="checkbox" id="lib-hide-session"> hide in-session</label>
+<label id="lib-dupes-label" title="show only files with duplicate copies anywhere in the catalog" style="display:inline-flex;align-items:center;gap:4px;font-size:12px;color:#c3cad6;white-space:nowrap"><input type="checkbox" id="lib-dupes"> duplicates</label>
+<select id="lib-dupe-state" title="duplicate mark state" style="display:none"><option value="all">any dupe mark</option><option value="delete">queued delete</option><option value="keep">kept</option><option value="unmarked">unmarked</option></select>
+<button id="lib-dupe-export" title="download the queued deletion list (owner-marked copies)" style="display:none">export delete list</button>
 <button id="lib-search">search</button>
 </div>
 </div>
@@ -991,7 +1016,82 @@ function closeCatModal(){
   if(video){video.pause();video.removeAttribute('src');if(video.load)video.load();}
   document.getElementById('cat-modal').classList.remove('open');
 }
+// --- GSD-346: duplicate twins view + per-copy keep/delete marks ---
+const DM={file:null};
+function fmtGB(n){if(n>=1073741824)return (n/1073741824).toFixed(2)+' GB';return fmtSize(n);}
+function dupeCounts(q){if(!q)return '';return ` · shown ${Number(q.files).toLocaleString()} · ${fmtGB(q.bytes)}`;}
+function openDupes(ev,card){
+  if(ev)ev.stopPropagation();
+  closeCatModal();
+  dmLoad(card.dataset.source,card.dataset.path);
+}
+async function dmLoad(source,rel){
+  document.getElementById('dupe-modal').classList.add('open');
+  document.getElementById('dm-title').textContent='duplicates — '+(rel.split('/').pop()||rel);
+  document.getElementById('dm-status').textContent='finding twins…';
+  document.getElementById('dm-twins').innerHTML='';
+  document.getElementById('dm-summary').textContent='';
+  try{
+    DM.file=await api('/api/dupes-of?source='+encodeURIComponent(source)+'&path='+encodeURIComponent(rel));
+    dmRender();
+  }catch(e){document.getElementById('dm-status').textContent='failed: '+e.message;}
+}
+function dmRender(){
+  const d=DM.file;const twins=d.twins||[];
+  document.getElementById('dm-summary').textContent=d.no_fingerprint
+    ?'this file has no fingerprint yet — the hash pass has not covered it'
+    :`${twins.length} identical copies · queueing all but the keeper reclaims ${fmtGB(d.reclaimable_bytes||0)}`;
+  document.getElementById('dm-twins').innerHTML=twins.map(t=>`<div class="dm-row${t.is_query_file?' is-query':''}${t.dupe_action==='delete'?' mark-delete':t.dupe_action==='keep'?' mark-keep':''}" data-src="${escAttr(t.source)}" data-path="${escAttr(t.relative_path)}">
+    ${t.suggested_keeper?'<span class="dm-keeper">keeper</span>':''}
+    <span class="dm-path" title="${escAttr(t.source+':'+t.relative_path)}">${escHtml(t.source)}: ${escHtml(t.relative_path)}</span>
+    ${t.cull_state?`<span class="dm-size">${escHtml(t.cull_state)}</span>`:''}
+    <span class="dm-size">${fmtSize(t.size_bytes)}</span>
+    <button onclick="dupeMark(this,'keep')">keep</button>
+    <button onclick="dupeMark(this,'delete')">mark delete</button>
+    ${t.dupe_action?'<button onclick="dupeMark(this,\\'clear\\')">clear</button>':''}
+  </div>`).join('');
+  document.getElementById('dm-keep-others').style.display=(twins.length>1&&!d.no_fingerprint)?'':'none';
+  document.getElementById('dm-status').textContent='';
+}
+async function dupeMark(btn,action){
+  const row=btn.closest('.dm-row');
+  try{
+    await api('/api/dupe-mark',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({source:row.dataset.src,path:row.dataset.path,action})});
+    const t=(DM.file.twins||[]).find(x=>x.source===row.dataset.src&&x.relative_path===row.dataset.path);
+    if(t)t.dupe_action=action==='clear'?null:action;
+    dmRender();
+    if(MODE==='library')await loadLibrary(true);
+    document.getElementById('dm-status').textContent=action==='delete'?'queued for deletion':action==='keep'?'marked keep':'mark cleared';
+  }catch(e){document.getElementById('dm-status').textContent='failed: '+e.message;}
+}
+async function dmKeepOthers(){
+  const twins=(DM.file&&DM.file.twins)||[];
+  const keeper=twins.find(t=>t.suggested_keeper);
+  if(!keeper)return;
+  let queued=0;
+  for(const t of twins){
+    if(t===keeper||t.dupe_action==='delete')continue;
+    try{
+      await api('/api/dupe-mark',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({source:t.source,path:t.relative_path,action:'delete'})});
+      t.dupe_action='delete';queued++;
+    }catch(e){document.getElementById('dm-status').textContent='failed: '+e.message;break;}
+  }
+  dmRender();
+  if(MODE==='library')await loadLibrary(true);
+  document.getElementById('dm-status').textContent=`keeper stays: ${keeper.relative_path} · ${queued} copy${queued===1?'':'s'} queued`;
+}
+function closeDupes(){const b=document.getElementById('dupe-modal');if(b)b.classList.remove('open');}
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeCatModal();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDupes();});
+function dupeBadge(f){
+  const n=Number(f.dupes||1);
+  if(!(n>1))return '';
+  const bytes=n>1?(f.reclaim_bytes||((Number(f.size_bytes)||0)*(n-1))):0;
+  const mark=f.dupe_action==='delete'?'del':(f.dupe_action==='keep'?'kept':'');
+  return `<span class="fbadge dupe ${mark}" title="${n} identical copies · freeing this one reclaims ${fmtSize(bytes)}${mark?' · marked '+f.dupe_action:''}">⧉ ${n}×${mark?' · '+mark:''}</span>`;
+}
 function catCard(f,extra){
   const st=f.cull_state||'';
   const small=thumbUrlFor(f), big=largeUrlFor(f);
@@ -1000,7 +1100,7 @@ function catCard(f,extra){
   const thumbHtml=video?`<div class="cthumb-wrap">${img}<span class="fplay">▶</span></div>`:img;
   return `<article class="ccard ${st}" data-source="${escapeHtml(f.source||'')}" data-path="${escapeHtml(f.relative_path||'')}" data-large="${escapeHtml(big)}" data-name="${escapeHtml(f.filename||f.relative_path||'')}" data-dt="${escapeHtml(f.dt||'')}" data-size="${escapeHtml(f.size_bytes||0)}" data-folder="${escapeHtml(f.folder||'')}"${video?` data-kind="video" data-video="${escapeHtml(videoUrlFor(f))}"`:''}>
     ${thumbHtml}
-    <div class="cbadges"><span class="cstate ${st}">${escapeHtml(st||'unmarked')}</span><span style="color:#888;font-weight:400;letter-spacing:0;text-transform:none">${escapeHtml((f.dt||'').slice(11,16))}</span></div>
+    <div class="cbadges"><span class="cstate ${st}">${escapeHtml(st||'unmarked')}</span><span style="color:#888;font-weight:400;letter-spacing:0;text-transform:none">${escapeHtml((f.dt||'').slice(11,16))}</span>${dupeBadge(f)}</div>
     <div class="cname" title="${escapeHtml(f.relative_path||'')}">${escapeHtml(f.filename||f.relative_path||'')}</div>
     <div class="csub">${escapeHtml((f.dt||'').slice(0,10))} · ${escapeHtml(f.source||'')}${extra||''}</div>
     <div class="cacts"><button onclick="markCatCard(this,'keep',event)">keep</button><button onclick="markCatCard(this,'reject',event)">reject</button><button onclick="markCatCard(this,'clear',event)">clear</button></div>
@@ -1035,8 +1135,8 @@ function filmCard(f,n){
   const selected=(typeof LIB_SELECTED!=='undefined')&&LIB_SELECTED.has(f.relative_path);
   const video=f.frame_class==='video';
   return `<article class="fcard ${escapeHtml(st)}${selected?' selected':''}" data-n="${n}" data-source="${escapeHtml(f.source||'')}" data-path="${escapeHtml(f.relative_path||'')}" data-large="${escapeHtml(big)}" data-name="${name}" data-dt="${escapeHtml(f.dt||'')}" data-size="${escapeHtml(f.size_bytes||0)}" data-folder="${escapeHtml(f.folder||'')}" data-session="${escapeHtml(f.session_ref||'')}" data-trusted="${f.date_trusted===false?'0':'1'}"${video?` data-kind="video" data-video="${escapeHtml(videoUrlFor(f))}"`:''}>
-    <div class="fthumb"><img loading="lazy" src="${escapeHtml(small)}" alt="${name}" onclick="libCardClick(event,this.closest('.fcard'))">${video?'<span class="fplay">▶</span>':''}<span class="fbadge ${badge.cls}">${badge.text}</span>${soft}
-      <div class="cacts"><button onclick="markCatCard(this,'keep',event)">keep</button><button onclick="markCatCard(this,'reject',event)">reject</button><button onclick="markCatCard(this,'clear',event)">clear</button></div>
+    <div class="fthumb"><img loading="lazy" src="${escapeHtml(small)}" alt="${name}" onclick="libCardClick(event,this.closest('.fcard'))">${video?'<span class="fplay">▶</span>':''}<span class="fbadge ${badge.cls}">${badge.text}</span>${soft}${dupeBadge(f)}
+      <div class="cacts"><button onclick="markCatCard(this,'keep',event)">keep</button><button onclick="markCatCard(this,'reject',event)">reject</button><button onclick="markCatCard(this,'clear',event)">clear</button>${Number(f.dupes||1)>1?'<button onclick="openDupes(event,this.closest(\\'.fcard\\'))">duplicates</button>':''}</div>
     </div>
   </article>`;
 }
@@ -1074,7 +1174,8 @@ async function markCatCard(btn,state,ev){
       body:JSON.stringify({source:card.dataset.source,path:card.dataset.path,state,mark_source:MODE})});
     applyCatMark(card,d.cull_state||'');
     const st=document.getElementById('cat-status');
-    if(st)st.textContent='marked '+(d.cull_state||'unmarked')+' — '+String(d.relative_path||'').split('/').pop();
+    if(st)st.textContent='marked '+(d.cull_state||'unmarked')+' — '+String(d.relative_path||'').split('/').pop()+(Number(d.rippled_twins||0)>0?` · ${d.rippled_twins} identical cop${d.rippled_twins===1?'y was':'ies were'} also rejected`:'');
+    if(Number(d.rippled_twins||0)>0&&MODE==='library')loadLibrary(true);
   }catch(e){
     const st=document.getElementById('cat-status');
     if(st)st.textContent='mark failed: '+e.message;
@@ -1087,6 +1188,8 @@ function libQuery(page){
   const fc=document.getElementById('lib-format').value;if(fc)p.set('frame_class',fc);
   const st=document.getElementById('lib-state').value;if(st&&st!=='all')p.set('state',st);
   const so=document.getElementById('lib-sort').value;if(so&&so!=='date')p.set('sort',so);
+  if(document.getElementById('lib-dupes').checked)p.set('dupes','1');
+  const ds=document.getElementById('lib-dupe-state').value;if(ds&&ds!=='all')p.set('dupe_state',ds);
   if(LIB_NO_SESSION||LIB_HIDE)p.set('no_session','1');
   p.set('page',String(page));p.set('page_size','60');
   return p;
@@ -1102,7 +1205,8 @@ async function loadLibrary(reset){
     LIB_ROOTS=(d.roots&&typeof d.roots==='object')?d.roots:(LIB_ROOTS||{});
     LIB_CURRENT_PAGE=d.page||CAT_PAGE;
     const c=d.counts||{};
-    document.getElementById('cat-counts').textContent=`${Number(d.total).toLocaleString()} scanned · ${Number(c.unmarked||0).toLocaleString()} unmarked · ${Number(c.keep||0).toLocaleString()} keep · ${Number(c.reject||0).toLocaleString()} reject · ${d.frames.length} on page`;
+    const anyDupe=document.getElementById('lib-dupes').checked||document.getElementById('lib-dupe-state').value!=='all';
+    document.getElementById('cat-counts').textContent=`${Number(d.total).toLocaleString()} scanned · ${Number(c.unmarked||0).toLocaleString()} unmarked · ${Number(c.keep||0).toLocaleString()} keep · ${Number(c.reject||0).toLocaleString()} reject · ${d.frames.length} on page`+(anyDupe?dupeCounts(d.dupe_queue):'');
     const visible=d.frames;
     visible.forEach(f=>{if(!LIB_FRAMES.some(x=>x.source===f.source&&x.relative_path===f.relative_path))LIB_FRAMES.push(f);});
     grid.insertAdjacentHTML('beforeend',libFilmStrips(visible));
@@ -1138,6 +1242,8 @@ async function loadOtd(reset){
   }catch(e){document.getElementById('cat-status').textContent='on this day failed: '+e.message;}
 }
 document.getElementById('lib-search').onclick=()=>loadLibrary(true);
+document.getElementById('dm-close').onclick=closeDupes;
+document.getElementById('dm-keep-others').onclick=dmKeepOthers;
 ['lib-month','lib-md','lib-name'].forEach(id=>document.getElementById(id).addEventListener('keydown',e=>{if(e.key==='Enter')loadLibrary(true);}));
 document.getElementById('lib-format').onchange=()=>loadLibrary(true);
 document.getElementById('lib-state').onchange=()=>loadLibrary(true);
@@ -2055,6 +2161,13 @@ document.getElementById('lib-hide-session').onchange=e=>{
   if(tab&&(tab.kind==='month'||tab.kind==='loose'))openMonthTab(tab.month,LIB_HIDE);
   if(PALETTE_OPEN)renderPalette();
 };
+document.getElementById('lib-dupes').onchange=e=>{
+  document.getElementById('lib-dupe-state').style.display=e.target.checked?'inline-block':'none';
+  document.getElementById('lib-dupe-export').style.display=e.target.checked?'':'none';
+  if(MODE==='library')loadLibrary(true);
+};
+document.getElementById('lib-dupe-state').onchange=()=>{if(MODE==='library')loadLibrary(true);};
+document.getElementById('lib-dupe-export').onclick=()=>{location.href='/api/dupe-export?format=csv';};
 document.querySelectorAll('#sessionize-panel .sz-mode').forEach(b=>b.onclick=()=>{SZ.mode=b.dataset.mode;renderSz();});
 document.getElementById('sz-create-new').onclick=szCreateNew;
 document.getElementById('sz-new-name').addEventListener('keydown',e=>{if(e.key==='Enter'){e.stopPropagation();szCreateNew();}});
@@ -2222,6 +2335,11 @@ if(WANT_SESSION)SESS=WANT_SESSION;
 if(WANT_MD)document.getElementById('otd-day').value=WANT_MD;
 if(WANT_MD)CAL_SELECTED_MD=WANT_MD;
 restoreSidebarState();
+if(PAGE_QP.get('dupes')){
+  document.getElementById('lib-dupes').checked=true;
+  document.getElementById('lib-dupe-state').style.display='inline-block';
+  document.getElementById('lib-dupe-export').style.display='';
+}
 renderPaneChrome();
 renderTabs();
 loadCatalogMonths();
@@ -3343,6 +3461,46 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
                     "image/jpeg",
                     {"Cache-Control": "public, max-age=31536000, immutable"},
                 )
+            elif u.path == "/api/dupes-of":
+                # GSD-346: every identical copy of one catalog file.
+                source = q.get("source", [""])[0]
+                rel = q.get("path", [""])[0]
+                if not source or not rel:
+                    self.send_error(400, "source and path are required")
+                    return
+                try:
+                    from . import dupes as dupes_mod
+
+                    payload = dupes_mod.dupe_twins(
+                        cfg.catalog_path, source=source, relative_path=rel
+                    )
+                except CatalogSchemaError as e:
+                    self.send_error(500, str(e))
+                    return
+                except ValueError as e:
+                    self.send_error(400, str(e))
+                    return
+                self._send(json.dumps(payload).encode())
+            elif u.path == "/api/dupe-export":
+                source = q.get("source", [""])[0] or None
+                try:
+                    from . import dupes as dupes_mod
+
+                    manifest = dupes_mod.delete_manifest(cfg.catalog_path, source=source)
+                except CatalogSchemaError as e:
+                    self.send_error(500, str(e))
+                    return
+                except ValueError as e:
+                    self.send_error(400, str(e))
+                    return
+                if q.get("format", [""])[0] == "csv":
+                    body = dupes_mod.manifest_csv(manifest).encode()
+                    self._send(
+                        body, "text/csv; charset=utf-8",
+                        {"Content-Disposition": 'attachment; filename="dupe-delete-manifest.csv"'},
+                    )
+                    return
+                self._send(json.dumps(manifest).encode())
             elif u.path == "/api/library":
                 # Catalog-backed library cull view (GSD-320): filters, header
                 # counts by cull state, one page of 60 rows at a time.
@@ -3365,6 +3523,8 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
                         soft_threshold=cfg.sharpness_soft_threshold,
                         no_session=q.get("no_session", [""])[0]
                         in ("1", "true", "yes"),
+                        dupes_only=q.get("dupes", [""])[0] in ("1", "true", "yes"),
+                        dupe_state=q.get("dupe_state", ["all"])[0] or "all",
                     )
                 except CatalogSchemaError as e:
                     self.send_error(500, str(e))
@@ -3372,6 +3532,18 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
                 except ValueError as e:
                     self.send_error(400, str(e))
                     return
+                twin_map: dict[str, int] = {}
+                try:
+                    from . import dupes as dupes_mod
+
+                    page_shas = [
+                        f["sha256"]
+                        for f in payload.get("frames", [])
+                        if f.get("sha256")
+                    ]
+                    twin_map = dupes_mod.twin_counts(cfg.catalog_path, shas=page_shas)
+                except CatalogSchemaError:
+                    twin_map = {}
                 for frame in payload.get("frames", []):
                     frame["thumb"] = thumbs.thumb_url(
                         frame["source"], frame["relative_path"]
@@ -3385,6 +3557,14 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
                         frame["video"] = thumbs.video_url(
                             frame["source"], frame["relative_path"]
                         )
+                    sha = frame.get("sha256")
+                    if sha:
+                        count = twin_map.get(sha, 1)
+                        frame["dupes"] = count
+                        if count > 1:
+                            frame["reclaim_bytes"] = int(
+                                frame.get("size_bytes") or 0
+                            ) * (count - 1)
                 try:
                     payload["roots"] = catalog_source_roots(cfg.catalog_path)
                 except CatalogSchemaError:
@@ -3760,6 +3940,27 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
                         ),
                         state=str(data.get("state") or data.get("mark") or ""),
                         mark_source=str(data.get("mark_source") or "web"),
+                    )
+                except CatalogSchemaError as e:
+                    self.send_error(500, str(e))
+                    return
+                except ValueError as e:
+                    self.send_error(400, str(e))
+                    return
+                self._send(json.dumps({"ok": True, **result}).encode())
+                return
+            if u.path == "/api/dupe-mark":
+                # GSD-346: per-copy keep/delete verdict for duplicate sets.
+                try:
+                    from . import dupes as dupes_mod
+
+                    result = dupes_mod.mark_dupe(
+                        cfg.catalog_path,
+                        source=str(data.get("source") or ""),
+                        relative_path=str(
+                            data.get("path") or data.get("relative_path") or ""
+                        ),
+                        action=str(data.get("action") or ""),
                     )
                 except CatalogSchemaError as e:
                     self.send_error(500, str(e))

@@ -307,9 +307,9 @@ input{background:#3b4252;color:#d8dee9;border:1px solid #4c566a;border-radius:6p
 .cnote{padding:8px 16px;color:#7b8698;font-size:12px}
 #cat-modal{position:fixed;inset:0;background:rgba(0,0,0,.9);display:none;align-items:center;justify-content:center;z-index:60;padding:20px}
 #cat-modal.open{display:flex}
-#cat-modal .cm-box{background:#3b4252;border:1px solid #4c566a;border-radius:8px;max-width:min(1100px,96vw);max-height:94vh;overflow:auto}
-#cat-modal img{display:block;max-width:100%;max-height:72vh;margin:0 auto;background:#000}
-#cat-modal video{display:block;max-width:100%;max-height:72vh;margin:0 auto;background:#000}
+#cat-modal .cm-box{background:#3b4252;border:1px solid #4c566a;border-radius:8px;max-width:min(2600px,98vw);max-height:98vh;overflow:auto}
+#cat-modal img{display:block;max-width:100%;max-height:92vh;margin:0 auto;background:#000}
+#cat-modal video{display:block;max-width:100%;max-height:92vh;margin:0 auto;background:#000}
 #cat-modal .cm-meta{padding:10px 12px;font:12px "JetBrainsMono NF",ui-monospace,monospace;color:#c3cad6;line-height:1.5}
 .fplay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#eceff4;font-size:34px;text-shadow:0 2px 10px rgba(0,0,0,.85);pointer-events:none}
 .fbadge.video{background:var(--ds-colors-state-session-bg,#1d2f44);color:var(--ds-colors-state-session-text,#a8c8ee)}
@@ -368,6 +368,14 @@ input{background:#3b4252;color:#d8dee9;border:1px solid #4c566a;border-radius:6p
 .dm-row.is-query{border-color:var(--ds-colors-active-border,#81a1c1)}
 .dm-row.mark-delete{border-color:var(--ds-colors-reject-border,#ac5a63)}
 .dm-row.mark-keep{border-color:var(--ds-colors-keep-border,#6e8f5e)}
+.dq-table{width:100%;border-collapse:collapse;font-size:12px}
+.dq-table td{padding:4px 10px;border-bottom:1px solid var(--ds-colors-divider,#3b4252);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:560px;text-align:left}
+.dq-keeper{color:var(--ds-colors-keep-text,#b5cc9f)}
+.dq-queued{color:var(--ds-colors-text-secondary,#c3cad6);padding-left:24px !important}
+.dq-blocked{color:var(--ds-colors-warn-amber,#ebcb8b)}
+.dq-actions{flex-wrap:wrap}
+#dq-note{flex:1 1 180px;min-width:140px}
+#dq-msg{color:var(--ds-colors-state-session-text,#a8c4e4);font-size:12px}
 .dm-keeper{flex:0 0 auto;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--ds-colors-keep-text,#b5cc9f)}
 .dm-path{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--ds-colors-text-secondary,#c3cad6)}
 .dm-size{flex:0 0 auto;color:var(--ds-colors-text-dim,#7b8698);font-size:11px}
@@ -437,6 +445,20 @@ input{background:#3b4252;color:#d8dee9;border:1px solid #4c566a;border-radius:6p
   <div class="lg-foot"><span id="dm-status"></span><button id="dm-keep-others">keep this, queue the rest</button></div>
  </div>
 </div>
+<div id="dq-modal" class="lg-overlay" onclick="if(event.target===this)closeDq()">
+ <div class="lg-box">
+  <div class="lg-head"><strong>delete queue</strong><button id="dq-close">close</button></div>
+  <div id="dq-status" class="dm-summary"></div>
+  <div id="dq-body" style="overflow:auto;max-height:56vh"></div>
+  <div class="lg-foot dq-actions">
+   <input id="dq-note" placeholder="approval note (optional)" maxlength="180">
+   <button id="dq-build">build list</button>
+   <button id="dq-approve">approve as JD</button>
+   <button id="dq-delete" class="danger">delete now</button>
+   <span id="dq-msg"></span>
+  </div>
+ </div>
+</div>
 <div id="look-grid" class="lg-overlay" onclick="if(event.target===this)lgClose()">
  <div class="lg-box">
   <div class="lg-head"><strong id="lg-title">look grid</strong><button id="lg-close">close</button></div>
@@ -479,11 +501,12 @@ input{background:#3b4252;color:#d8dee9;border:1px solid #4c566a;border-radius:6p
 <input id="lib-name" size="18" placeholder="filename" title="part of the file name">
 <select id="lib-format" title="file format"><option value="">any format</option><option value="raw">raw</option><option value="jpeg">jpeg</option><option value="tiff">tiff</option><option value="png">png</option><option value="heic">heic</option><option value="image">other image</option><option value="video">video</option></select>
 <select id="lib-state" title="cull mark"><option value="all">any state</option><option value="unmarked">unmarked</option><option value="keep">keep</option><option value="reject">reject</option></select>
-<select id="lib-sort" title="row order"><option value="date">newest date</option><option value="softest">softest first</option><option value="sharpest">sharpest first</option></select>
+<select id="lib-sort" title="row order"><option value="date">newest date</option><option value="softest">softest first</option><option value="sharpest">sharpest first</option><option value="size">largest files first</option></select>
 <label id="lib-hide-label" title="hide frames that already belong to a session"><input type="checkbox" id="lib-hide-session"> hide in-session</label>
-<label id="lib-dupes-label" title="show only files with duplicate copies anywhere in the catalog" style="display:inline-flex;align-items:center;gap:4px;font-size:12px;color:#c3cad6;white-space:nowrap"><input type="checkbox" id="lib-dupes"> duplicates</label>
+<label id="lib-dupes-label" title="show only files that have duplicate copies; a set leaves this view once you queue one of its copies for deletion" style="display:inline-flex;align-items:center;gap:4px;font-size:12px;color:#c3cad6;white-space:nowrap"><input type="checkbox" id="lib-dupes"> duplicates</label>
 <select id="lib-dupe-state" title="duplicate mark state" style="display:none"><option value="all">any dupe mark</option><option value="delete">queued delete</option><option value="keep">kept</option><option value="unmarked">unmarked</option></select>
 <button id="lib-dupe-export" title="download the queued deletion list (owner-marked copies)" style="display:none">export delete list</button>
+<button id="lib-dupe-queue" title="review the delete queue, approve, and execute the reclaim" style="display:none">review delete queue…</button>
 <button id="lib-search">search</button>
 </div>
 </div>
@@ -993,7 +1016,7 @@ function scheduleTunePreview(delay=1200){clearTimeout(TUNE_PREVIEW_TIMER);TUNE_P
 let CAT_PAGE=1, CAT_LOCK=false, CAT_DONE=false, CAT_OBS=null;
 function todayMd(){const d=new Date(),p=n=>String(n).padStart(2,'0');return p(d.getMonth()+1)+'-'+p(d.getDate());}
 function thumbUrlFor(f){return f.thumb||(f.links&&f.links.thumb)||('/api/thumb?source='+encodeURIComponent(f.source||'')+'&path='+encodeURIComponent(f.relative_path||''));}
-function largeUrlFor(f){const small=thumbUrlFor(f);return f.thumb_large||(f.links&&f.links.thumb_large)||(small+(small.includes('?')?'&':'?')+'edge=1024');}
+function largeUrlFor(f){const small=thumbUrlFor(f);return f.thumb_large||(f.links&&f.links.thumb_large)||(small+(small.includes('?')?'&':'?')+'edge=2560');}
 function videoUrlFor(f){return f.video||('/api/video?source='+encodeURIComponent(f.source||'')+'&path='+encodeURIComponent(f.relative_path||''));}
 function fmtSize(n){if(!n)return 'size unknown';if(n>=1048576)return (n/1048576).toFixed(1)+' MB';return Math.round(n/1024)+' KB';}
 function openCatModal(card){
@@ -1051,10 +1074,15 @@ function dmRender(){
     ${t.dupe_action?'<button onclick="dupeMark(this,\\'clear\\')">clear</button>':''}
   </div>`).join('');
   document.getElementById('dm-keep-others').style.display=(twins.length>1&&!d.no_fingerprint)?'':'none';
-  document.getElementById('dm-status').textContent='';
+  const qn=twins.filter(t=>t.dupe_action==='delete').length, kn=twins.filter(t=>t.dupe_action==='keep').length;
+  document.getElementById('dm-status').textContent=(qn||kn)?`${twins.length} copies · ${qn} queued · ${kn} staying · ${twins.length-qn-kn} undecided`:'';
 }
 async function dupeMark(btn,action){
   const row=btn.closest('.dm-row');
+  if(action==='delete'){
+    const survivors=((DM.file&&DM.file.twins)||[]).filter(t=>t.dupe_action!=='delete');
+    if(survivors.length<=1&&!confirm('This is the ONLY remaining copy of this file. Queueing it deletes the footage everywhere — nothing keeps it. Queue it anyway?'))return;
+  }
   try{
     await api('/api/dupe-mark',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({source:row.dataset.src,path:row.dataset.path,action})});
@@ -1062,16 +1090,17 @@ async function dupeMark(btn,action){
     if(t)t.dupe_action=action==='clear'?null:action;
     dmRender();
     if(MODE==='library')await loadLibrary(true);
-    document.getElementById('dm-status').textContent=action==='delete'?'queued for deletion':action==='keep'?'marked keep':'mark cleared';
+    document.getElementById('dm-status').textContent=action==='delete'?'queued — this set is now hidden from the review grid':action==='keep'?'marked keep':'mark cleared';
   }catch(e){document.getElementById('dm-status').textContent='failed: '+e.message;}
 }
 async function dmKeepOthers(){
   const twins=(DM.file&&DM.file.twins)||[];
-  const keeper=twins.find(t=>t.suggested_keeper);
-  if(!keeper)return;
+  const explicit=twins.filter(t=>t.dupe_action==='keep');
+  const keepers=explicit.length?explicit:twins.filter(t=>t.suggested_keeper);
+  if(!keepers.length)return;
   let queued=0;
   for(const t of twins){
-    if(t===keeper||t.dupe_action==='delete')continue;
+    if(keepers.includes(t)||t.dupe_action==='delete')continue;
     try{
       await api('/api/dupe-mark',{method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({source:t.source,path:t.relative_path,action:'delete'})});
@@ -1080,9 +1109,79 @@ async function dmKeepOthers(){
   }
   dmRender();
   if(MODE==='library')await loadLibrary(true);
-  document.getElementById('dm-status').textContent=`keeper stays: ${keeper.relative_path} · ${queued} copy${queued===1?'':'s'} queued`;
+  document.getElementById('dm-status').textContent=`staying: ${keepers.map(k=>k.relative_path).join(', ')} · ${queued} queued`;
 }
 function closeDupes(){const b=document.getElementById('dupe-modal');if(b)b.classList.remove('open');}
+// --- delete queue: review, build, sign, execute (GSD-346 → GSD-345) ---
+let DQ=null, dqArmTimer=null;
+function openDq(){document.getElementById('dq-modal').classList.add('open');dqRefresh('');}
+function closeDq(){document.getElementById('dq-modal').classList.remove('open');dqDisarm();}
+async function dqRefresh(msg){
+  try{const d=await api('/api/reclaim/state');DQ=d.status;dqRender();if(msg)document.getElementById('dq-msg').textContent=msg;}
+  catch(e){dqErr(e);}
+}
+function dqDisarm(){const b=document.getElementById('dq-delete');b.textContent='delete now';b.dataset.armed='';if(dqArmTimer){clearTimeout(dqArmTimer);dqArmTimer=null;}}
+function dqErr(e){
+  let m=e&&e.message?String(e.message):String(e);
+  try{const j=JSON.parse(m);m=j.error||m;}catch(_){}
+  m=m.replace(/<[^>]*>/g,' ').replace(/\\s+/g,' ').trim();
+  document.getElementById('dq-msg').textContent='failed: '+m.slice(0,200);
+}
+function dqRender(){
+  const s=DQ||{exists:false};
+  const t=s.totals||{copies:0,bytes:0,groups:0};
+  const st=document.getElementById('dq-status');
+  if(s.executed){
+    const r=s.result||{};
+    st.textContent=`executed: ${r.files_deleted!=null?r.files_deleted:'?'} deleted · freed ${fmtGB(r.bytes_freed||0)} · receipt saved`;
+  }else if(s.approved){
+    st.textContent=`signed by ${s.approval.approver} · ${String(s.approval.approved_at||'').slice(0,16)} · ${t.copies} files · ${fmtGB(t.bytes)} — ready to delete`;
+  }else if(s.exists){
+    st.textContent=`list ready · ${t.copies} files · ${fmtGB(t.bytes)} · ${t.groups||0} set(s) — needs approval`;
+  }else{
+    st.textContent='no delete list yet — queue copies with ⧉ in the grid, then build the list';
+  }
+  const groups={};
+  (s.entries||[]).forEach(e=>{(groups[e.sha256]=groups[e.sha256]||{keeper:e.keeper,rows:[]}).rows.push(e);});
+  let rows='';
+  Object.entries(groups).forEach(([sha,g])=>{
+    rows+=`<tr><td class="dq-keeper">✓ keep · ${escHtml((g.keeper&&g.keeper.relative_path)||'?')}</td><td></td><td>${escHtml(sha.slice(0,10))}</td></tr>`;
+    g.rows.forEach(r=>{rows+=`<tr><td class="dq-queued">✕ delete · ${escHtml(r.relative_path)}</td><td>${fmtSize(r.size_bytes)}</td><td></td></tr>`;});
+  });
+  (s.blocked_sets||[]).forEach(b=>{rows+=`<tr><td colspan="3" class="dq-blocked">⚠ blocked ${escHtml(String(b.sha256||'').slice(0,10))}: ${escHtml(b.reason||'')}</td></tr>`;});
+  document.getElementById('dq-body').innerHTML=`<table class="dq-table">${rows||'<tr><td class="cnote">nothing queued</td></tr>'}</table>`;
+  document.getElementById('dq-build').disabled=!!s.executed;
+  document.getElementById('dq-approve').disabled=!(s.exists&&!s.approved&&!s.executed);
+  document.getElementById('dq-delete').disabled=!(s.approved&&!s.executed);
+  dqDisarm();
+}
+function dqBuild(){
+  api('/api/reclaim/manifest',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})
+    .then(d=>{DQ=d.status;dqRender();document.getElementById('dq-msg').textContent='list built';})
+    .catch(dqErr);
+}
+function dqApprove(){
+  api('/api/reclaim/approve',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({approver:'JD',note:document.getElementById('dq-note').value})})
+    .then(d=>{DQ=d.status;dqRender();dqRefresh('signed ✔');})
+    .catch(dqErr);
+}
+function dqDelete(){
+  const b=document.getElementById('dq-delete');
+  if(b.dataset.armed!=='1'){
+    b.dataset.armed='1';
+    b.textContent=`really delete ${(DQ&&DQ.totals&&DQ.totals.copies)||0} files (${fmtGB((DQ&&DQ.totals&&DQ.totals.bytes)||0)})?`;
+    dqArmTimer=setTimeout(dqDisarm,6000);return;
+  }
+  b.disabled=true;
+  api('/api/reclaim/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirm:'DELETE'})})
+    .then(d=>{DQ=d.status;dqRender();const r=d.result||{};const rec=d.record;const tail=d.record_error?` · catalog record failed: ${d.record_error}`:(rec?` · catalog recorded ${rec.marked} row(s)`:'');dqRefresh(`deleted ${r.files_deleted} · freed ${fmtGB(r.bytes_freed)}${tail}`);if(MODE==='library')loadLibrary(true);})
+    .catch(e=>{dqErr(e);b.disabled=false;});
+}
+document.getElementById('dq-close').onclick=closeDq;
+document.getElementById('dq-build').onclick=dqBuild;
+document.getElementById('dq-approve').onclick=dqApprove;
+document.getElementById('dq-delete').onclick=dqDelete;
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeCatModal();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDupes();});
 function dupeBadge(f){
@@ -2164,10 +2263,12 @@ document.getElementById('lib-hide-session').onchange=e=>{
 document.getElementById('lib-dupes').onchange=e=>{
   document.getElementById('lib-dupe-state').style.display=e.target.checked?'inline-block':'none';
   document.getElementById('lib-dupe-export').style.display=e.target.checked?'':'none';
+  document.getElementById('lib-dupe-queue').style.display=e.target.checked?'':'none';
   if(MODE==='library')loadLibrary(true);
 };
 document.getElementById('lib-dupe-state').onchange=()=>{if(MODE==='library')loadLibrary(true);};
 document.getElementById('lib-dupe-export').onclick=()=>{location.href='/api/dupe-export?format=csv';};
+document.getElementById('lib-dupe-queue').onclick=openDq;
 document.querySelectorAll('#sessionize-panel .sz-mode').forEach(b=>b.onclick=()=>{SZ.mode=b.dataset.mode;renderSz();});
 document.getElementById('sz-create-new').onclick=szCreateNew;
 document.getElementById('sz-new-name').addEventListener('keydown',e=>{if(e.key==='Enter'){e.stopPropagation();szCreateNew();}});
@@ -2339,6 +2440,7 @@ if(PAGE_QP.get('dupes')){
   document.getElementById('lib-dupes').checked=true;
   document.getElementById('lib-dupe-state').style.display='inline-block';
   document.getElementById('lib-dupe-export').style.display='';
+  document.getElementById('lib-dupe-queue').style.display='';
 }
 renderPaneChrome();
 renderTabs();
@@ -2428,7 +2530,7 @@ async function api(u){const r=await fetch(u);if(!r.ok)throw new Error(await r.te
 function setStatus(t){document.getElementById('status').textContent=t;}
 function fmtBytes(n){if(!n)return 'size unknown';if(n>=1048576)return (n/1048576).toFixed(1)+' MB';return Math.round(n/1024)+' KB';}
 function thumbFor(f){return f.thumb||('/api/thumb?source='+encodeURIComponent(f.source)+'&path='+encodeURIComponent(f.relative_path));}
-function largeFor(f){return f.thumb_large||(thumbFor(f)+(thumbFor(f).includes('?')?'&':'?')+'edge=1024');}
+function largeFor(f){return f.thumb_large||(thumbFor(f)+(thumbFor(f).includes('?')?'&':'?')+'edge=2560');}
 function openModal(el){
   document.getElementById('modal-img').src=el.dataset.large;
   document.getElementById('modal-meta').innerHTML=
@@ -2519,6 +2621,21 @@ def _sessions(cfg: UserConfig) -> list[dict]:
             }
         )
     return sorted(out, key=lambda d: (d["date"], d["name"]))
+
+
+def _owner_queue_manifest() -> Path | None:
+    """The most recently written owner-queue manifest, if any."""
+    from .reclaim import default_manifest_dir
+
+    try:
+        files = sorted(
+            default_manifest_dir().glob("*-owner-queue.json"),
+            key=lambda f: f.stat().st_mtime,
+            reverse=True,
+        )
+    except OSError:
+        return None
+    return files[0] if files else None
 
 
 def _resolve_session(cfg: UserConfig, raw: str) -> Session:
@@ -3326,7 +3443,9 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
                 if not source or not rel:
                     self.send_error(400, "source and path are required")
                     return
-                edge = 320
+                from . import thumbs as _thumbs
+
+                edge = _thumbs.THUMB_EDGE
                 raw_edge = q.get("edge", [""])[0]
                 large = q.get("large", ["0"])[0].lower() in ("1", "true", "yes")
                 if raw_edge:
@@ -3336,7 +3455,7 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
                         self.send_error(400, "edge must be an integer")
                         return
                 elif large:
-                    edge = 1024
+                    edge = _thumbs.LARGE_EDGE
                 try:
                     from . import thumbs
 
@@ -3501,6 +3620,16 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
                     )
                     return
                 self._send(json.dumps(manifest).encode())
+            elif u.path == "/api/reclaim/state":
+                try:
+                    from . import reclaim as reclaim_mod
+
+                    path = _owner_queue_manifest()
+                    status = reclaim_mod.manifest_status(path) if path else {"exists": False}
+                except Exception as e:
+                    self.send_error(400, str(e))
+                    return
+                self._send(json.dumps({"status": status}).encode())
             elif u.path == "/api/library":
                 # Catalog-backed library cull view (GSD-320): filters, header
                 # counts by cull state, one page of 60 rows at a time.
@@ -3969,6 +4098,102 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
                     self.send_error(400, str(e))
                     return
                 self._send(json.dumps({"ok": True, **result}).encode())
+                return
+            if u.path == "/api/reclaim/manifest":
+                # Build (or rebuild) the delete list from the owner's marks.
+                try:
+                    from . import reclaim as reclaim_mod
+
+                    manifest = reclaim_mod.build_manifest_from_marks(
+                        cfg.catalog_path,
+                        source=str(data.get("source") or "") or None,
+                    )
+                    path = reclaim_mod.write_manifest(manifest)
+                    status = reclaim_mod.manifest_status(path)
+                except CatalogSchemaError as e:
+                    self.send_error(500, str(e))
+                    return
+                except Exception as e:  # ReclaimError etc.
+                    self.send_error(400, str(e))
+                    return
+                self._send(json.dumps({"ok": True, "status": status}).encode())
+                return
+            if u.path == "/api/reclaim/approve":
+                try:
+                    from . import reclaim as reclaim_mod
+
+                    path = _owner_queue_manifest()
+                    if path is None:
+                        self.send_error(400, "build the delete list first")
+                        return
+                    approved = reclaim_mod.approve_manifest(
+                        path,
+                        approver=str(data.get("approver") or "JD").strip()[:64] or "JD",
+                        note=str(data.get("note") or "")[:200] or None,
+                    )
+                    status = reclaim_mod.manifest_status(path)
+                except CatalogSchemaError as e:
+                    self.send_error(500, str(e))
+                    return
+                except Exception as e:
+                    self.send_error(400, str(e))
+                    return
+                self._send(json.dumps({"ok": True, "status": status}).encode())
+                return
+            if u.path == "/api/reclaim/delete":
+                # Execute the signed delete list. The confirm word must come
+                # from the client twice-armed button; totals are re-checked.
+                try:
+                    from . import reclaim as reclaim_mod
+
+                    path = _owner_queue_manifest()
+                    if path is None:
+                        self.send_error(400, "build the delete list first")
+                        return
+                    manifest = reclaim_mod.load_manifest(path)
+                    totals = manifest.get("totals") or {}
+                    srcs = {str(e.get("source") or "") for e in manifest.get("entries") or []}
+                    remote_root = None
+                    if len(srcs) == 1:
+                        remote_root = catalog_source_roots(cfg.catalog_path).get(next(iter(srcs)))
+                    result = reclaim_mod.delete_manifest(
+                        manifest,
+                        confirm=str(data.get("confirm") or ""),
+                        db_path=cfg.catalog_path,
+                        remote_root=remote_root,
+                        expected_files=int(totals.get("copies") or 0),
+                        expected_bytes=int(totals.get("bytes") or 0),
+                        manifest_file=path,
+                    )
+                    record = None
+                    record_error = None
+                    if result.get("deleted"):
+                        try:
+                            record = reclaim_mod.record_delete(
+                                manifest, result, db_path=cfg.catalog_path
+                            )
+                        except Exception as e:
+                            # Deletion already happened; report a recording
+                            # failure without hiding the physical delete result.
+                            record_error = str(e)[:300]
+                    status = reclaim_mod.manifest_status(path)
+                except CatalogSchemaError as e:
+                    self.send_error(500, str(e))
+                    return
+                except Exception as e:
+                    self.send_error(400, str(e)[:400])
+                    return
+                self._send(
+                    json.dumps(
+                        {
+                            "ok": True,
+                            "result": result,
+                            "record": record,
+                            "record_error": record_error,
+                            "status": status,
+                        }
+                    ).encode()
+                )
                 return
             try:
                 s = _resolve_session(cfg, str(data.get("path", "")))

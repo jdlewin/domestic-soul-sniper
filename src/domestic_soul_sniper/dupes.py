@@ -311,7 +311,8 @@ def _source_root(
         return explicit_root.rstrip("/") or "/"
     row = conn.execute(
         "SELECT root_path FROM scan_runs "
-        "WHERE source = ? AND root_path IS NOT NULL ORDER BY started_at DESC, id DESC LIMIT 1",
+        "WHERE source = ? AND root_path IS NOT NULL AND root_path NOT LIKE 'shard:%' "
+        "ORDER BY started_at DESC, id DESC LIMIT 1",
         (source,),
     ).fetchone()
     if row and row["root_path"]:

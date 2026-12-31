@@ -636,16 +636,15 @@ def test_delete_removes_only_listed_copies_on_a_local_stand_in(tmp_path: Path) -
     assert record["bytes_freed"] == len(A) + len(B)
     assert record["approval"]["approver"] == "JD"
     assert record["cooling_off"]["enforced"] is False
-    # A second run finds nothing left to delete and refuses to delete anything new.
-    again = delete_manifest(
-        manifest,
-        confirm=RECLAIM_CONFIRM,
-        db_path=db,
-        local_root=str(root),
-    )
-    assert again["files_deleted"] == 0
-    assert again["files_missing"] == 2
-    assert again["bytes_freed"] == 0
+    # A spent result ledger prevents the same approved list from firing twice.
+    with pytest.raises(ReclaimError, match="already has a delete result"):
+        delete_manifest(
+            manifest,
+            confirm=RECLAIM_CONFIRM,
+            db_path=db,
+            local_root=str(root),
+            manifest_file=path,
+        )
 
 
 def test_delete_skips_a_file_whose_size_changed_since_the_catalog(
@@ -1069,7 +1068,12 @@ def test_record_refuses_unapproved_and_foreign_results(tmp_path: Path) -> None:
     with pytest.raises(ReclaimError, match="another manifest"):
         record_delete(manifest, other, db_path=db)
 
-    stranger = dict(result, deleted=["2014/2014-03/a.jpg"], files_deleted=1)
+    stranger = dict(
+        result,
+        deleted=["2014/2014-03/a.jpg"],
+        deleted_entries=[{"source": SOURCE, "relative_path": "2014/2014-03/a.jpg"}],
+        files_deleted=1,
+    )
     with pytest.raises(ReclaimError, match="not on the manifest"):
         record_delete(manifest, stranger, db_path=db)
 

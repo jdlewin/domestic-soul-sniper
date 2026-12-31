@@ -966,16 +966,21 @@ def build_parser() -> argparse.ArgumentParser:
 
     rl_manifest = reclaim_sub.add_parser(
         "manifest",
-        help="Write the delete list for one folder-month (extra copies only, keepers kept)",
+        help="Write a delete list: one folder-month from the report, or --from-marks from the owner queue",
     )
     rl_manifest.add_argument("--db", type=Path, default=None, help="Catalog DB path")
-    rl_manifest.add_argument("--source", required=True, help="Source share name")
+    rl_manifest.add_argument("--source", default=None, help="Source share name")
     rl_manifest.add_argument(
         "--folder",
         default=None,
         help="Folder path from the report (e.g. 2014/2014-03); omit when the month has one folder",
     )
-    rl_manifest.add_argument("--month", required=True, help="Folder-month label (YYYY-MM)")
+    rl_manifest.add_argument("--month", default=None, help="Folder-month label (YYYY-MM)")
+    rl_manifest.add_argument(
+        "--from-marks",
+        action="store_true",
+        help="Build from the owner's duplicate delete queue (GSD-346) instead of the report",
+    )
     rl_manifest.add_argument(
         "--out",
         type=Path,
@@ -1277,6 +1282,7 @@ def _run_reclaim(args: argparse.Namespace, db_path: Path | None) -> int:
     from .reclaim import (
         approve_manifest,
         build_manifest,
+        build_manifest_from_marks,
         delete_manifest,
         dry_run_manifest,
         format_delete_human,
@@ -1289,17 +1295,31 @@ def _run_reclaim(args: argparse.Namespace, db_path: Path | None) -> int:
     )
 
     if args.reclaim_command == "manifest":
-        manifest = build_manifest(
-            db_path,
-            source=args.source,
-            month=args.month,
-            folder=args.folder,
-        )
+        if args.from_marks:
+            manifest = build_manifest_from_marks(
+                db_path, source=args.source, month=args.month
+            )
+        else:
+            if not args.source or not args.month:
+                print("error: report manifests need --source and --month (or use --from-marks)",
+                      file=sys.stderr)
+                return 2
+            manifest = build_manifest(
+                db_path,
+                source=args.source,
+                month=args.month,
+                folder=args.folder,
+            )
         out_path = write_manifest(manifest, args.out)
         if args.as_json:
             print(catalog_to_json({**manifest, "path": str(out_path)}))
         else:
             print(format_manifest_human(manifest))
+            blocked = manifest.get("blocked_sets") or []
+            if blocked:
+                print(f"blocked:  {len(blocked)} set(s) with no survivor — un-queue one copy first")
+                for b in blocked[:8]:
+                    print(f"  {b['sha256'][:12]}  {b['size_bytes'] / 1e9:.2f} GB: {b['reason']}")
             print(f"wrote:    {out_path}")
         return 0
     if args.reclaim_command == "dry-run":

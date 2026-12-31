@@ -84,6 +84,40 @@ stand-in folder for offline rehearsal and tests only.
 ## What happens after a delete
 
 The delete records a `*.result.json` file next to the manifest with counts,
-exact bytes freed, the approval, and per-path outcomes. Catalog row updates
-and shard pushes belong to the reclaim pass's own step; this command does not
-change catalog rows.
+exact bytes freed, the approval, and per-path outcomes. It does not immediately
+remove catalog rows. Run the recording step using that signed manifest and its
+result:
+
+```bash
+photo reclaim record --manifest <manifest.json> \
+  --db ~/.local/share/domestic-soul-sniper/catalog.db
+```
+
+`record` verifies the approval, manifest ID, and every deleted path, then marks
+only those rows with a sticky `gone_at` / `gone_reason` tombstone. Tombstoned
+rows stay in the catalog for audit and shard sync but leave library totals,
+duplicate groups, and the freed-GB scoreboard. The browser delete flow runs
+this recording step immediately after a successful delete and reports any
+recording failure separately from the physical delete result. A result ledger
+also makes the signed manifest single-use; rebuild the queue for another run.
+
+## Owner-mark mode (GSD-346 integration)
+
+The culling view lets the owner hand-queue copies (`dupe_action='delete'`,
+with explicit keeps). To turn *that* queue into a manifest instead of the
+auto keeper report:
+
+```bash
+photo reclaim manifest --from-marks [--source SHARE] [--month YYYY-MM]
+```
+
+- Entries are exactly the owner-marked copies; the set's displayed keeper is
+  the owner's `keep`-marked copy when present, else the classic-rule survivor.
+- Sets where **every** copy is queued are quarantined into `blocked_sets` —
+  they never enter the list until the owner un-queues one copy.
+- `dry-run`, `approve` (signed) and `delete` work unchanged. The delete-time
+  catalog re-check is marks-aware: every listed row must *still* be queued
+  and every set must *still* have an un-queued survivor, or the run refuses.
+- A successful delete is recorded as a tombstone (automatically in the
+  browser, or with `photo reclaim record` after a CLI delete). The manifest's
+  result ledger prevents a second attempt with the same approved list.

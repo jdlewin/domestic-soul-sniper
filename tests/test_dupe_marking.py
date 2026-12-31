@@ -161,7 +161,6 @@ def test_reject_ripples_to_twins(tmp_path: Path) -> None:
 
 def test_library_dupes_filter_and_queue(tmp_path: Path) -> None:
     db = _db(tmp_path)
-    mark_dupe(db, source="Unprocessed Photos", relative_path=COPY_B, action="delete")
     conn = sqlite3.connect(db)
     conn.execute(
         "INSERT INTO files (source, relative_path, filename, folder, size_bytes,"
@@ -171,17 +170,61 @@ def test_library_dupes_filter_and_queue(tmp_path: Path) -> None:
     conn.commit()
     conn.close()
 
+    # Before any decision, the duplicates switch shows the whole undecided set.
     dupes = catalog_library(db, dupes_only=True)
     paths = {f["relative_path"] for f in dupes["frames"]}
     assert paths == {COPY_A, COPY_B, COPY_C}
     assert dupes["dupe_queue"]["files"] == 3
 
+    # Once a copy is queued for deletion the set is decided: the whole group
+    # (keeper included) leaves the review grid.
+    mark_dupe(db, source="Unprocessed Photos", relative_path=COPY_B, action="delete")
+    after = catalog_library(db, dupes_only=True)
+    assert [f["relative_path"] for f in after["frames"]] == []
+    assert after["dupe_queue"]["files"] == 0
+
+    # The explicit filters still surface the decided set for review.
     queue = catalog_library(db, dupe_state="delete")
     assert [f["relative_path"] for f in queue["frames"]] == [COPY_B]
     assert queue["dupe_queue"] == {"files": 1, "bytes": SIZE}
+    keep_view = catalog_library(db, dupes_only=True, dupe_state="unmarked")
+    assert {f["relative_path"] for f in keep_view["frames"]} == {COPY_A, COPY_C}
 
     counts = twin_counts(db, shas=[SHA, "ff" * 32])
     assert counts[SHA] == 3
+
+
+def test_library_sort_by_size_groups_sets_first(tmp_path: Path) -> None:
+    db = _db(tmp_path)
+    conn = sqlite3.connect(db)
+    conn.execute(
+        "INSERT INTO files (source, relative_path, filename, folder, size_bytes,"
+        " frame_class) VALUES ('Unprocessed Photos','2020/01/only.jpg','only.jpg',"
+        "'2020/01',999999,'jpeg')"
+    )
+    conn.execute(
+        "INSERT INTO files (source, relative_path, filename, folder, size_bytes,"
+        " frame_class, sha256) VALUES ('Unprocessed Photos','2019/2019-05/big.mov',"
+        "'big.mov','2019/2019-05',60000000,'video',?)",
+        ("cd" * 32,),
+    )
+    conn.commit()
+    conn.close()
+
+    out = catalog_library(db, sort="size")
+    sizes = [f["size_bytes"] for f in out["frames"]]
+    assert sizes == sorted(sizes, reverse=True)  # biggest first (video leads)
+    assert out["frames"][0]["relative_path"] == "2019/2019-05/big.mov"
+    # the three same-size copies are contiguous right after the video
+    paths = [f["relative_path"] for f in out["frames"]]
+    assert set(paths[1:4]) == {COPY_A, COPY_B, COPY_C}
+    assert paths[4] == "2020/01/only.jpg"
+
+
+def test_library_sort_bogus_rejected(tmp_path: Path) -> None:
+    db = _db(tmp_path)
+    with pytest.raises(ValueError, match="size"):
+        catalog_library(db, sort="random")
 
 
 def test_manifest_and_csv(tmp_path: Path) -> None:

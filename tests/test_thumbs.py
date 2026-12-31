@@ -416,12 +416,12 @@ def test_web_thumb_route_and_strip_links(tmp_path: Path, monkeypatch) -> None:
         otd_frames = [f for y in otd["years"] for f in y["frames"]]
         otd_frame = next(f for f in otd_frames if f["relative_path"] == JPG_REL)
         assert otd_frame["links"]["thumb"].startswith("/api/thumb?")
-        assert otd_frame["links"]["thumb_large"].endswith("edge=1024")
+        assert otd_frame["links"]["thumb_large"].endswith(f"edge={thumbs.LARGE_EDGE}")
 
         strip_page = urllib.request.urlopen(f"{base}/strip").read().decode()
         assert "/api/thumb" in strip_page and 'loading="lazy"' in strip_page
         today_page = urllib.request.urlopen(f"{base}/today").read().decode()
-        assert "/api/thumb" in today_page and "edge=1024" in today_page
+        assert "/api/thumb" in today_page and f"edge={thumbs.LARGE_EDGE}" in today_page
     finally:
         srv.shutdown()
         srv.server_close()
@@ -608,3 +608,43 @@ def test_thumb_url_encodes_parameters() -> None:
     assert q["path"] == ["2021/09/a b.jpg"]
     assert "edge" not in q
     assert "edge=1024" in thumbs.thumb_url("s", "p.jpg", edge=1024)
+
+
+def test_fullscreen_tier_and_edge_aware_budget() -> None:
+    # The modal preview must be big enough to review full-screen on the 2160p/4K
+    # boxes, and cannot be confined to the small-tile byte budget.
+    assert thumbs.LARGE_EDGE >= 2048
+    assert thumbs.MAX_EDGE >= thumbs.LARGE_EDGE
+    assert thumbs.max_bytes_for(thumbs.THUMB_EDGE) == 200 * 1024
+    assert thumbs.max_bytes_for(thumbs.LARGE_EDGE) == 1500 * 1024
+    # A generic edge interpolates between the two tiers.
+    mid = thumbs.max_bytes_for((thumbs.THUMB_EDGE + thumbs.LARGE_EDGE) // 2)
+    assert thumbs.THUMB_EDGE * 1024 < mid < thumbs.max_bytes_for(thumbs.LARGE_EDGE)
+
+
+def test_large_render_can_exceed_small_budget(tmp_path: Path, monkeypatch) -> None:
+    # A 2560px JPEG larger than the small-tile 200KB budget must be served as a
+    # real image, not rejected as too_big / turned into a placeholder.
+    fixture = _fixture(tmp_path, monkeypatch)
+    _stub_resizer(monkeypatch)
+    big = b"\xff\xd8" + b"z" * (1400 * 1024)  # ~1.4 MB, over 200KB, under 1.5MB tier
+
+    def _fake_big(cfg, src, dest, edge):
+        dest.write_bytes(big)
+        return True
+
+    monkeypatch.setattr(thumbs, "_resize_jpeg", _fake_big)
+    result = thumbs.thumb_for(fixture["cfg"], SOURCE, JPG_REL, edge=thumbs.LARGE_EDGE)
+    assert result["content_type"] == "image/jpeg"
+    assert result["placeholder"] is False
+    assert result["body"] == big
+
+    # The same payload at the small tier is over budget and would placeholder.
+    def _fake_over(cfg, src, dest, edge):
+        dest.write_bytes(b"\xff\xd8" + b"z" * (900 * 1024))  # 900KB, over 4x200KB=800KB
+        return True
+
+    monkeypatch.setattr(thumbs, "_resize_jpeg", _fake_over)
+    small = thumbs.thumb_for(fixture["cfg"], SOURCE, JPG_REL, edge=thumbs.THUMB_EDGE)
+    assert small["placeholder"] is True
+    assert small["reason"] == "too_big"

@@ -19,7 +19,8 @@ from pathlib import Path
 import pytest
 
 from domestic_soul_sniper import cli, reclaim
-from domestic_soul_sniper.catalog import classify_path, init_catalog
+from domestic_soul_sniper.catalog import catalog_stats, classify_path, init_catalog
+from domestic_soul_sniper.dupes import duplicate_report
 from domestic_soul_sniper.reclaim import (
     RECLAIM_CONFIRM,
     ReclaimError,
@@ -30,8 +31,10 @@ from domestic_soul_sniper.reclaim import (
     list_sha256,
     load_manifest,
     manifest_summary,
+    record_delete,
     write_manifest,
 )
+from domestic_soul_sniper.scoreboard import build_snapshot, history_row_from_snapshot
 
 SOURCE = "Unprocessed Photos"
 NAS_ROOT = "/volume1/Family Photos/Unprocessed Photos"
@@ -958,3 +961,130 @@ def test_manifest_summary_flags_a_report_mismatch(tmp_path: Path) -> None:
     with pytest.raises(ReclaimError, match="totals do not match the report"):
         path = write_manifest(manifest, tmp_path / "manifests")
         approve_manifest(path, approver="JD")
+
+
+# ---------------------------------------------------------------------------
+# Step after the delete (GSD-345): mark the rows gone, scoreboard freed GB
+# ---------------------------------------------------------------------------
+
+
+def _approved_delete(tmp_path: Path):
+    db, root = _seed(tmp_path)
+    path = write_manifest(_manifest(db), tmp_path / "manifests")
+    approve_manifest(path, approver="JD", now=1_700_000_000)
+    manifest = load_manifest(path)
+    result = delete_manifest(
+        manifest,
+        confirm=RECLAIM_CONFIRM,
+        db_path=db,
+        local_root=str(root),
+        manifest_file=path,
+    )
+    assert result["files_deleted"] == 2
+    return db, root, path, manifest, result
+
+
+def test_record_marks_only_deleted_rows_gone_and_updates_totals(tmp_path: Path) -> None:
+    db, _, _, manifest, result = _approved_delete(tmp_path)
+    before = catalog_stats(db)["totals"]
+    assert before["files"] == 5
+
+    out = record_delete(manifest, result, db_path=db)
+
+    assert out["marked"] == 2
+    assert out["already_gone"] == 0
+    assert out["missing_rows"] == 0
+    assert out["bytes_marked"] == len(A) + len(B)
+    assert out["matches_result"] is True
+    assert out["live_files_before"] == 5
+    assert out["live_files_after"] == 3
+    assert out["live_bytes_freed"] == len(A) + len(B)
+    assert sorted(out["paths_recorded"]) == [
+        "2014/2014-03/a-1.jpg",
+        "2014/2014-03/b.jpg",
+    ]
+    # Rows stay in the table as tombstones; the keeper rows stay live.
+    conn = sqlite3.connect(db)
+    rows = dict(
+        conn.execute(
+            "SELECT relative_path, gone_at FROM files WHERE source = ?", (SOURCE,)
+        ).fetchall()
+    )
+    reasons = [
+        r[0]
+        for r in conn.execute(
+            "SELECT gone_reason FROM files WHERE gone_at IS NOT NULL"
+        ).fetchall()
+    ]
+    conn.close()
+    assert rows["2014/2014-03/a-1.jpg"] == result["deleted_at"]
+    assert rows["2014/2014-03/b.jpg"] == result["deleted_at"]
+    assert rows["2014/2014-03/a.jpg"] is None
+    assert rows["2012/2012-01/b.jpg"] is None
+    assert reasons == [manifest["manifest_id"]] * 2
+    # Live totals drop by exactly the deleted bytes.
+    after = catalog_stats(db)["totals"]
+    assert after["files"] == 3
+    assert before["bytes"] - after["bytes"] == len(A) + len(B)
+    # The freed copy leaves the duplicate report; the surviving group stays.
+    dupes = duplicate_report(db, source=SOURCE)
+    assert dupes["totals"]["reclaimable_bytes"] == len(A)
+    # The scoreboard carries the freed bytes.
+    snapshot = build_snapshot(db)
+    assert snapshot["reclaimed"] == {
+        "files": 2,
+        "bytes": len(A) + len(B),
+        "gb": 0.0,
+    }
+    row = history_row_from_snapshot(snapshot, "2026-12-30")
+    assert row["gb_freed"] == round((len(A) + len(B)) / 1_000_000_000, 3)
+
+
+def test_record_is_idempotent_and_reports_rows_already_gone(tmp_path: Path) -> None:
+    db, _, _, manifest, result = _approved_delete(tmp_path)
+
+    first = record_delete(manifest, result, db_path=db)
+    second = record_delete(manifest, result, db_path=db)
+
+    assert first["marked"] == 2
+    assert second["marked"] == 0
+    assert second["already_gone"] == 2
+    assert second["live_files_after"] == first["live_files_after"]
+    assert second["matches_result"] is False
+
+
+def test_record_refuses_unapproved_and_foreign_results(tmp_path: Path) -> None:
+    db, root, _, manifest, result = _approved_delete(tmp_path)
+
+    unapproved = dict(manifest)
+    unapproved.pop("approval")
+    with pytest.raises(ReclaimError, match="no owner approval"):
+        record_delete(unapproved, result, db_path=db)
+
+    dry = dict(result, dry_run=True)
+    with pytest.raises(ReclaimError, match="not a real delete result"):
+        record_delete(manifest, dry, db_path=db)
+
+    other = dict(result, manifest_id="another-manifest")
+    with pytest.raises(ReclaimError, match="another manifest"):
+        record_delete(manifest, other, db_path=db)
+
+    stranger = dict(result, deleted=["2014/2014-03/a.jpg"], files_deleted=1)
+    with pytest.raises(ReclaimError, match="not on the manifest"):
+        record_delete(manifest, stranger, db_path=db)
+
+    # Every refusal left the catalog as it was.
+    assert catalog_stats(db)["totals"]["files"] == 5
+    assert (root / "2014/2014-03/a.jpg").is_file()
+
+
+def test_cli_reclaim_record_marks_the_rows_gone(tmp_path: Path, capsys) -> None:
+    db, _, path, _, _ = _approved_delete(tmp_path)
+
+    code = cli.main(["reclaim", "record", "--manifest", str(path), "--db", str(db)])
+    out = capsys.readouterr().out
+
+    assert code == 0
+    assert "marked gone: rows=2" in out
+    assert "files 5 -> 3" in out
+    assert catalog_stats(db)["totals"]["files"] == 3

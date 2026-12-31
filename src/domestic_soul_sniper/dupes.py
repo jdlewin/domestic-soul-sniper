@@ -41,6 +41,7 @@ from pathlib import Path
 from typing import Any
 
 from .catalog import (
+    LIVE_FILES,
     _inspect,
     _month_label,
     connect,
@@ -181,7 +182,7 @@ _ROW_COLUMNS = (
 def _candidate_rows(
     conn: sqlite3.Connection, *, source: str | None
 ) -> list[sqlite3.Row]:
-    clauses = ["is_stub = 0", "size_bytes IS NOT NULL", "size_bytes > 0"]
+    clauses = ["is_stub = 0", LIVE_FILES, "size_bytes IS NOT NULL", "size_bytes > 0"]
     params: list[Any] = []
     if source is not None:
         clauses.append("source = ?")
@@ -647,6 +648,7 @@ def duplicate_report(
         candidates = find_candidates(db_path, source=source)
         clauses = [
             "is_stub = 0",
+            LIVE_FILES,
             "sha256 IS NOT NULL",
             "sha256 != ''",
             "size_bytes > 0",
@@ -1190,7 +1192,7 @@ def delete_manifest(
     _, version, _ = _inspect(db_path)
     if version is None:
         raise ValueError("catalog is not initialized")
-    clauses = ["dupe_action = 'delete'", "is_stub = 0"]
+    clauses = ["dupe_action = 'delete'", "is_stub = 0", LIVE_FILES]
     params: list[Any] = []
     if source:
         clauses.append("source = ?")
@@ -1258,7 +1260,8 @@ def twin_counts(
         placeholders = ", ".join("?" for _ in wanted)
         rows = conn.execute(
             f"SELECT sha256, COUNT(*) AS n FROM files "
-            f"WHERE is_stub = 0 AND sha256 IN ({placeholders}) GROUP BY sha256",
+            f"WHERE is_stub = 0 AND {LIVE_FILES} AND sha256 IN ({placeholders}) "
+            "GROUP BY sha256",
             wanted,
         ).fetchall()
     finally:

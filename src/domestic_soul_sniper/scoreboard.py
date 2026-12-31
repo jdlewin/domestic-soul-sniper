@@ -147,6 +147,25 @@ def _scoped_file_counts(db_path: Path, source: str | None = None) -> dict[str, i
     }
 
 
+def _reclaimed_counts(db_path: Path, source: str | None = None) -> dict[str, int]:
+    """Rows a recorded delete marked gone: the real freed bytes so far (GSD-345)."""
+    conn = connect(db_path)
+    try:
+        clause = "gone_at IS NOT NULL"
+        params: list[Any] = []
+        if source is not None:
+            clause += " AND source = ?"
+            params.append(source)
+        row = conn.execute(
+            f"SELECT COUNT(*) AS files, COALESCE(SUM(size_bytes), 0) AS bytes "
+            f"FROM files WHERE {clause}",
+            params,
+        ).fetchone()
+        return {"files": int(row["files"]), "bytes": int(row["bytes"])}
+    finally:
+        conn.close()
+
+
 def build_snapshot(
     db_path: str | Path | None = None,
     *,
@@ -166,6 +185,7 @@ def build_snapshot(
     db_file = Path(report["path"])
     chunks = _chunk_counts(db_file, source=source)
     file_counts = _scoped_file_counts(db_file, source=source)
+    reclaimed = _reclaimed_counts(db_file, source=source)
 
     by_format = sorted(
         report["by_format"],
@@ -244,6 +264,11 @@ def build_snapshot(
             "exact_groups": int(dupes_totals["exact_groups"]),
             "reclaimable_bytes": int(dupes_totals["reclaimable_bytes"]),
         },
+        "reclaimed": {
+            "files": reclaimed["files"],
+            "bytes": reclaimed["bytes"],
+            "gb": round(reclaimed["bytes"] / 1_000_000_000, 3),
+        },
         "chunks": chunks,
         "counts": {
             "hashed_files": hashed_files,
@@ -253,9 +278,16 @@ def build_snapshot(
 
 
 def history_row_from_snapshot(
-    snapshot: dict[str, Any], day: str, *, gb_freed: float = 0.0
+    snapshot: dict[str, Any], day: str, *, gb_freed: float | None = None
 ) -> dict[str, Any]:
-    """One history row for the state the snapshot measured."""
+    """One history row for the state the snapshot measured.
+
+    ``gb_freed`` is the real freed space for this snapshot; when omitted it
+    comes from the catalog's reclaim tombstones (``gone_at`` rows), so a
+    recorded delete shows up here without a person retyping the number.
+    """
+    if gb_freed is None:
+        gb_freed = float((snapshot.get("reclaimed") or {}).get("gb", 0.0))
     totals = snapshot["totals"]
     chunks = snapshot["chunks"]
     dupes = snapshot["dupes"]
@@ -382,6 +414,9 @@ def render_markdown(snapshot: dict[str, Any]) -> str:
         "| --- | ---: |",
         f"| files | {_count_text(totals['files'])} |",
         f"| GB | {_gb_text(totals['bytes'])} |",
+        (
+            f"| GB freed so far | {_gb_text(snapshot['reclaimed']['bytes'])} |"
+        ),
         f"| images | {_count_text(totals['images'])} |",
         f"| videos | {_count_text(totals['videos'])} |",
         f"| other files | {_count_text(totals['other'])} |",
@@ -496,7 +531,7 @@ def write_report(
     source: str | None = None,
     history_path: str | Path | None = None,
     append_history_day: str | None = None,
-    gb_freed: float = 0.0,
+    gb_freed: float | None = None,
 ) -> dict[str, Any]:
     """Build the snapshot, optionally append a history row, and write the Markdown."""
     resolved_history = resolve_history_path(history_path)

@@ -34,9 +34,12 @@ Four steps, one gate.  Nothing is deleted until a person approves a list.
 
 The wait between an approval and a delete (cooling-off for copies nobody has
 reviewed) is an open owner call; pass ``min_age_hours`` to enforce one, and
-the result records whether a wait was enforced.  Catalog rows and shards are
-updated after the delete in the reclaim pass's own step, not here: this module
-only ever removes files named on an approved manifest.
+the result records whether a wait was enforced.  The step after the delete is
+``record_delete``: it reads a real delete result and marks exactly those
+catalog rows gone (the v8 tombstone, ``gone_at`` / ``gone_reason``), so the
+rows leave every total and duplicate group and the freed bytes land on the
+scoreboard.  This module only ever removes files named on an approved
+manifest, and only marks rows the delete result says it removed.
 """
 
 from __future__ import annotations
@@ -53,7 +56,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from .catalog import _inspect, connect, default_catalog_path
+from .catalog import LIVE_FILES, _inspect, connect, default_catalog_path
 from .dupes import (
     KEEPER_RULE,
     DupesError,
@@ -482,7 +485,7 @@ def _group_rows(conn: sqlite3.Connection, sha256: str, size_bytes: int) -> list[
     return conn.execute(
         "SELECT source, relative_path, filename, folder, folder_year, folder_month, "
         "folder_year_month, size_bytes, sha256, hashed_at, session_ref "
-        "FROM files WHERE sha256 = ? AND size_bytes = ? AND is_stub = 0",
+        f"FROM files WHERE sha256 = ? AND size_bytes = ? AND is_stub = 0 AND {LIVE_FILES}",
         (sha256, size_bytes),
     ).fetchall()
 
@@ -963,6 +966,114 @@ def delete_manifest(
     return result
 
 
+def record_delete(
+    manifest: dict[str, Any],
+    result: dict[str, Any],
+    *,
+    db_path: str | Path | None = None,
+) -> dict[str, Any]:
+    """Mark the catalog rows an approved delete removed as gone (GSD-345).
+
+    The step after the delete.  Reads the delete result, and for exactly the
+    paths it says it removed writes the v8 tombstone (``gone_at`` = the
+    delete time, ``gone_reason`` = the manifest id) on the catalog row.  A
+    tombstoned row stays in the table as a record but leaves every total,
+    listing and duplicate group (``LIVE_FILES``), so the freed bytes show up
+    in the catalog counts and on the scoreboard.
+
+    Refuses an unapproved manifest, a dry-run result, a result from another
+    manifest, or a path that is not an entry on the manifest.  Never removes
+    a file, never touches a keeper, and never un-marks a row: a row that is
+    already gone is counted and left as it was.
+    """
+    if manifest.get("approval") is None:
+        raise ReclaimError("refusing to record: the manifest has no owner approval")
+    if result.get("dry_run") is not False:
+        raise ReclaimError("refusing to record: this is not a real delete result")
+    if str(result.get("manifest_id") or "") != str(manifest.get("manifest_id") or ""):
+        raise ReclaimError("refusing to record: the delete result is for another manifest")
+    source = str((manifest.get("scope") or {}).get("source") or "")
+    entries = {
+        str(entry.get("relative_path") or ""): entry
+        for entry in (manifest.get("entries") or [])
+    }
+    deleted = [str(path) for path in (result.get("deleted") or [])]
+    strangers = [path for path in deleted if path not in entries]
+    if strangers:
+        raise ReclaimError(
+            f"refusing to record: {len(strangers)} deleted path(s) are not on the manifest "
+            f"(first: {strangers[0]})"
+        )
+    db_path = Path(db_path).expanduser() if db_path is not None else default_catalog_path()
+    _, version, _ = _inspect(db_path)
+    if version is None:
+        raise ReclaimError(f"catalog not initialized: {db_path} (run `photo catalog init`)")
+    gone_at = str(result.get("deleted_at") or _iso(time.time()))
+    gone_reason = str(manifest.get("manifest_id") or "")
+
+    conn = connect(db_path)
+    try:
+        before = conn.execute(
+            "SELECT COUNT(*) AS n, COALESCE(SUM(CASE WHEN is_stub = 0 THEN size_bytes "
+            f"ELSE 0 END), 0) AS b FROM files WHERE {LIVE_FILES}"
+        ).fetchone()
+        marked = 0
+        already_gone = 0
+        missing_rows = 0
+        bytes_marked = 0
+        kept_paths: list[str] = []
+        for path in deleted:
+            row = conn.execute(
+                "SELECT id, size_bytes, gone_at FROM files "
+                "WHERE source = ? AND relative_path = ?",
+                (source, path),
+            ).fetchone()
+            if row is None:
+                missing_rows += 1
+                continue
+            if row["gone_at"] is not None:
+                already_gone += 1
+                continue
+            conn.execute(
+                "UPDATE files SET gone_at = ?, gone_reason = ? "
+                "WHERE id = ? AND gone_at IS NULL",
+                (gone_at, gone_reason, row["id"]),
+            )
+            marked += 1
+            bytes_marked += int(row["size_bytes"] or 0)
+            kept_paths.append(path)
+        after = conn.execute(
+            "SELECT COUNT(*) AS n, COALESCE(SUM(CASE WHEN is_stub = 0 THEN size_bytes "
+            f"ELSE 0 END), 0) AS b FROM files WHERE {LIVE_FILES}"
+        ).fetchone()
+        conn.commit()
+    finally:
+        conn.close()
+
+    return {
+        "manifest_id": gone_reason,
+        "scope": manifest.get("scope"),
+        "deleted_paths": len(deleted),
+        "marked": marked,
+        "already_gone": already_gone,
+        "missing_rows": missing_rows,
+        "bytes_marked": bytes_marked,
+        "gb_marked": _gb(bytes_marked),
+        "gone_at": gone_at,
+        "gone_reason": gone_reason,
+        "delete_errors": len(result.get("errors") or []),
+        "matches_result": marked == int(result.get("files_deleted") or 0)
+        and already_gone == 0
+        and missing_rows == 0,
+        "live_files_before": int(before["n"]),
+        "live_bytes_before": int(before["b"]),
+        "live_files_after": int(after["n"]),
+        "live_bytes_after": int(after["b"]),
+        "live_bytes_freed": int(before["b"]) - int(after["b"]),
+        "paths_recorded": kept_paths,
+    }
+
+
 def _entry_size(entries: list[dict[str, Any]], relative_path: str) -> int:
     for entry in entries:
         if entry.get("relative_path") == relative_path:
@@ -1057,4 +1168,25 @@ def format_delete_human(result: dict[str, Any]) -> str:
         lines.append(f"result:  {result['result_path']}")
     for item in result.get("errors") or []:
         lines.append(f"  error {item.get('relative_path')}: {item.get('error')}")
+    return "\n".join(lines)
+
+
+def format_record_human(result: dict[str, Any]) -> str:
+    lines = [
+        (
+            f"marked gone: rows={result['marked']} bytes={result['bytes_marked']} "
+            f"({result['gb_marked']:.2f} GB)"
+        ),
+        (
+            f"other:       already_gone={result['already_gone']} "
+            f"missing_rows={result['missing_rows']} deleted_paths={result['deleted_paths']}"
+        ),
+        (
+            f"live:        files {result['live_files_before']} -> {result['live_files_after']} "
+            f"bytes freed={result['live_bytes_freed']} "
+            f"({result['live_bytes_freed'] / 1_000_000_000:.2f} GB)"
+        ),
+        f"gone_at:     {result['gone_at']}  reason={result['gone_reason']}",
+        f"matches result: {result['matches_result']}",
+    ]
     return "\n".join(lines)

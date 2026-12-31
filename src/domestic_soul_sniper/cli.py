@@ -1067,6 +1067,23 @@ def build_parser() -> argparse.ArgumentParser:
     )
     rl_delete.add_argument("--json", action="store_true", dest="as_json")
 
+    rl_record = reclaim_sub.add_parser(
+        "record",
+        help=(
+            "Mark the rows a real delete removed as gone in the catalog "
+            "(step after the delete; touches no file)"
+        ),
+    )
+    rl_record.add_argument("--manifest", type=Path, required=True, help="Manifest JSON path")
+    rl_record.add_argument(
+        "--result",
+        type=Path,
+        default=None,
+        help="Delete result JSON path (default: <manifest>.result.json beside the manifest)",
+    )
+    rl_record.add_argument("--db", type=Path, default=None, help="Catalog DB path")
+    rl_record.add_argument("--json", action="store_true", dest="as_json")
+
     dupes_twins = dupes_sub.add_parser(
         "twins",
         help="Every identical copy of one catalog file, with the keeper-rule suggestion",
@@ -1265,7 +1282,9 @@ def _run_reclaim(args: argparse.Namespace, db_path: Path | None) -> int:
         format_delete_human,
         format_dry_run_human,
         format_manifest_human,
+        format_record_human,
         load_manifest,
+        record_delete,
         write_manifest,
     )
 
@@ -1326,6 +1345,25 @@ def _run_reclaim(args: argparse.Namespace, db_path: Path | None) -> int:
         else:
             print(format_delete_human(result))
         return 0
+    if args.reclaim_command == "record":
+        manifest = load_manifest(args.manifest)
+        result_path = args.result
+        if result_path is None:
+            result_path = args.manifest.with_name(args.manifest.stem + ".result.json")
+        if not result_path.is_file():
+            print(f"error: delete result not found: {result_path}", file=sys.stderr)
+            return 1
+        delete_result = json.loads(result_path.read_text(encoding="utf-8"))
+        payload = record_delete(
+            manifest,
+            delete_result,
+            db_path=args.db if args.db is not None else db_path,
+        )
+        if args.as_json:
+            print(catalog_to_json({k: v for k, v in payload.items() if k != "paths_recorded"}))
+        else:
+            print(format_record_human(payload))
+        return 0 if payload["matches_result"] and payload["delete_errors"] == 0 else 1
     print(f"error: unknown reclaim command {args.reclaim_command}", file=sys.stderr)
     return 2
 

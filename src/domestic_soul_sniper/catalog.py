@@ -38,9 +38,15 @@ from .dates import (
 )
 from .paths import DEFAULT_CATALOG
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 CATALOG_TABLES = ("files", "scan_runs")
+
+#: SQL clause every "how much is in the library" query carries: a row whose
+#: file was deleted on the NAS by an approved reclaim manifest (GSD-345) keeps
+#: its place in ``files`` as a tombstone (``gone_at`` / ``gone_reason``) but is
+#: no longer part of any total, listing or duplicate group.
+LIVE_FILES = "gone_at IS NULL"
 
 #: Durable cull marks stored on the catalog row (GSD-320).  ``keep`` and
 #: ``reject`` are marks; ``None`` (or ``''``) means unmarked/cleared.
@@ -326,6 +332,18 @@ CREATE INDEX idx_files_dupe_action ON files (dupe_action)
     WHERE dupe_action IS NOT NULL;
 """
 
+#: v8 adds the reclaim tombstones (GSD-345).  ``gone_at`` is the ISO time the
+#: file was deleted from the NAS by an approved reclaim manifest and
+#: ``gone_reason`` names that manifest; a row with ``gone_at`` set stays in the
+#: table as a record but leaves every total, listing and duplicate group.  The
+#: tombstone is sticky in shard merges, so a replica cannot bring the row back.
+_MIGRATION_V8 = """
+-- v8: reclaim tombstones (GSD-345).
+ALTER TABLE files ADD COLUMN gone_at TEXT;
+ALTER TABLE files ADD COLUMN gone_reason TEXT;
+CREATE INDEX idx_files_gone_at ON files (gone_at) WHERE gone_at IS NOT NULL;
+"""
+
 # Target schema version -> SQL script upgrading from the previous version.
 MIGRATIONS: dict[int, str] = {
     1: _MIGRATION_V1,
@@ -335,6 +353,7 @@ MIGRATIONS: dict[int, str] = {
     5: _MIGRATION_V5,
     6: _MIGRATION_V6,
     7: _MIGRATION_V7,
+    8: _MIGRATION_V8,
 }
 
 
@@ -555,7 +574,7 @@ def _inspect(path: str | Path) -> tuple[Path, int | None, set[str]]:
 
 def _counts(conn: sqlite3.Connection) -> dict[str, int]:
     row = conn.execute(
-        """
+        f"""
         SELECT
             COUNT(*) AS files,
             COALESCE(SUM(CASE WHEN is_stub = 0 AND frame_class NOT IN ('other', 'video') THEN 1 ELSE 0 END), 0) AS images,
@@ -567,6 +586,7 @@ def _counts(conn: sqlite3.Connection) -> dict[str, int]:
             COALESCE(SUM(CASE WHEN sha256 IS NOT NULL THEN 1 ELSE 0 END), 0) AS hashed,
             COALESCE(SUM(CASE WHEN session_ref IS NOT NULL THEN 1 ELSE 0 END), 0) AS sessions
         FROM files
+        WHERE {LIVE_FILES}
         """
     ).fetchone()
     scan_runs = conn.execute("SELECT COUNT(*) FROM scan_runs").fetchone()[0]
@@ -662,7 +682,7 @@ def catalog_stats(
             "last_scan": None,
         }
 
-    clauses: list[str] = []
+    clauses: list[str] = [LIVE_FILES]
     params: list[Any] = []
     if source is not None:
         clauses.append("source = ?")
@@ -815,7 +835,7 @@ def folder_report(
             "by_format": [],
         }
 
-    clauses: list[str] = []
+    clauses: list[str] = [LIVE_FILES]
     params: list[Any] = []
     if source is not None:
         clauses.append("source = ?")
@@ -985,6 +1005,7 @@ def format_stats_human(stats: dict[str, Any]) -> str:
 
 def _resolved_rows_cte(where: str, params: list[Any]) -> tuple[str, list[Any]]:
     """Sub-select exposing each file's best-available date as ``resolved_dt``."""
+    live = f"{where} AND {LIVE_FILES}" if where.strip() else f"WHERE {LIVE_FILES}"
     sql = f"""
         SELECT id, source, relative_path, filename, folder, frame_class, is_stub,
                extension, size_bytes, folder_year_month, corrected_dt, corrected_source,
@@ -994,7 +1015,7 @@ def _resolved_rows_cte(where: str, params: list[Any]) -> tuple[str, list[Any]]:
                sha256, dupe_action, dupe_marked_at,
                {SQL_RESOLVED_DT} AS resolved_dt,
                {SQL_RESOLVED_SOURCE} AS resolved_source
-        FROM files {where}
+        FROM files {live}
     """
     return sql, params
 
@@ -1712,6 +1733,7 @@ _LIBRARY_STATES = ("all", "unmarked", "keep", "reject")
 _LIBRARY_DUPE_STATES = ("all", "unmarked", "keep", "delete")
 _DUPES_SUBQUERY = (
     "sha256 IN (SELECT sha256 FROM files WHERE is_stub = 0 "
+    f"AND {LIVE_FILES} "
     "AND sha256 IS NOT NULL AND sha256 <> '' "
     "GROUP BY sha256 HAVING COUNT(*) > 1)"
 )
@@ -2135,7 +2157,7 @@ def _scope_clause(
     paths: list[str] | None,
     session_ref: str | None,
 ) -> tuple[list[str], list[Any], dict[str, Any]]:
-    clauses: list[str] = ["is_stub = 0"]
+    clauses: list[str] = ["is_stub = 0", LIVE_FILES]
     params: list[Any] = []
     scope: dict[str, Any] = {
         "source": source,
@@ -2569,7 +2591,7 @@ def catalog_months(
             "months": [],
         }
 
-    clauses: list[str] = []
+    clauses: list[str] = [LIVE_FILES]
     params: list[Any] = []
     if source is not None:
         clauses.append("source = ?")
@@ -2697,7 +2719,7 @@ def catalog_files(
             "files": [],
         }
 
-    clauses: list[str] = []
+    clauses: list[str] = [LIVE_FILES]
     params: list[Any] = []
     if source is not None:
         clauses.append("source = ?")

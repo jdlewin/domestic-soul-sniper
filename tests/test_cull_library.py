@@ -272,6 +272,27 @@ def test_merge_newer_clear_beats_older_mark() -> None:
     assert merged["cull_state"] is None and merged["cull_marked_at"] is None
 
 
+def test_merge_keeps_a_reclaim_tombstone_sticky() -> None:
+    gone = _merge_row(
+        updated_at="2026-12-19T19:00:00Z",
+        gone_at="2026-12-20T01:00:00Z",
+        gone_reason="gsd345-2014-03",
+    )
+    live = _merge_row(updated_at="2026-12-21T00:00:00Z")
+    for pair in ((live, gone), (gone, live)):
+        (merged,) = merge_file_rows(pair)
+        assert merged["gone_at"] == "2026-12-20T01:00:00Z"
+        assert merged["gone_reason"] == "gsd345-2014-03"
+    # Two tombstones keep the earliest stamp.
+    later = _merge_row(gone_at="2026-12-22T00:00:00Z", gone_reason="later")
+    (merged,) = merge_file_rows((later, gone))
+    assert merged["gone_at"] == "2026-12-20T01:00:00Z"
+    assert merged["gone_reason"] == "gsd345-2014-03"
+    # No tombstone on either side stays live.
+    (merged,) = merge_file_rows((_merge_row(), _merge_row()))
+    assert merged["gone_at"] is None and merged["gone_reason"] is None
+
+
 # ---------------------------------------------------------------------------
 # Library query: filters, counts, paging
 # ---------------------------------------------------------------------------

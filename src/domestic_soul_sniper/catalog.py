@@ -42,6 +42,24 @@ SCHEMA_VERSION = 7
 
 CATALOG_TABLES = ("files", "scan_runs")
 
+#: ``shards._ensure_shard_run`` records bookkeeping ``scan_runs`` rows whose
+#: ``root_path`` is a ``shard:<source>:<chunk>:<run>`` marker, not a real
+#: folder.  Those rows must never answer a source-root lookup (they sort as
+#: the newest scan and would poison thumbnail/pull/dupes path building), so
+#: every resolver filters them with this predicate.
+SHARD_ROOT_PREFIX = "shard:"
+_REAL_ROOT_SQL = "root_path IS NOT NULL AND root_path <> '' AND root_path NOT LIKE 'shard:%'"
+
+
+def is_shard_marker(root_path: object) -> bool:
+    """True for the synthetic ``shard:...`` scan-run markers (not a folder)."""
+    return str(root_path or "").startswith(SHARD_ROOT_PREFIX)
+
+
+def real_root_sql() -> str:
+    """SQL predicate selecting only real (folder) roots from ``scan_runs``."""
+    return _REAL_ROOT_SQL
+
 #: Durable cull marks stored on the catalog row (GSD-320).  ``keep`` and
 #: ``reject`` are marks; ``None`` (or ``''``) means unmarked/cleared.
 CULL_STATES = ("keep", "reject")
@@ -53,7 +71,7 @@ CULL_CLEAR_WORDS = ("", "clear", "unmarked", "none", "null")
 #: "looks soft" badge in the library view.  The default is a starting guess and
 #: belongs to JD to tune.
 SHARPNESS_SOFT_THRESHOLD = 100.0
-LIBRARY_SORTS = ("date", "softest", "sharpest")
+LIBRARY_SORTS = ("date", "softest", "sharpest", "size")
 
 RAW_EXTENSIONS = frozenset(
     {
@@ -1162,9 +1180,9 @@ def catalog_source_roots(
     try:
         roots: dict[str, str] = {}
         rows = conn.execute(
-            """
+            f"""
             SELECT source, root_path FROM scan_runs
-            WHERE root_path IS NOT NULL AND root_path <> ''
+            WHERE {_REAL_ROOT_SQL}
             ORDER BY id
             """
         ).fetchall()
@@ -1585,7 +1603,8 @@ def _cull_folder_source(
     """
     rows = conn.execute(
         "SELECT source, root_path FROM scan_runs "
-        "WHERE root_path IS NOT NULL ORDER BY started_at DESC, id DESC"
+        "WHERE root_path IS NOT NULL AND root_path NOT LIKE 'shard:%' "
+        "ORDER BY started_at DESC, id DESC"
     ).fetchall()
     best: tuple[int, str, str] | None = None
     seen: set[str] = set()
@@ -1594,7 +1613,7 @@ def _cull_folder_source(
         if not source or source in seen:
             continue
         root_text = str(row["root_path"] or "").strip()
-        if not root_text:
+        if not root_text or is_shard_marker(root_text):
             continue
         # Only a usable root claims the source, so an empty root cannot
         # shadow an older good scan of the same source.
@@ -1757,7 +1776,7 @@ def catalog_library(
     names no month (root-level folders like ``tommy``, ``1969/0001-12-iron_dragon``)
     never match it (GSD-336); reach them by filename search or by capture date
     (``month_day``) instead.
-    ``sort`` is date (default), softest or sharpest; unscored rows sort last
+    ``sort`` is date (default), softest, sharpest or size; unscored rows sort last
     (GSD-88).  Each frame gets ``looks_soft`` when its sharpness is under
     ``soft_threshold``; the score is only a hint and never changes a mark.
     """
@@ -1779,7 +1798,7 @@ def catalog_library(
         raise ValueError("dupe_state wants all, unmarked, keep or delete")
     sort_word = str(sort or "date").strip().lower() or "date"
     if sort_word not in LIBRARY_SORTS:
-        raise ValueError("sort wants date, softest or sharpest")
+        raise ValueError("sort wants date, softest, sharpest or size")
     threshold = (
         float(SHARPNESS_SOFT_THRESHOLD) if soft_threshold is None else float(soft_threshold)
     )
@@ -1855,6 +1874,16 @@ def catalog_library(
             # one sha256-confirmed twin anywhere in the catalog.
             clauses.append("sha256 IS NOT NULL AND sha256 <> ''")
             clauses.append(_DUPES_SUBQUERY)
+            if dupe_word == "all":
+                # Duplicate review pass: once any copy of a set is queued for
+                # deletion the whole set is decided, so it leaves the grid and
+                # the pass empties as the owner works. The explicit
+                # dupe_state filters below still let them browse decided sets.
+                clauses.append(
+                    "sha256 NOT IN (SELECT sha256 FROM files "
+                    "WHERE dupe_action = 'delete' AND is_stub = 0 "
+                    "AND sha256 IS NOT NULL AND sha256 <> '')"
+                )
         if dupe_word == "delete":
             clauses.append("dupe_action = 'delete'")
         elif dupe_word == "keep":
@@ -1927,6 +1956,11 @@ def catalog_library(
             order = "(sharpness IS NULL), sharpness ASC, " + order
         elif sort_word == "sharpest":
             order = "(sharpness IS NULL), sharpness DESC, " + order
+        elif sort_word == "size":
+            # Largest files first so videos/RAWs get deduped before thumbnails.
+            # Duplicate copies share a byte size, so size-then-sha keeps every
+            # set contiguous: the biggest reclaimable sets land at the top.
+            order = "(size_bytes IS NULL), size_bytes DESC, COALESCE(sha256, ''), relative_path"
         rows = conn.execute(
             f"""
             SELECT * FROM ({sub}) {page_where}

@@ -307,9 +307,9 @@ input{background:#3b4252;color:#d8dee9;border:1px solid #4c566a;border-radius:6p
 .cnote{padding:8px 16px;color:#7b8698;font-size:12px}
 #cat-modal{position:fixed;inset:0;background:rgba(0,0,0,.9);display:none;align-items:center;justify-content:center;z-index:60;padding:20px}
 #cat-modal.open{display:flex}
-#cat-modal .cm-box{background:#3b4252;border:1px solid #4c566a;border-radius:8px;max-width:min(1100px,96vw);max-height:94vh;overflow:auto}
-#cat-modal img{display:block;max-width:100%;max-height:72vh;margin:0 auto;background:#000}
-#cat-modal video{display:block;max-width:100%;max-height:72vh;margin:0 auto;background:#000}
+#cat-modal .cm-box{background:#3b4252;border:1px solid #4c566a;border-radius:8px;max-width:min(2600px,98vw);max-height:98vh;overflow:auto}
+#cat-modal img{display:block;max-width:100%;max-height:92vh;margin:0 auto;background:#000}
+#cat-modal video{display:block;max-width:100%;max-height:92vh;margin:0 auto;background:#000}
 #cat-modal .cm-meta{padding:10px 12px;font:12px "JetBrainsMono NF",ui-monospace,monospace;color:#c3cad6;line-height:1.5}
 .fplay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#eceff4;font-size:34px;text-shadow:0 2px 10px rgba(0,0,0,.85);pointer-events:none}
 .fbadge.video{background:var(--ds-colors-state-session-bg,#1d2f44);color:var(--ds-colors-state-session-text,#a8c8ee)}
@@ -479,9 +479,9 @@ input{background:#3b4252;color:#d8dee9;border:1px solid #4c566a;border-radius:6p
 <input id="lib-name" size="18" placeholder="filename" title="part of the file name">
 <select id="lib-format" title="file format"><option value="">any format</option><option value="raw">raw</option><option value="jpeg">jpeg</option><option value="tiff">tiff</option><option value="png">png</option><option value="heic">heic</option><option value="image">other image</option><option value="video">video</option></select>
 <select id="lib-state" title="cull mark"><option value="all">any state</option><option value="unmarked">unmarked</option><option value="keep">keep</option><option value="reject">reject</option></select>
-<select id="lib-sort" title="row order"><option value="date">newest date</option><option value="softest">softest first</option><option value="sharpest">sharpest first</option></select>
+<select id="lib-sort" title="row order"><option value="date">newest date</option><option value="softest">softest first</option><option value="sharpest">sharpest first</option><option value="size">largest files first</option></select>
 <label id="lib-hide-label" title="hide frames that already belong to a session"><input type="checkbox" id="lib-hide-session"> hide in-session</label>
-<label id="lib-dupes-label" title="show only files with duplicate copies anywhere in the catalog" style="display:inline-flex;align-items:center;gap:4px;font-size:12px;color:#c3cad6;white-space:nowrap"><input type="checkbox" id="lib-dupes"> duplicates</label>
+<label id="lib-dupes-label" title="show only files that have duplicate copies; a set leaves this view once you queue one of its copies for deletion" style="display:inline-flex;align-items:center;gap:4px;font-size:12px;color:#c3cad6;white-space:nowrap"><input type="checkbox" id="lib-dupes"> duplicates</label>
 <select id="lib-dupe-state" title="duplicate mark state" style="display:none"><option value="all">any dupe mark</option><option value="delete">queued delete</option><option value="keep">kept</option><option value="unmarked">unmarked</option></select>
 <button id="lib-dupe-export" title="download the queued deletion list (owner-marked copies)" style="display:none">export delete list</button>
 <button id="lib-search">search</button>
@@ -993,7 +993,7 @@ function scheduleTunePreview(delay=1200){clearTimeout(TUNE_PREVIEW_TIMER);TUNE_P
 let CAT_PAGE=1, CAT_LOCK=false, CAT_DONE=false, CAT_OBS=null;
 function todayMd(){const d=new Date(),p=n=>String(n).padStart(2,'0');return p(d.getMonth()+1)+'-'+p(d.getDate());}
 function thumbUrlFor(f){return f.thumb||(f.links&&f.links.thumb)||('/api/thumb?source='+encodeURIComponent(f.source||'')+'&path='+encodeURIComponent(f.relative_path||''));}
-function largeUrlFor(f){const small=thumbUrlFor(f);return f.thumb_large||(f.links&&f.links.thumb_large)||(small+(small.includes('?')?'&':'?')+'edge=1024');}
+function largeUrlFor(f){const small=thumbUrlFor(f);return f.thumb_large||(f.links&&f.links.thumb_large)||(small+(small.includes('?')?'&':'?')+'edge=2560');}
 function videoUrlFor(f){return f.video||('/api/video?source='+encodeURIComponent(f.source||'')+'&path='+encodeURIComponent(f.relative_path||''));}
 function fmtSize(n){if(!n)return 'size unknown';if(n>=1048576)return (n/1048576).toFixed(1)+' MB';return Math.round(n/1024)+' KB';}
 function openCatModal(card){
@@ -1051,10 +1051,15 @@ function dmRender(){
     ${t.dupe_action?'<button onclick="dupeMark(this,\\'clear\\')">clear</button>':''}
   </div>`).join('');
   document.getElementById('dm-keep-others').style.display=(twins.length>1&&!d.no_fingerprint)?'':'none';
-  document.getElementById('dm-status').textContent='';
+  const qn=twins.filter(t=>t.dupe_action==='delete').length, kn=twins.filter(t=>t.dupe_action==='keep').length;
+  document.getElementById('dm-status').textContent=(qn||kn)?`${twins.length} copies · ${qn} queued · ${kn} staying · ${twins.length-qn-kn} undecided`:'';
 }
 async function dupeMark(btn,action){
   const row=btn.closest('.dm-row');
+  if(action==='delete'){
+    const survivors=((DM.file&&DM.file.twins)||[]).filter(t=>t.dupe_action!=='delete');
+    if(survivors.length<=1&&!confirm('This is the ONLY remaining copy of this file. Queueing it deletes the footage everywhere — nothing keeps it. Queue it anyway?'))return;
+  }
   try{
     await api('/api/dupe-mark',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({source:row.dataset.src,path:row.dataset.path,action})});
@@ -1062,16 +1067,17 @@ async function dupeMark(btn,action){
     if(t)t.dupe_action=action==='clear'?null:action;
     dmRender();
     if(MODE==='library')await loadLibrary(true);
-    document.getElementById('dm-status').textContent=action==='delete'?'queued for deletion':action==='keep'?'marked keep':'mark cleared';
+    document.getElementById('dm-status').textContent=action==='delete'?'queued — this set is now hidden from the review grid':action==='keep'?'marked keep':'mark cleared';
   }catch(e){document.getElementById('dm-status').textContent='failed: '+e.message;}
 }
 async function dmKeepOthers(){
   const twins=(DM.file&&DM.file.twins)||[];
-  const keeper=twins.find(t=>t.suggested_keeper);
-  if(!keeper)return;
+  const explicit=twins.filter(t=>t.dupe_action==='keep');
+  const keepers=explicit.length?explicit:twins.filter(t=>t.suggested_keeper);
+  if(!keepers.length)return;
   let queued=0;
   for(const t of twins){
-    if(t===keeper||t.dupe_action==='delete')continue;
+    if(keepers.includes(t)||t.dupe_action==='delete')continue;
     try{
       await api('/api/dupe-mark',{method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({source:t.source,path:t.relative_path,action:'delete'})});
@@ -1080,7 +1086,7 @@ async function dmKeepOthers(){
   }
   dmRender();
   if(MODE==='library')await loadLibrary(true);
-  document.getElementById('dm-status').textContent=`keeper stays: ${keeper.relative_path} · ${queued} copy${queued===1?'':'s'} queued`;
+  document.getElementById('dm-status').textContent=`staying: ${keepers.map(k=>k.relative_path).join(', ')} · ${queued} queued`;
 }
 function closeDupes(){const b=document.getElementById('dupe-modal');if(b)b.classList.remove('open');}
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeCatModal();});
@@ -2428,7 +2434,7 @@ async function api(u){const r=await fetch(u);if(!r.ok)throw new Error(await r.te
 function setStatus(t){document.getElementById('status').textContent=t;}
 function fmtBytes(n){if(!n)return 'size unknown';if(n>=1048576)return (n/1048576).toFixed(1)+' MB';return Math.round(n/1024)+' KB';}
 function thumbFor(f){return f.thumb||('/api/thumb?source='+encodeURIComponent(f.source)+'&path='+encodeURIComponent(f.relative_path));}
-function largeFor(f){return f.thumb_large||(thumbFor(f)+(thumbFor(f).includes('?')?'&':'?')+'edge=1024');}
+function largeFor(f){return f.thumb_large||(thumbFor(f)+(thumbFor(f).includes('?')?'&':'?')+'edge=2560');}
 function openModal(el){
   document.getElementById('modal-img').src=el.dataset.large;
   document.getElementById('modal-meta').innerHTML=
@@ -3326,7 +3332,9 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
                 if not source or not rel:
                     self.send_error(400, "source and path are required")
                     return
-                edge = 320
+                from . import thumbs as _thumbs
+
+                edge = _thumbs.THUMB_EDGE
                 raw_edge = q.get("edge", [""])[0]
                 large = q.get("large", ["0"])[0].lower() in ("1", "true", "yes")
                 if raw_edge:
@@ -3336,7 +3344,7 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
                         self.send_error(400, "edge must be an integer")
                         return
                 elif large:
-                    edge = 1024
+                    edge = _thumbs.LARGE_EDGE
                 try:
                     from . import thumbs
 

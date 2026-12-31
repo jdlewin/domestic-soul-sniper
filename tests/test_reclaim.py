@@ -633,16 +633,16 @@ def test_delete_removes_only_listed_copies_on_a_local_stand_in(tmp_path: Path) -
     assert record["bytes_freed"] == len(A) + len(B)
     assert record["approval"]["approver"] == "JD"
     assert record["cooling_off"]["enforced"] is False
-    # A second run finds nothing left to delete and refuses to delete anything new.
-    again = delete_manifest(
-        manifest,
-        confirm=RECLAIM_CONFIRM,
-        db_path=db,
-        local_root=str(root),
-    )
-    assert again["files_deleted"] == 0
-    assert again["files_missing"] == 2
-    assert again["bytes_freed"] == 0
+    # A second run refuses outright: the first run pruned the catalog rows, so
+    # the manifest no longer agrees with the catalog — a stale list cannot
+    # delete anything new. (Before catalog pruning, this re-ran as "missing".)
+    with pytest.raises(ReclaimError, match="catalog disagrees"):
+        delete_manifest(
+            manifest,
+            confirm=RECLAIM_CONFIRM,
+            db_path=db,
+            local_root=str(root),
+        )
 
 
 def test_delete_skips_a_file_whose_size_changed_since_the_catalog(

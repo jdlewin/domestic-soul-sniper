@@ -87,3 +87,25 @@ The delete records a `*.result.json` file next to the manifest with counts,
 exact bytes freed, the approval, and per-path outcomes. Catalog row updates
 and shard pushes belong to the reclaim pass's own step; this command does not
 change catalog rows.
+
+## Owner-mark mode (GSD-346 integration)
+
+The culling view lets the owner hand-queue copies (`dupe_action='delete'`,
+with explicit keeps). To turn *that* queue into a manifest instead of the
+auto keeper report:
+
+```bash
+photo reclaim manifest --from-marks [--source SHARE] [--month YYYY-MM]
+```
+
+- Entries are exactly the owner-marked copies; the set's displayed keeper is
+  the owner's `keep`-marked copy when present, else the classic-rule survivor.
+- Sets where **every** copy is queued are quarantined into `blocked_sets` —
+  they never enter the list until the owner un-queues one copy.
+- `dry-run`, `approve` (signed) and `delete` work unchanged. The delete-time
+  catalog re-check is marks-aware: every listed row must *still* be queued
+  and every set must *still* have an un-queued survivor, or the run refuses.
+- A successful delete prunes the removed rows from the catalog (recorded in
+  the result ledger as `catalog_rows_deleted`), so the manifest is void after
+  its own run — a second attempt refuses with "catalog disagrees" instead of
+  silently reporting missing files.

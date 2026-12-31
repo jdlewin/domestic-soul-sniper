@@ -147,3 +147,5 @@ def test_marks_full_local_loop_records_catalog_tombstone(tmp_path: Path) -> None
     assert rows[PATHS[0]] is not None and rows[PATHS[2]] is None
     assert result["catalog_updated"] is False
     assert (out_dir / (path.stem + ".result.json")).is_file()
+    with pytest.raises(ReclaimError, match="owner delete queue is empty"):
+        build_manifest_from_marks(db)

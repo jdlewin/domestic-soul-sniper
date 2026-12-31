@@ -1218,7 +1218,24 @@ function dqDelete(){
   }
   b.disabled=true;
   api('/api/reclaim/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirm:'DELETE'})})
-    .then(d=>{DQ=d.status;dqRender();const r=d.result||{};const rec=d.record;const tail=d.record_error?` · catalog record failed: ${d.record_error}`:(rec?` · catalog recorded ${rec.marked} row(s)`:'');dqRefresh(`deleted ${r.files_deleted} · freed ${fmtGB(r.bytes_freed)}${tail}`);if(MODE==='library')loadLibrary(true);})
+    .then(async d=>{
+      DQ=d.status;dqRender();
+      const r=d.result||{},rec=d.record;
+      const tail=d.record_error?` · catalog record failed: ${d.record_error}`:(rec?` · catalog recorded ${rec.marked} row(s)`:'');
+      const message=`deleted ${r.files_deleted||0} · freed ${fmtGB(r.bytes_freed||0)}${tail}`;
+      const complete=Number(r.files_deleted||0)===Number(r.copies||0)
+        &&Number(r.files_missing||0)===0&&Number(r.files_size_mismatch||0)===0
+        &&Number(r.files_refused||0)===0&&!(r.errors||[]).length
+        &&!d.record_error&&!!(rec&&rec.matches_result);
+      if(MODE==='library')await loadLibrary(true);else await refreshDeleteQueue();
+      if(complete){
+        const status=document.getElementById('cat-status');
+        if(status)status.textContent=message;
+        closeDq();
+      }else{
+        document.getElementById('dq-msg').textContent=message+' · review the result before closing';
+      }
+    })
     .catch(e=>{dqErr(e);b.disabled=false;});
 }
 document.getElementById('dq-close').onclick=closeDq;

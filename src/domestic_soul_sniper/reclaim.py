@@ -194,6 +194,154 @@ def default_manifest_dir() -> Path:
 
 
 # ---------------------------------------------------------------------------
+# Owner-mark mode (GSD-346): the manifest comes from hand marks, not the
+# auto keeper report — the owner chose which copy survives.
+# ---------------------------------------------------------------------------
+
+MANIFEST_MODE_MARKS = "from-marks"
+
+
+def build_manifest_from_marks(
+    path: str | Path | None = None,
+    *,
+    source: str | None = None,
+    month: str | None = None,
+    now: float | None = None,
+) -> dict[str, Any]:
+    """Deletion manifest from the owner's ``dupe_action='delete'`` queue.
+
+    Sets whose ONLY copies are queued (no survivor) are quarantined into
+    ``blocked_sets`` and never enter the list — the owner must un-queue one
+    copy (or mark a real keep) first.  The displayed keeper is the owner's
+    ``keep``-marked copy when present, else the first survivor under the
+    classic rule.  Downstream gates (approval, expected totals, catalog
+    re-check) are identical to the report-built manifests.
+    """
+    db_path = Path(path).expanduser() if path is not None else default_catalog_path()
+    _, version, _ = _inspect(db_path)
+    if version is None:
+        raise ReclaimError(f"catalog not initialized: {db_path} (run `photo catalog init`)")
+    month_param = normalize_month(month) if month else None
+
+    clauses = ["dupe_action = 'delete'", "is_stub = 0", "sha256 IS NOT NULL",
+               "sha256 <> ''", "size_bytes > 0"]
+    params: list[Any] = []
+    if source:
+        clauses.append("source = ?")
+        params.append(str(source).strip())
+    conn = connect(db_path)
+    try:
+        rows = conn.execute(
+            f"SELECT source, relative_path, filename, folder, folder_year, "
+            f"folder_month, folder_year_month, size_bytes, sha256 "
+            f"FROM files WHERE {' AND '.join(clauses)}",
+            params,
+        ).fetchall()
+        queued = [dict(r) for r in rows]
+        month_filtered = []
+        for row in queued:
+            row["folder_month_label"] = month_label_from(row)
+            if month_param is None or row["folder_month_label"] == month_param:
+                month_filtered.append(row)
+        groups: dict[tuple[str, int], dict[str, list[dict[str, Any]]]] = {}
+        for row in month_filtered:
+            key = (str(row["sha256"]), int(row["size_bytes"]))
+            groups.setdefault(key, {"queued": [], "survivors": []})["queued"].append(row)
+        for (sha, size) in list(groups):
+            survivors = conn.execute(
+                "SELECT source, relative_path, filename, folder, folder_year, "
+                "folder_month, folder_year_month, size_bytes, sha256, "
+                "COALESCE(dupe_action,'') AS dupe_action, "
+                "COALESCE(session_ref,'') AS session_ref "
+                "FROM files WHERE sha256 = ? AND size_bytes = ? AND is_stub = 0 "
+                "AND (dupe_action IS NULL OR dupe_action <> 'delete')",
+                (sha, size),
+            ).fetchall()
+            groups[(sha, size)]["survivors"] = [dict(s) for s in survivors]
+    finally:
+        conn.close()
+
+    entries: list[dict[str, Any]] = []
+    blocked: list[dict[str, Any]] = []
+    groups_touched: set[str] = set()
+    for (sha, size), part in groups.items():
+        survivors = part["survivors"]
+        if not survivors:
+            blocked.append({
+                "sha256": sha,
+                "size_bytes": size,
+                "reason": "every copy is queued — mark one keep (or clear one delete) first",
+                "queued": [{"source": str(r["source"]), "relative_path": str(r["relative_path"])}
+                           for r in part["queued"]],
+            })
+            continue
+        kept = [s for s in survivors if s.get("dupe_action") == "keep"]
+        pool = kept or survivors
+        keeper_row = sorted(pool, key=keeper_sort_key)[0]
+        keeper = {"source": str(keeper_row["source"]),
+                  "relative_path": str(keeper_row["relative_path"])}
+        for row in part["queued"]:
+            entries.append({
+                "source": str(row["source"]),
+                "relative_path": str(row["relative_path"]),
+                "filename": str(row["filename"] or Path(str(row["relative_path"])).name),
+                "folder": str(row["folder"] or ""),
+                "folder_month": row["folder_month_label"],
+                "size_bytes": int(row["size_bytes"]),
+                "sha256": sha,
+                "keeper": keeper,
+            })
+        groups_touched.add(sha)
+
+    if not entries:
+        raise ReclaimError(
+            f"no queueable owner-marked copies remain "
+            f"({len(blocked)} set(s) blocked for want of a survivor)"
+            if blocked else "the owner delete queue is empty"
+        )
+    entries.sort(key=lambda e: (e["source"], e["relative_path"]))
+    total_bytes = sum(e["size_bytes"] for e in entries)
+    scope_source = str(source).strip() if source else "(all sources)"
+    scope_month = month_param or "(all)"
+    manifest: dict[str, Any] = {
+        "version": MANIFEST_VERSION,
+        "kind": MANIFEST_KIND,
+        "mode": MANIFEST_MODE_MARKS,
+        "manifest_id": f"{_slug(scope_month)}-{_slug(scope_source)}-owner-queue",
+        "generated_at": _iso(now),
+        "keeper_rule": "owner-marked survivor (keep mark first, else " + keeper_rule_short() + ")",
+        "scope": {
+            "source": scope_source,
+            "folder": "(owner queue)",
+            "folder_month": scope_month,
+        },
+        "totals": {
+            "copies": len(entries),
+            "bytes": total_bytes,
+            "gb": _gb(total_bytes),
+            "groups": len(groups_touched),
+        },
+        "report_totals": {
+            "copies": len(entries),
+            "bytes": total_bytes,
+            "gb": _gb(total_bytes),
+            "groups": len(groups_touched),
+        },
+        "blocked_sets": blocked,
+        "approval": None,
+        "entries": entries,
+    }
+    manifest["list_sha256"] = list_sha256(manifest)
+    return manifest
+
+
+def month_label_from(row: dict[str, Any]) -> str:
+    from .catalog import _month_label
+
+    return _month_label(row.get("folder_year_month"), row.get("folder_year"), row.get("folder")) or "unknown"
+
+
+# ---------------------------------------------------------------------------
 # Approval signature: a hand-edited manifest cannot forge a sign-off
 # ---------------------------------------------------------------------------
 
@@ -506,6 +654,39 @@ def verify_against_catalog(
     checked = 0
     conn = connect(db_path)
     try:
+        if manifest.get("mode") == MANIFEST_MODE_MARKS:
+            # Owner-mark mode: the auto keeper rule does not apply — the
+            # owner's marks do.  Every listed row must still be queued, and
+            # every touched set must still have an un-queued survivor.
+            by_group: dict[tuple[str, int], list[dict[str, Any]]] = {}
+            for entry in entries:
+                key = (str(entry.get("sha256") or ""), int(entry.get("size_bytes") or 0))
+                by_group.setdefault(key, []).append(entry)
+            for (sha256, size_bytes), group_entries in by_group.items():
+                live = conn.execute(
+                    "SELECT source, relative_path, COALESCE(dupe_action,'') AS dupe_action "
+                    "FROM files WHERE sha256 = ? AND size_bytes = ? AND is_stub = 0",
+                    (sha256, size_bytes),
+                ).fetchall()
+                actions = {(str(r["source"]), str(r["relative_path"])): str(r["dupe_action"])
+                           for r in live}
+                survivors = [k for k, v in actions.items() if v != "delete"]
+                if not survivors:
+                    problems.append(
+                        f"sha {sha256[:12]}: no un-queued survivor remains for this set"
+                    )
+                for entry in group_entries:
+                    checked += 1
+                    key = (str(entry["source"]), str(entry["relative_path"]))
+                    if key not in actions:
+                        problems.append(
+                            f"{entry['relative_path']}: catalog row is gone or its sha256/size changed"
+                        )
+                    elif actions[key] != "delete":
+                        problems.append(
+                            f"{entry['relative_path']}: no longer queued for deletion by the owner"
+                        )
+            return {"checked": checked, "problems": problems, "ok": not problems}
         by_group: dict[tuple[str, int], list[dict[str, Any]]] = {}
         for entry in entries:
             key = (str(entry.get("sha256") or ""), int(entry.get("size_bytes") or 0))
@@ -954,6 +1135,31 @@ def delete_manifest(
         "transport": transport,
         "result_path": None,
     }
+
+    # Files that are gone leave the catalog too, or both machines keep
+    # showing dead rows until the next rescan (and shards would resurrect
+    # them on merge).
+    if deleted:
+        src_map = {str(e["relative_path"]): str(e["source"]) for e in entries}
+        pruned = 0
+        try:
+            conn = connect(Path(db_path).expanduser() if db_path is not None
+                           else default_catalog_path())
+            try:
+                for rel in deleted:
+                    cur = conn.execute(
+                        "DELETE FROM files WHERE source = ? AND relative_path = ?",
+                        (src_map.get(rel, source_name), rel),
+                    )
+                    pruned += max(0, int(cur.rowcount or 0))
+                conn.commit()
+            finally:
+                conn.close()
+        except sqlite3.Error as exc:
+            result["catalog_update_error"] = str(exc)[:200]
+        result["catalog_updated"] = pruned > 0
+        result["catalog_rows_deleted"] = pruned
+
     if manifest_file is not None:
         out = Path(manifest_file).expanduser()
         result_path = out.with_name(out.stem + ".result.json")

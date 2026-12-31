@@ -226,7 +226,7 @@ def build_manifest_from_marks(
         raise ReclaimError(f"catalog not initialized: {db_path} (run `photo catalog init`)")
     month_param = normalize_month(month) if month else None
 
-    clauses = ["dupe_action = 'delete'", "is_stub = 0", "sha256 IS NOT NULL",
+    clauses = ["dupe_action = 'delete'", "is_stub = 0", LIVE_FILES, "sha256 IS NOT NULL",
                "sha256 <> ''", "size_bytes > 0"]
     params: list[Any] = []
     if source:
@@ -257,7 +257,7 @@ def build_manifest_from_marks(
                 "COALESCE(dupe_action,'') AS dupe_action, "
                 "COALESCE(session_ref,'') AS session_ref "
                 "FROM files WHERE sha256 = ? AND size_bytes = ? AND is_stub = 0 "
-                "AND (dupe_action IS NULL OR dupe_action <> 'delete')",
+                f"AND {LIVE_FILES} AND (dupe_action IS NULL OR dupe_action <> 'delete')",
                 (sha, size),
             ).fetchall()
             groups[(sha, size)]["survivors"] = [dict(s) for s in survivors]

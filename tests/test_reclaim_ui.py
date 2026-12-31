@@ -147,5 +147,6 @@ def test_page_has_queue_chrome() -> None:
                    'id="dq-delete"', 'id="lib-delete-queue-panel"',
                    'id="lib-delete-queue-list"', 'id="lib-delete-queue-review"',
                    'id="lib-delete-queue-summary"', "refreshDeleteQueue", "openDq",
-                   "/api/dupe-export", "/api/reclaim/state", "/api/reclaim/delete"):
+                   "/api/dupe-export", "/api/reclaim/state", "/api/reclaim/delete",
+                   "cursor:not-allowed", "LIVE_DELETE_QUEUE", "build a fresh list"):
         assert needle in PAGE, needle

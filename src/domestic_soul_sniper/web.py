@@ -277,7 +277,7 @@ header.sub{background:#3b4252;font-size:12px}
 .pill{display:inline-block;padding:2px 8px;border-radius:10px;margin-right:6px;background:#434c5e;color:#c3cad6;border:1px solid #4c566a}
 .pill.on{background:#3f4c38;color:#b5cc9f;border-color:#6e8f5e}
 #meta-cur{font-size:12px;color:#7b8698}
-button:disabled{opacity:.4;cursor:wait}
+button:disabled{opacity:.4;cursor:not-allowed}
 input{background:#3b4252;color:#d8dee9;border:1px solid #4c566a;border-radius:6px;padding:6px 10px;font-size:14px}
 #tune{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
 .tctl{display:flex;gap:6px;align-items:center;font-size:12px;color:#c3cad6}
@@ -1129,7 +1129,7 @@ async function dmKeepOthers(){
 }
 function closeDupes(){const b=document.getElementById('dupe-modal');if(b)b.classList.remove('open');}
 // --- delete queue: review, build, sign, execute (GSD-346 → GSD-345) ---
-let DQ=null, dqArmTimer=null;
+let DQ=null, dqArmTimer=null, LIVE_DELETE_QUEUE={count:0,bytes:0};
 async function refreshDeleteQueue(){
   const summary=document.getElementById('lib-delete-queue-summary');
   const list=document.getElementById('lib-delete-queue-list');
@@ -1140,16 +1140,20 @@ async function refreshDeleteQueue(){
     const files=Array.isArray(q.files)?q.files:[];
     const count=Number(q.count||files.length);
     const bytes=Number(q.reclaim_bytes||0);
+    LIVE_DELETE_QUEUE={count,bytes,files};
     summary.textContent=count
       ?`${count.toLocaleString()} file${count===1?'':'s'} queued · ${fmtGB(bytes)} reclaimable`
       :'No files marked for deletion';
     list.innerHTML=files.length?files.map(f=>`<div class="lib-queue-row" title="${escHtml(f.source+':'+f.relative_path)}"><span class="lib-queue-path">${escHtml(f.relative_path)}</span><span class="lib-queue-size">${fmtSize(Number(f.size_bytes)||0)}</span></div>`).join('')
       :'<p class="lib-queue-empty">Mark duplicate copies for deletion to add them here.</p>';
     review.disabled=count===0;
+    if(DQ&&document.getElementById('dq-modal').classList.contains('open'))dqRender();
   }catch(e){
+    LIVE_DELETE_QUEUE={count:0,bytes:0,files:[]};
     summary.textContent='Delete queue could not be loaded';
     list.innerHTML=`<p class="lib-queue-empty">${escHtml(e.message||String(e))}</p>`;
     review.disabled=true;
+    if(DQ&&document.getElementById('dq-modal').classList.contains('open'))dqRender();
   }
 }
 function openDq(){document.getElementById('dq-modal').classList.add('open');dqRefresh('');}
@@ -1171,7 +1175,8 @@ function dqRender(){
   const st=document.getElementById('dq-status');
   if(s.executed){
     const r=s.result||{};
-    st.textContent=`executed: ${r.files_deleted!=null?r.files_deleted:'?'} deleted · freed ${fmtGB(r.bytes_freed||0)} · receipt saved`;
+    const queued=Number(LIVE_DELETE_QUEUE.count||0);
+    st.textContent=`executed: ${r.files_deleted!=null?r.files_deleted:'?'} deleted · freed ${fmtGB(r.bytes_freed||0)} · receipt saved${queued?` · ${queued} new file(s) queued — build a fresh list`:''}`;
   }else if(s.approved){
     st.textContent=`signed by ${s.approval.approver} · ${String(s.approval.approved_at||'').slice(0,16)} · ${t.copies} files · ${fmtGB(t.bytes)} — ready to delete`;
   }else if(s.exists){
@@ -1188,7 +1193,7 @@ function dqRender(){
   });
   (s.blocked_sets||[]).forEach(b=>{rows+=`<tr><td colspan="3" class="dq-blocked">⚠ blocked ${escHtml(String(b.sha256||'').slice(0,10))}: ${escHtml(b.reason||'')}</td></tr>`;});
   document.getElementById('dq-body').innerHTML=`<table class="dq-table">${rows||'<tr><td class="cnote">nothing queued</td></tr>'}</table>`;
-  document.getElementById('dq-build').disabled=!!s.executed;
+  document.getElementById('dq-build').disabled=Number(LIVE_DELETE_QUEUE.count||0)===0||(!!s.approved&&!s.executed);
   document.getElementById('dq-approve').disabled=!(s.exists&&!s.approved&&!s.executed);
   document.getElementById('dq-delete').disabled=!(s.approved&&!s.executed);
   dqDisarm();

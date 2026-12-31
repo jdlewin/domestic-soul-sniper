@@ -80,6 +80,14 @@ def test_state_reports_missing_list(env) -> None:
     assert st["exists"] is False
 
 
+def test_queue_endpoint_lists_marked_files_without_duplicate_filter(env) -> None:
+    base, *_ = env
+    queue = _get(f"{base}/api/dupe-export")
+    assert queue["count"] == 1
+    assert queue["reclaim_bytes"] == len(SET_X)
+    assert queue["files"][0]["relative_path"] == PATHS[0]
+
+
 def test_build_approve_and_delete_wiring(env, monkeypatch) -> None:
     base, db, root, ctrl = env
     built = _post(f"{base}/api/reclaim/manifest", {})
@@ -136,6 +144,8 @@ def test_rebuild_archives_old_receipt(env) -> None:
 
 def test_page_has_queue_chrome() -> None:
     for needle in ('id="dq-modal"', 'id="dq-build"', 'id="dq-approve"',
-                   'id="dq-delete"', 'id="lib-dupe-queue"', "openDq",
-                   "/api/reclaim/state", "/api/reclaim/delete"):
+                   'id="dq-delete"', 'id="lib-delete-queue-panel"',
+                   'id="lib-delete-queue-list"', 'id="lib-delete-queue-review"',
+                   'id="lib-delete-queue-summary"', "refreshDeleteQueue", "openDq",
+                   "/api/dupe-export", "/api/reclaim/state", "/api/reclaim/delete"):
         assert needle in PAGE, needle

@@ -376,6 +376,15 @@ input{background:#3b4252;color:#d8dee9;border:1px solid #4c566a;border-radius:6p
 .dq-actions{flex-wrap:wrap}
 #dq-note{flex:1 1 180px;min-width:140px}
 #dq-msg{color:var(--ds-colors-state-session-text,#a8c4e4);font-size:12px}
+.lib-queue-panel{border:1px solid var(--ds-colors-border,#434c5e);border-radius:7px;background:var(--ds-colors-surface,#2e3440);padding:9px;display:flex;flex-direction:column;gap:8px}
+.lib-queue-head{display:flex;flex-direction:column;gap:3px}
+.lib-queue-title{font-size:12px;color:var(--ds-colors-text,#eceff4)}
+.lib-queue-summary{font-size:11px;color:var(--ds-colors-text-secondary,#c3cad6)}
+.lib-queue-list{max-height:190px;overflow:auto;display:flex;flex-direction:column;gap:5px}
+.lib-queue-row{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;font-size:10px;color:var(--ds-colors-text-secondary,#c3cad6);border-top:1px solid var(--ds-colors-divider,#3b4252);padding-top:5px}
+.lib-queue-path{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lib-queue-size{flex:0 0 auto;color:var(--ds-colors-text,#eceff4)}
+.lib-queue-empty{font-size:11px;color:var(--ds-colors-text-secondary,#c3cad6);margin:0}
 .dm-keeper{flex:0 0 auto;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--ds-colors-keep-text,#b5cc9f)}
 .dm-path{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--ds-colors-text-secondary,#c3cad6)}
 .dm-size{flex:0 0 auto;color:var(--ds-colors-text-dim,#7b8698);font-size:11px}
@@ -502,13 +511,20 @@ input{background:#3b4252;color:#d8dee9;border:1px solid #4c566a;border-radius:6p
 <select id="lib-format" title="file format"><option value="">any format</option><option value="raw">raw</option><option value="jpeg">jpeg</option><option value="tiff">tiff</option><option value="png">png</option><option value="heic">heic</option><option value="image">other image</option><option value="video">video</option></select>
 <select id="lib-state" title="cull mark"><option value="all">any state</option><option value="unmarked">unmarked</option><option value="keep">keep</option><option value="reject">reject</option></select>
 <select id="lib-sort" title="row order"><option value="date">newest date</option><option value="softest">softest first</option><option value="sharpest">sharpest first</option><option value="size">largest files first</option></select>
-<label id="lib-hide-label" title="hide frames that already belong to a session"><input type="checkbox" id="lib-hide-session"> hide in-session</label>
-<label id="lib-dupes-label" title="show only files that have duplicate copies; a set leaves this view once you queue one of its copies for deletion" style="display:inline-flex;align-items:center;gap:4px;font-size:12px;color:#c3cad6;white-space:nowrap"><input type="checkbox" id="lib-dupes"> duplicates</label>
-<select id="lib-dupe-state" title="duplicate mark state" style="display:none"><option value="all">any dupe mark</option><option value="delete">queued delete</option><option value="keep">kept</option><option value="unmarked">unmarked</option></select>
-<button id="lib-dupe-export" title="download the queued deletion list (owner-marked copies)" style="display:none">export delete list</button>
-<button id="lib-dupe-queue" title="review the delete queue, approve, and execute the reclaim" style="display:none">review delete queue…</button>
-<button id="lib-search">search</button>
+ <label id="lib-hide-label" title="hide frames that already belong to a session"><input type="checkbox" id="lib-hide-session"> hide in-session</label>
+ <label id="lib-dupes-label" title="show only files that have duplicate copies; a set leaves this view once you queue one of its copies for deletion" style="display:inline-flex;align-items:center;gap:4px;font-size:12px;color:#c3cad6;white-space:nowrap"><input type="checkbox" id="lib-dupes"> duplicates</label>
+ <select id="lib-dupe-state" title="duplicate mark state" style="display:none"><option value="all">any dupe mark</option><option value="delete">queued delete</option><option value="keep">kept</option><option value="unmarked">unmarked</option></select>
+ <button id="lib-dupe-export" title="download the queued deletion list (owner-marked copies)" style="display:none">export delete list</button>
+ <button id="lib-search">search</button>
 </div>
+<section id="lib-delete-queue-panel" class="lib-queue-panel" aria-labelledby="lib-delete-queue-title">
+ <div class="lib-queue-head">
+  <strong id="lib-delete-queue-title" class="lib-queue-title">Files marked for deletion</strong>
+  <span id="lib-delete-queue-summary" class="lib-queue-summary" aria-live="polite">Loading queue…</span>
+ </div>
+ <div id="lib-delete-queue-list" class="lib-queue-list"><p class="lib-queue-empty">Loading queued files…</p></div>
+ <button id="lib-delete-queue-review" class="primary">review, approve &amp; delete…</button>
+</section>
 </div>
 </section>
 <section id="pane-grade" class="rail-pane">
@@ -1114,6 +1130,28 @@ async function dmKeepOthers(){
 function closeDupes(){const b=document.getElementById('dupe-modal');if(b)b.classList.remove('open');}
 // --- delete queue: review, build, sign, execute (GSD-346 → GSD-345) ---
 let DQ=null, dqArmTimer=null;
+async function refreshDeleteQueue(){
+  const summary=document.getElementById('lib-delete-queue-summary');
+  const list=document.getElementById('lib-delete-queue-list');
+  const review=document.getElementById('lib-delete-queue-review');
+  if(!summary||!list||!review)return;
+  try{
+    const q=await api('/api/dupe-export');
+    const files=Array.isArray(q.files)?q.files:[];
+    const count=Number(q.count||files.length);
+    const bytes=Number(q.reclaim_bytes||0);
+    summary.textContent=count
+      ?`${count.toLocaleString()} file${count===1?'':'s'} queued · ${fmtGB(bytes)} reclaimable`
+      :'No files marked for deletion';
+    list.innerHTML=files.length?files.map(f=>`<div class="lib-queue-row" title="${escHtml(f.source+':'+f.relative_path)}"><span class="lib-queue-path">${escHtml(f.relative_path)}</span><span class="lib-queue-size">${fmtSize(Number(f.size_bytes)||0)}</span></div>`).join('')
+      :'<p class="lib-queue-empty">Mark duplicate copies for deletion to add them here.</p>';
+    review.disabled=count===0;
+  }catch(e){
+    summary.textContent='Delete queue could not be loaded';
+    list.innerHTML=`<p class="lib-queue-empty">${escHtml(e.message||String(e))}</p>`;
+    review.disabled=true;
+  }
+}
 function openDq(){document.getElementById('dq-modal').classList.add('open');dqRefresh('');}
 function closeDq(){document.getElementById('dq-modal').classList.remove('open');dqDisarm();}
 async function dqRefresh(msg){
@@ -1294,7 +1332,7 @@ function libQuery(page){
   return p;
 }
 async function loadLibrary(reset){
-  if(reset){CAT_PAGE=1;CAT_DONE=false;CAT_LOCK=false;LIB_FRAMES=[];document.getElementById('cat-grid').innerHTML='<div class="film-list" id="lib-grid"></div>';}
+  if(reset){CAT_PAGE=1;CAT_DONE=false;CAT_LOCK=false;LIB_FRAMES=[];document.getElementById('cat-grid').innerHTML='<div class="film-list" id="lib-grid"></div>';refreshDeleteQueue();}
   if(CAT_LOCK||CAT_DONE)return;
   CAT_LOCK=true;
   const grid=document.getElementById('lib-grid');
@@ -2263,12 +2301,11 @@ document.getElementById('lib-hide-session').onchange=e=>{
 document.getElementById('lib-dupes').onchange=e=>{
   document.getElementById('lib-dupe-state').style.display=e.target.checked?'inline-block':'none';
   document.getElementById('lib-dupe-export').style.display=e.target.checked?'':'none';
-  document.getElementById('lib-dupe-queue').style.display=e.target.checked?'':'none';
   if(MODE==='library')loadLibrary(true);
 };
 document.getElementById('lib-dupe-state').onchange=()=>{if(MODE==='library')loadLibrary(true);};
 document.getElementById('lib-dupe-export').onclick=()=>{location.href='/api/dupe-export?format=csv';};
-document.getElementById('lib-dupe-queue').onclick=openDq;
+document.getElementById('lib-delete-queue-review').onclick=openDq;
 document.querySelectorAll('#sessionize-panel .sz-mode').forEach(b=>b.onclick=()=>{SZ.mode=b.dataset.mode;renderSz();});
 document.getElementById('sz-create-new').onclick=szCreateNew;
 document.getElementById('sz-new-name').addEventListener('keydown',e=>{if(e.key==='Enter'){e.stopPropagation();szCreateNew();}});
@@ -2440,7 +2477,6 @@ if(PAGE_QP.get('dupes')){
   document.getElementById('lib-dupes').checked=true;
   document.getElementById('lib-dupe-state').style.display='inline-block';
   document.getElementById('lib-dupe-export').style.display='';
-  document.getElementById('lib-dupe-queue').style.display='';
 }
 renderPaneChrome();
 renderTabs();

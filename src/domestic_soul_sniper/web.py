@@ -1051,10 +1051,15 @@ function dmRender(){
     ${t.dupe_action?'<button onclick="dupeMark(this,\\'clear\\')">clear</button>':''}
   </div>`).join('');
   document.getElementById('dm-keep-others').style.display=(twins.length>1&&!d.no_fingerprint)?'':'none';
-  document.getElementById('dm-status').textContent='';
+  const qn=twins.filter(t=>t.dupe_action==='delete').length, kn=twins.filter(t=>t.dupe_action==='keep').length;
+  document.getElementById('dm-status').textContent=(qn||kn)?`${twins.length} copies · ${qn} queued · ${kn} staying · ${twins.length-qn-kn} undecided`:'';
 }
 async function dupeMark(btn,action){
   const row=btn.closest('.dm-row');
+  if(action==='delete'){
+    const survivors=((DM.file&&DM.file.twins)||[]).filter(t=>t.dupe_action!=='delete');
+    if(survivors.length<=1&&!confirm('This is the ONLY remaining copy of this file. Queueing it deletes the footage everywhere — nothing keeps it. Queue it anyway?'))return;
+  }
   try{
     await api('/api/dupe-mark',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({source:row.dataset.src,path:row.dataset.path,action})});
@@ -1067,11 +1072,12 @@ async function dupeMark(btn,action){
 }
 async function dmKeepOthers(){
   const twins=(DM.file&&DM.file.twins)||[];
-  const keeper=twins.find(t=>t.suggested_keeper);
-  if(!keeper)return;
+  const explicit=twins.filter(t=>t.dupe_action==='keep');
+  const keepers=explicit.length?explicit:twins.filter(t=>t.suggested_keeper);
+  if(!keepers.length)return;
   let queued=0;
   for(const t of twins){
-    if(t===keeper||t.dupe_action==='delete')continue;
+    if(keepers.includes(t)||t.dupe_action==='delete')continue;
     try{
       await api('/api/dupe-mark',{method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({source:t.source,path:t.relative_path,action:'delete'})});
@@ -1080,7 +1086,7 @@ async function dmKeepOthers(){
   }
   dmRender();
   if(MODE==='library')await loadLibrary(true);
-  document.getElementById('dm-status').textContent=`keeper stays: ${keeper.relative_path} · ${queued} copy${queued===1?'':'s'} queued`;
+  document.getElementById('dm-status').textContent=`staying: ${keepers.map(k=>k.relative_path).join(', ')} · ${queued} queued`;
 }
 function closeDupes(){const b=document.getElementById('dupe-modal');if(b)b.classList.remove('open');}
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeCatModal();});

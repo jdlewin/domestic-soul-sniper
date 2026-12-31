@@ -53,13 +53,14 @@ def _db(tmp_path: Path) -> Path:
     return db
 
 
-def test_schema_v7_has_dupe_columns(tmp_path: Path) -> None:
+def test_schema_v8_has_dupe_and_tombstone_columns(tmp_path: Path) -> None:
     db = _db(tmp_path)
     conn = sqlite3.connect(db)
     cols = {r[1] for r in conn.execute("PRAGMA table_info(files)")}
     conn.close()
-    assert SCHEMA_VERSION == 7
+    assert SCHEMA_VERSION == 8
     assert {"dupe_action", "dupe_marked_at"} <= cols
+    assert {"gone_at", "gone_reason"} <= cols
 
 
 def test_mark_dupe_roundtrip(tmp_path: Path) -> None:

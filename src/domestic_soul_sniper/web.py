@@ -1175,7 +1175,7 @@ function dqDelete(){
   }
   b.disabled=true;
   api('/api/reclaim/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirm:'DELETE'})})
-    .then(d=>{DQ=d.status;dqRender();const r=d.result||{};dqRefresh(`deleted ${r.files_deleted} · freed ${fmtGB(r.bytes_freed)}`);if(MODE==='library')loadLibrary(true);})
+    .then(d=>{DQ=d.status;dqRender();const r=d.result||{};const rec=d.record;const tail=d.record_error?` · catalog record failed: ${d.record_error}`:(rec?` · catalog recorded ${rec.marked} row(s)`:'');dqRefresh(`deleted ${r.files_deleted} · freed ${fmtGB(r.bytes_freed)}${tail}`);if(MODE==='library')loadLibrary(true);})
     .catch(e=>{dqErr(e);b.disabled=false;});
 }
 document.getElementById('dq-close').onclick=closeDq;
@@ -4165,6 +4165,17 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
                         expected_bytes=int(totals.get("bytes") or 0),
                         manifest_file=path,
                     )
+                    record = None
+                    record_error = None
+                    if result.get("deleted"):
+                        try:
+                            record = reclaim_mod.record_delete(
+                                manifest, result, db_path=cfg.catalog_path
+                            )
+                        except Exception as e:
+                            # Deletion already happened; report a recording
+                            # failure without hiding the physical delete result.
+                            record_error = str(e)[:300]
                     status = reclaim_mod.manifest_status(path)
                 except CatalogSchemaError as e:
                     self.send_error(500, str(e))
@@ -4172,7 +4183,17 @@ def make_server(cfg: UserConfig, port: int = 8000) -> ThreadingHTTPServer:
                 except Exception as e:
                     self.send_error(400, str(e)[:400])
                     return
-                self._send(json.dumps({"ok": True, "result": result, "status": status}).encode())
+                self._send(
+                    json.dumps(
+                        {
+                            "ok": True,
+                            "result": result,
+                            "record": record,
+                            "record_error": record_error,
+                            "status": status,
+                        }
+                    ).encode()
+                )
                 return
             try:
                 s = _resolve_session(cfg, str(data.get("path", "")))

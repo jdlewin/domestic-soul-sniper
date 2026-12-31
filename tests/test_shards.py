@@ -775,3 +775,42 @@ def test_remote_push_and_pull_use_ssh_rsync(
     assert pulled["counts"]["rows"] == 1
     assert _aggregates(target)["bytes"] == 1001
     assert any(call[0] == "rsync" for call in calls)
+
+
+# --------------------------------------------------------------------------
+# GSD-345: a reclaim tombstone travels in the shards and stays sticky
+# --------------------------------------------------------------------------
+
+
+def test_shard_push_and_pull_carry_a_reclaim_tombstone(tmp_path: Path) -> None:
+    control = tmp_path / "control"
+    rel = "2004/2004-03/2004-03-01_a.jpg"
+    db_a = _build_db(tmp_path / "a.db", tmp_path / "lib-a", "2004", {"2004-03/2004-03-01_a.jpg": 1000})
+    db_b = _build_db(tmp_path / "b.db", tmp_path / "lib-b", "2004", {"2004-03/2004-03-01_a.jpg": 1000})
+    push_chunks_local(db_a, control)
+    pull_shards_local(control, db_b)
+
+    conn = connect(db_a)
+    try:
+        conn.execute(
+            "UPDATE files SET gone_at = ?, gone_reason = ? WHERE relative_path = ?",
+            ("2026-12-30T20:00:00Z", "2014-03-manifest", rel),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    pushed = push_shard_from_db_local(
+        db_a, control, source=SOURCE, chunk_path="2004", scan_run_id="reclaim-2014-03"
+    )
+    assert pushed["shard"]["supersedes"], "the tombstoned chunk gets a new shard"
+    pull_shards_local(control, db_b)
+
+    conn = connect(db_b)
+    try:
+        row = conn.execute(
+            "SELECT gone_at, gone_reason FROM files WHERE relative_path = ?", (rel,)
+        ).fetchone()
+    finally:
+        conn.close()
+    assert (row["gone_at"], row["gone_reason"]) == ("2026-12-30T20:00:00Z", "2014-03-manifest")

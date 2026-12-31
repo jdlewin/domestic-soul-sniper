@@ -117,6 +117,8 @@ FILES_COLUMNS = (
     "sharpness_backend",
     "dupe_action",
     "dupe_marked_at",
+    "gone_at",
+    "gone_reason",
 )
 
 #: Tables copied from the verified SQLite backup (bookkeeping only; the
@@ -519,6 +521,18 @@ def _merge_pair(left: dict[str, Any], right: dict[str, Any]) -> dict[str, Any]:
     else:
         merged["dupe_action"] = None
         merged["dupe_marked_at"] = None
+
+    # Reclaim tombstones (GSD-345): sticky.  Once an approved delete marks a
+    # row gone, no replica can bring it back; the earliest stamp wins so the
+    # original delete time and manifest stay on the record.
+    gone = [row for row in (left, right) if row.get("gone_at")]
+    if gone:
+        winner = min(gone, key=lambda row: str(row.get("gone_at")))
+        merged["gone_at"] = winner.get("gone_at")
+        merged["gone_reason"] = winner.get("gone_reason")
+    else:
+        merged["gone_at"] = None
+        merged["gone_reason"] = None
 
     # Machine sharpness hints: the newest scored row wins; a row that was
     # never scored does not clear a score from another machine.

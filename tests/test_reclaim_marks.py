@@ -16,6 +16,7 @@ from domestic_soul_sniper.reclaim import (
     build_manifest_from_marks,
     delete_manifest,
     dry_run_manifest,
+    record_delete,
     verify_against_catalog,
     write_manifest,
 )
@@ -112,7 +113,7 @@ def test_marks_survivor_queueing_after_manifest_blocks_delete(tmp_path: Path) ->
     assert any("no un-queued survivor" in p for p in v["problems"])
 
 
-def test_marks_full_local_loop_prunes_catalog(tmp_path: Path) -> None:
+def test_marks_full_local_loop_records_catalog_tombstone(tmp_path: Path) -> None:
     root, db = _env(tmp_path)
     mark_dupe(db, source=SRC, relative_path=PATHS[0], action="delete")
     mark_dupe(db, source=SRC, relative_path=PATHS[2], action="keep")
@@ -135,10 +136,14 @@ def test_marks_full_local_loop_prunes_catalog(tmp_path: Path) -> None:
     assert result["files_deleted"] == 1
     assert not (root / PATHS[0]).exists()
     assert (root / PATHS[1]).exists() and (root / PATHS[2]).exists()
-    # catalog rows for deleted files are gone; survivors remain
+    recorded = record_delete(approved, result, db_path=db)
+    assert recorded["marked"] == 1 and recorded["matches_result"] is True
+    # The deleted row stays as a tombstone; survivors remain live.
     conn = sqlite3.connect(db)
-    left = [r[0] for r in conn.execute("select relative_path from files order by 1")]
+    rows = dict(
+        conn.execute("select relative_path, gone_at from files order by 1").fetchall()
+    )
     conn.close()
-    assert PATHS[0] not in left and PATHS[2] in left
-    assert result["catalog_updated"] is True and result["catalog_rows_deleted"] == 1
+    assert rows[PATHS[0]] is not None and rows[PATHS[2]] is None
+    assert result["catalog_updated"] is False
     assert (out_dir / (path.stem + ".result.json")).is_file()

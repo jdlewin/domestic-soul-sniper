@@ -48,6 +48,7 @@ Append-only: one row per published snapshot, newest first. 'Hashed this batch' i
 | --- | ---: |
 | files | 4 |
 | GB | 3.00 |
+| GB freed so far | 0.00 |
 | images | 4 |
 | videos | 0 |
 | other files | 0 |

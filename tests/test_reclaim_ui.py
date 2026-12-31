@@ -100,8 +100,16 @@ def test_build_approve_and_delete_wiring(env, monkeypatch) -> None:
 
     def fake(manifest, **kw):
         calls.update(kw)
-        calls["manifest_id"] = manifest.get("manifest_id")
-        return {"files_deleted": 1, "bytes_freed": 20000}
+        return {
+            "dry_run": False,
+            "manifest_id": manifest.get("manifest_id"),
+            "deleted": [PATHS[0]],
+            "deleted_entries": [{"source": SRC, "relative_path": PATHS[0]}],
+            "deleted_at": "2026-12-31T00:00:00Z",
+            "errors": [],
+            "files_deleted": 1,
+            "bytes_freed": 20000,
+        }
 
     monkeypatch.setattr(reclaim, "delete_manifest", fake)
     out = _post(f"{base}/api/reclaim/delete", {"confirm": "nope"})
@@ -109,6 +117,8 @@ def test_build_approve_and_delete_wiring(env, monkeypatch) -> None:
     assert calls.get("confirm") == "nope"
     assert calls.get("expected_files") == 1
     assert calls.get("remote_root") == str(root)
+    assert out["record"]["marked"] == 1
+    assert out["record_error"] is None
     monkeypatch.setattr(reclaim, "delete_manifest", real)
 
 

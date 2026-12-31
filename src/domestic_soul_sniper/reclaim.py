@@ -559,11 +559,73 @@ def manifest_path(manifest: dict[str, Any], out_dir: str | Path | None = None) -
 
 
 def write_manifest(manifest: dict[str, Any], out_dir: str | Path | None = None) -> Path:
-    """Write the manifest JSON and return its path (creates the folder)."""
+    """Write the manifest JSON and return its path (creates the folder).
+
+    A rebuild archives the previous run's receipt (``.result-<stamp>.json``)
+    so the new list starts unexecuted and old receipts stay on disk.
+    """
     path = manifest_path(manifest, out_dir)
     path.parent.mkdir(parents=True, exist_ok=True)
+    receipt = path.with_name(path.stem + ".result.json")
+    if receipt.exists():
+        try:
+            stamp = datetime.fromtimestamp(
+                receipt.stat().st_mtime, UTC
+            ).strftime("%Y%m%dT%H%M%SZ")
+            receipt.rename(receipt.with_name(f"{path.stem}.result-{stamp}.json"))
+        except OSError:
+            pass
     path.write_text(json.dumps(manifest, indent=2, sort_keys=False) + "\n", encoding="utf-8")
     return path
+
+
+def manifest_status(path: str | Path) -> dict[str, Any]:
+    """Always-current state of one manifest, for the review UI.
+
+    Reads what is on disk right now: does the list exist, is it approved
+    (by whom, when), has it already been executed (result ledger), and what
+    does it contain.  A manifest that was deleted or rebuilt reads as such.
+    """
+    p = Path(path).expanduser()
+    out: dict[str, Any] = {"manifest_path": str(p), "exists": p.is_file()}
+    if not p.is_file():
+        return out
+    try:
+        manifest = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        out["error"] = f"unreadable manifest: {exc}"
+        return out
+    approval = manifest.get("approval") or None
+    result_file = p.with_name(p.stem + ".result.json")
+    result = None
+    if result_file.is_file():
+        try:
+            result = json.loads(result_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            result = {"unreadable": True}
+    out.update({
+        "manifest_id": manifest.get("manifest_id"),
+        "mode": manifest.get("mode"),
+        "scope": manifest.get("scope"),
+        "totals": manifest.get("totals"),
+        "blocked_sets": manifest.get("blocked_sets") or [],
+        "list_sha256": manifest.get("list_sha256"),
+        "approved": bool(approval),
+        "approval": approval,
+        "executed": result is not None,
+        "result": result,
+        "entries": [
+            {
+                "source": e.get("source"),
+                "relative_path": e.get("relative_path"),
+                "size_bytes": int(e.get("size_bytes") or 0),
+                "sha256": e.get("sha256"),
+                "keeper": e.get("keeper"),
+            }
+            for e in manifest.get("entries") or []
+        ],
+    })
+    return out
 
 
 def load_manifest(path: str | Path) -> dict[str, Any]:
